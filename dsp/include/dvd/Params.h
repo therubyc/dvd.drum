@@ -26,6 +26,7 @@ enum class MachineType : int
     Clap,       // CLAP: noise bursts plus room tail (clap/snap/crowd)
     Chip,       // CHIP: SID-ish pulse/tri/saw/noise with PWM, chord arp, ring mod, low-pass
     Circuit,    // CIRCUIT: an excitation pings the nonlinear four-pole ladder from dvd.bass (analog kicks, toms, zaps)
+    Tin,        // TIN: hi-hats from a 6-bit, 32 kHz metal ROM through an analog-style VCA (closed / open)
     Count
 };
 

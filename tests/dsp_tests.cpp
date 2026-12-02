@@ -495,12 +495,12 @@ int main()
     }
 
     {
-        // SIX ROM hats: play, stay in range, open longer than closed, sound only from the 6-bit ROM
-        auto run = [] (int variant) { return renderVoice ([variant] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Six); p.variant = variant; }, 1.5); };
-        const auto c = run (5), o = run (6);
+        // TIN hats: play, stay in range, open longer than closed
+        auto run = [] (int variant) { return renderVoice ([variant] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Tin); p.variant = variant; }, 1.5); };
+        const auto c = run (0), o = run (1);
         bool fin = true; for (float v : c.l) fin = fin && std::isfinite (v);
-        check (fin && peakAbs (c.l) > 0.05f && peakAbs (c.l) < 1.5f, "SIX ROM CLOSED plays (peak " + std::to_string (peakAbs (c.l)) + ")");
-        check (rms (o.l, 9600, 24000) > 4.0 * rms (c.l, 9600, 24000) + 1.0e-6, "SIX ROM OPEN rings longer than ROM CLOSED");
+        check (fin && peakAbs (c.l) > 0.05f && peakAbs (c.l) < 1.5f, "TIN CLOSED plays (peak " + std::to_string (peakAbs (c.l)) + ")");
+        check (rms (o.l, 9600, 24000) > 4.0 * rms (c.l, 9600, 24000) + 1.0e-6, "TIN OPEN rings longer than CLOSED");
     }
 
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);

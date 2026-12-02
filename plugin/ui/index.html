@@ -631,7 +631,7 @@ var JB = (window.__JUCE__ && window.__JUCE__.backend && window.__JUCE__.backend.
 function send(o) { if (JB) JB.emitEvent('dvd', o); }
 
 // plugin machine index -> drawing family (the GND machines share the drop)
-var MKEY = ['OFF', 'PING', 'PING', 'PING', 'PULSE', 'DEEP', 'METAL', 'SKIN', 'BOOM', 'SIX', 'CYM', 'CLAP', 'CHIP', 'CIRC'];
+var MKEY = ['OFF', 'PING', 'PING', 'PING', 'PULSE', 'DEEP', 'METAL', 'SKIN', 'BOOM', 'SIX', 'CYM', 'CLAP', 'CHIP', 'CIRC', 'SIX'];
 IDCOL.OFF = '#555555';
 // what each synth parameter does, per machine: decides how its tile is drawn
 var KINDS = [
@@ -645,10 +645,11 @@ var KINDS = [
   ['pitch', 'decay', 'index', 'spread', 'shimmer', 'tone', 'time', 'drive'],
   ['tone', 'decay', 'gap', 'count', 'spread', 'decay', 'noise', 'drive'],
   ['pitch', 'decay', 'width', 'width', 'arp', 'time', 'ratio', 'tone'],
-  ['pitch', 'decay', 'index', 'sweep', 'time', 'noise', 'drive', 'tone']];
+  ['pitch', 'decay', 'index', 'sweep', 'time', 'noise', 'drive', 'tone'],
+  ['pitch', 'decay', 'tone', 'tone', 'none', 'index', 'time', 'drive']];
 var HINT = { OFF: 'OFF: empty. \u25c2 \u25b8 picks a machine.', DEEP: 'DEEP: analog kick. Pressure waves, red = start of the sweep.', PULSE: 'PULSE: hard kick. One sharp wave.', BOOM: 'BOOM: sub. A disc that slowly breathes out.', SKIN: 'SKIN: membrane. Every type rings differently, red = strike point.', CLAP: 'CLAP: hits as plates, then dust.', SIX: 'SIX: six squares, the shimmer is the metal.', CYM: 'CYM: cymbals. Ride with bell, crash sprays, china jags.', METAL: 'METAL: FM metal. Rings within rings.', CHIP: 'CHIP: block plates, the arpeggio runs through.', PING: 'PING: one click into the filter.', CIRCUIT: 'CIRCUIT: the filter itself sounds. One push, the ladder rings out.' };
 // machine order for \u25c2 \u25b8
-var CYCLE = [5, 13, 4, 8, 7, 11, 9, 10, 6, 12, 3, 1, 2, 0];
+var CYCLE = [5, 13, 4, 8, 7, 11, 9, 14, 10, 6, 12, 3, 1, 2, 0];
 var NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 function noteName(i) { var n = 36 + i; return NOTE[n % 12] + (Math.floor(n / 12) - 2); }
 var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
