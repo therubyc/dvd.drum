@@ -1,0 +1,10 @@
+# falling laser zap
+machine=metal
+ptch=92
+dec=30
+rati=70
+indx=80
+idec=30
+fdbk=60
+sprd=0
+swep=8

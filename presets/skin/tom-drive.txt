@@ -1,0 +1,13 @@
+# tom slammed through DRIVE
+machine=skin
+ptch=38
+dec=55
+strk=90
+pos=40
+bend=70
+damp=50
+inhr=0
+buzz=0
+fx1t=drive
+fx1a=95
+fx1b=80

@@ -1,0 +1,10 @@
+# struck metal plate
+machine=skin
+ptch=60
+dec=80
+strk=110
+pos=80
+bend=5
+damp=20
+inhr=127
+buzz=0

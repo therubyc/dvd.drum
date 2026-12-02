@@ -1,0 +1,10 @@
+# deep electro tom with tension drop
+machine=skin
+ptch=30
+dec=60
+strk=70
+pos=30
+bend=40
+damp=60
+inhr=0
+buzz=0

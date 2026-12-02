@@ -1,0 +1,10 @@
+build*/
+renders/
+*.log
+.DS_Store
+.vscode/
+.idea/
+
+# Reference samples (sample packs) are licensed material: keep them local, never commit them.
+reference/*
+__pycache__/

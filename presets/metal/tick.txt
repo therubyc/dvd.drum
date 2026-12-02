@@ -1,0 +1,10 @@
+# short bright tick
+machine=metal
+ptch=98
+dec=14
+rati=89
+indx=20
+idec=82
+fdbk=0
+sprd=10
+swep=88

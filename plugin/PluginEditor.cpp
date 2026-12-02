@@ -1,0 +1,257 @@
+#include "PluginEditor.h"
+
+#include "BinaryData.h"
+#include "dvd/Master.h"
+
+namespace
+{
+const char* mimeFor (const juce::String& file)
+{
+    if (file.endsWithIgnoreCase (".html")) return "text/html; charset=utf-8";
+    if (file.endsWithIgnoreCase (".js")) return "text/javascript; charset=utf-8";
+    if (file.endsWithIgnoreCase (".css")) return "text/css; charset=utf-8";
+    if (file.endsWithIgnoreCase (".woff2")) return "font/woff2";
+    if (file.endsWithIgnoreCase (".png")) return "image/png";
+    if (file.endsWithIgnoreCase (".svg")) return "image/svg+xml";
+    return "application/octet-stream";
+}
+
+juce::var machineTable()
+{
+    juce::Array<juce::var> machines;
+    for (int m = 0; m < dvd::kNumMachines; ++m)
+    {
+        const auto type = static_cast<dvd::MachineType> (m);
+        const auto& info = dvd::machineInfo (type);
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("id", info.id);
+        o->setProperty ("name", info.name);
+        juce::Array<juce::var> names, defaults, variants;
+        for (int i = 0; i < dvd::kNumSynParams; ++i)
+        {
+            names.add (juce::String (info.paramNames[static_cast<size_t> (i)]));
+            defaults.add (info.defaults[static_cast<size_t> (i)]);
+        }
+        for (int v = 0; v < dvd::numVariants (type); ++v)
+            variants.add (juce::String (dvd::variantName (type, v)));
+        o->setProperty ("params", names);
+        o->setProperty ("defaults", defaults);
+        o->setProperty ("variants", variants);
+        o->setProperty ("pitch", info.pitchIndex);
+        o->setProperty ("decay", info.decayIndex);
+        o->setProperty ("modify", info.modifyIndex);
+        machines.add (juce::var (o));
+    }
+    return machines;
+}
+} // namespace
+
+namespace
+{
+// Windows: WebView2 (the default backend there is the old IE one). macOS/Linux: the system web view.
+constexpr auto kBackend =
+   #if JUCE_WINDOWS
+    juce::WebBrowserComponent::Options::Backend::webview2;
+   #else
+    juce::WebBrowserComponent::Options::Backend::defaultBackend;
+   #endif
+} // namespace
+
+bool DvdEditor::isSupported()
+{
+   #if JUCE_WEB_BROWSER
+    return juce::WebBrowserComponent::areOptionsSupported (juce::WebBrowserComponent::Options {}
+        .withBackend (kBackend)
+        .withNativeIntegrationEnabled());
+   #else
+    return false;
+   #endif
+}
+
+juce::WebBrowserComponent::Options DvdEditor::makeOptions (DvdEditor& self)
+{
+    return juce::WebBrowserComponent::Options {}
+        .withBackend (kBackend)
+        .withWinWebView2Options (juce::WebBrowserComponent::Options::WinWebView2 {}
+                                     .withUserDataFolder (juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("dvd.drum-webview"))
+                                     .withStatusBarDisabled()
+                                     .withBackgroundColour (juce::Colour (0xff0000aa)))
+        .withNativeIntegrationEnabled()
+        .withKeepPageLoadedWhenBrowserIsHidden()
+        .withEventListener ("dvd", [&self] (const juce::var& payload) { self.handleUiEvent (payload); })
+        .withResourceProvider ([&self] (const juce::String& url) { return self.getResource (url); });
+}
+
+DvdEditor::DvdEditor (DvdDrumProcessor& p)
+    : AudioProcessorEditor (p), processor (p), browser (makeOptions (*this))
+{
+    for (auto* param : processor.getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+            params.add (ranged);
+    lastSent.assign (static_cast<size_t> (params.size()), std::numeric_limits<float>::quiet_NaN());
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+        lastHits[static_cast<size_t> (v)] = processor.hitCount (v);
+
+    addAndMakeVisible (browser);
+    browser.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
+
+    setResizable (true, true);
+    setResizeLimits (kWidth * 6 / 10, kHeight * 6 / 10, kWidth * 3 / 2, kHeight * 3 / 2);
+    if (auto* c = getConstrainer())
+        c->setFixedAspectRatio (static_cast<double> (kWidth) / kHeight);
+    setSize (kWidth, kHeight);
+    startTimerHz (30);
+}
+
+DvdEditor::~DvdEditor()
+{
+    stopTimer();
+}
+
+void DvdEditor::resized()
+{
+    browser.setBounds (getLocalBounds());
+}
+
+std::optional<juce::WebBrowserComponent::Resource> DvdEditor::getResource (const juce::String& url) const
+{
+    auto path = url.upToFirstOccurrenceOf ("?", false, false).fromLastOccurrenceOf ("/", false, false);
+    if (path.isEmpty())
+        path = "index.html";
+
+    for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
+    {
+        if (path != BinaryData::originalFilenames[i])
+            continue;
+        int size = 0;
+        const char* data = BinaryData::getNamedResource (BinaryData::namedResourceList[i], size);
+        if (data == nullptr)
+            return std::nullopt;
+        std::vector<std::byte> bytes (static_cast<size_t> (size));
+        std::memcpy (bytes.data(), data, static_cast<size_t> (size));
+        return juce::WebBrowserComponent::Resource { std::move (bytes), mimeFor (path) };
+    }
+    return std::nullopt;
+}
+
+juce::RangedAudioParameter* DvdEditor::find (const juce::var& id) const
+{
+    const auto s = id.toString();
+    for (auto* p : params)
+        if (p->getParameterID() == s)
+            return p;
+    return nullptr;
+}
+
+void DvdEditor::handleUiEvent (const juce::var& payload)
+{
+    const auto op = payload["op"].toString();
+
+    if (op == "ready")
+    {
+        pageReady = true;
+        sendFull();
+        return;
+    }
+    if (op == "trig")
+    {
+        processor.queueTrigger (static_cast<int> (payload["voice"]), payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.85f);
+        return;
+    }
+    if (op == "kit")
+    {
+        processor.loadKit (static_cast<int> (payload["k"]));
+        return;
+    }
+    if (op == "machine")
+    {
+        processor.loadMachine (static_cast<int> (payload["voice"]), static_cast<int> (payload["m"]));
+        return;
+    }
+
+    auto* p = find (payload["id"]);
+    if (p == nullptr)
+        return;
+
+    if (op == "begin")
+        p->beginChangeGesture();
+    else if (op == "end")
+        p->endChangeGesture();
+    else if (op == "set")
+    {
+        const bool oneShot = static_cast<bool> (payload["g"]);
+        if (oneShot)
+            p->beginChangeGesture();
+        p->setValueNotifyingHost (p->convertTo0to1 (static_cast<float> (payload["v"])));
+        if (oneShot)
+            p->endChangeGesture();
+    }
+}
+
+void DvdEditor::sendFull()
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("machines", machineTable());
+
+    juce::Array<juce::var> fx, modes, list;
+    for (int i = 0; i < dvd::kNumFxTypes; ++i)
+        fx.add (juce::String (dvd::fxTypeName (static_cast<dvd::FxType> (i))));
+    for (int i = 0; i < dvd::kNumMasterModes; ++i)
+        modes.add (juce::String (dvd::masterModeName (static_cast<dvd::MasterMode> (i))));
+    o->setProperty ("fxTypes", fx);
+    o->setProperty ("masterModes", modes);
+
+    for (size_t i = 0; i < static_cast<size_t> (params.size()); ++i)
+    {
+        auto* p = params[static_cast<int> (i)];
+        const auto& range = p->getNormalisableRange();
+        const float value = p->convertFrom0to1 (p->getValue());
+        lastSent[i] = value;
+        auto* e = new juce::DynamicObject();
+        e->setProperty ("id", p->getParameterID());
+        e->setProperty ("v", value);
+        e->setProperty ("min", range.start);
+        e->setProperty ("max", range.end);
+        e->setProperty ("def", p->convertFrom0to1 (p->getDefaultValue()));
+        list.add (juce::var (e));
+    }
+    o->setProperty ("params", list);
+    o->setProperty ("voices", dvd::kNumVoices);
+    browser.emitEventIfBrowserIsVisible ("full", juce::var (o));
+}
+
+void DvdEditor::timerCallback()
+{
+    if (! pageReady)
+        return;
+
+    juce::DynamicObject::Ptr changed = new juce::DynamicObject();
+    bool any = false;
+    for (size_t i = 0; i < static_cast<size_t> (params.size()); ++i)
+    {
+        auto* p = params[static_cast<int> (i)];
+        const float value = p->convertFrom0to1 (p->getValue());
+        if (! juce::exactlyEqual (value, lastSent[i])) // also true for the NaN start value
+        {
+            lastSent[i] = value;
+            changed->setProperty (p->getParameterID(), value);
+            any = true;
+        }
+    }
+
+    juce::Array<juce::var> hits, levels;
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        const uint32_t h = processor.hitCount (v);
+        hits.add (static_cast<int> (h - lastHits[static_cast<size_t> (v)]));
+        lastHits[static_cast<size_t> (v)] = h;
+        levels.add (std::round (processor.uiLevel (v) * 1000.0f) / 1000.0f);
+    }
+
+    auto* o = new juce::DynamicObject();
+    if (any)
+        o->setProperty ("p", juce::var (changed.get()));
+    o->setProperty ("hits", hits);
+    o->setProperty ("lv", levels);
+    browser.emitEventIfBrowserIsVisible ("tick", juce::var (o));
+}

@@ -1,0 +1,11 @@
+# sharp tambourine-ish shimmer
+machine=metal
+ptch=127
+dec=60
+rati=53
+indx=30
+idec=42
+fdbk=40
+sprd=64
+swep=62
+fltf=80

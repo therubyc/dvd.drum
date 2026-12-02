@@ -1,0 +1,41 @@
+#pragma once
+
+#include "PluginProcessor.h"
+
+#include <juce_gui_extra/juce_gui_extra.h>
+
+/** The dvd.drum interface: an HTML/JS front panel (plugin/ui) in the system web view
+    (WebView2 on Windows, WKWebView on macOS, WebKitGTK on Linux).
+
+    JS -> C++: events "dvd" with { op: "set" | "begin" | "end" | "machine" | "trig" | "ready" | "size", ... }
+    C++ -> JS: "full" (machine table + every parameter), "tick" (changed parameters, hits, levels). */
+class DvdEditor : public juce::AudioProcessorEditor, private juce::Timer
+{
+public:
+    explicit DvdEditor (DvdDrumProcessor&);
+    ~DvdEditor() override;
+
+    void resized() override;
+
+    /** False when the system has no usable web view; the processor then falls back to the generic editor. */
+    static bool isSupported();
+
+    static constexpr int kWidth = 1360, kHeight = 886;
+
+private:
+    static juce::WebBrowserComponent::Options makeOptions (DvdEditor& self);
+    std::optional<juce::WebBrowserComponent::Resource> getResource (const juce::String& url) const;
+    void handleUiEvent (const juce::var& payload);
+    void sendFull();
+    void timerCallback() override;
+    juce::RangedAudioParameter* find (const juce::var& id) const;
+
+    DvdDrumProcessor& processor;
+    juce::Array<juce::RangedAudioParameter*> params;
+    std::vector<float> lastSent;
+    std::array<uint32_t, dvd::kNumVoices> lastHits {};
+    bool pageReady = false;
+    juce::WebBrowserComponent browser;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DvdEditor)
+};

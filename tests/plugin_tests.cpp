@@ -1,0 +1,188 @@
+// Host-side smoke test for the plugin processor: MIDI in -> audio out, parameters, state.
+
+#include "../plugin/PluginProcessor.h"
+
+#include <cstdio>
+
+namespace
+{
+int failures = 0;
+
+void check (bool ok, const char* what)
+{
+    std::printf ("  [%s] %s\n", ok ? "ok" : "FAIL", what);
+    if (! ok)
+        ++failures;
+}
+
+float renderPeak (DvdDrumProcessor& p, int note, int blocks, int blockSize = 512)
+{
+    juce::AudioBuffer<float> buffer (2, blockSize);
+    float peak = 0.0f;
+    for (int b = 0; b < blocks; ++b)
+    {
+        juce::MidiBuffer midi;
+        if (b == 0 && note >= 0)
+            midi.addEvent (juce::MidiMessage::noteOn (10, note, static_cast<juce::uint8> (127)), 100);
+        p.processBlock (buffer, midi);
+        peak = std::max (peak, buffer.getMagnitude (0, blockSize));
+    }
+    return peak;
+}
+// --preview FILE: writes the editor's "full" message (parameters + machine table) as JSON, so the
+// front panel can be opened in a browser with real data (window.__DVD_PREVIEW__).
+void writePreview (DvdDrumProcessor& p, const char* path)
+{
+    auto* o = new juce::DynamicObject();
+    juce::Array<juce::var> machines, fx, modes, list;
+    for (int m = 0; m < dvd::kNumMachines; ++m)
+    {
+        const auto type = static_cast<dvd::MachineType> (m);
+        const auto& info = dvd::machineInfo (type);
+        auto* e = new juce::DynamicObject();
+        juce::Array<juce::var> names, defaults, variants;
+        for (int i = 0; i < dvd::kNumSynParams; ++i) { names.add (juce::String (info.paramNames[static_cast<size_t> (i)])); defaults.add (info.defaults[static_cast<size_t> (i)]); }
+        for (int v = 0; v < dvd::numVariants (type); ++v) variants.add (juce::String (dvd::variantName (type, v)));
+        e->setProperty ("id", info.id); e->setProperty ("name", info.name); e->setProperty ("params", names); e->setProperty ("defaults", defaults);
+        e->setProperty ("variants", variants); e->setProperty ("pitch", info.pitchIndex); e->setProperty ("decay", info.decayIndex); e->setProperty ("modify", info.modifyIndex);
+        machines.add (juce::var (e));
+    }
+    for (int i = 0; i < dvd::kNumFxTypes; ++i) fx.add (juce::String (dvd::fxTypeName (static_cast<dvd::FxType> (i))));
+    for (int i = 0; i < dvd::kNumMasterModes; ++i) modes.add (juce::String (dvd::masterModeName (static_cast<dvd::MasterMode> (i))));
+    for (auto* param : p.getParameters())
+        if (auto* r = dynamic_cast<juce::RangedAudioParameter*> (param))
+        {
+            auto* e = new juce::DynamicObject();
+            const auto& range = r->getNormalisableRange();
+            e->setProperty ("id", r->getParameterID()); e->setProperty ("v", r->convertFrom0to1 (r->getValue()));
+            e->setProperty ("min", range.start); e->setProperty ("max", range.end); e->setProperty ("def", r->convertFrom0to1 (r->getDefaultValue()));
+            list.add (juce::var (e));
+        }
+    o->setProperty ("machines", machines); o->setProperty ("fxTypes", fx); o->setProperty ("masterModes", modes);
+    o->setProperty ("params", list); o->setProperty ("voices", dvd::kNumVoices);
+    juce::File (juce::File::getCurrentWorkingDirectory().getChildFile (path)).replaceWithText (juce::JSON::toString (juce::var (o)));
+}
+} // namespace
+
+int main (int argc, char** argv)
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    if (argc == 3 && juce::String (argv[1]) == "--preview")
+    {
+        DvdDrumProcessor pp;
+        writePreview (pp, argv[2]);
+        return 0;
+    }
+    std::printf ("dvd.drum plugin tests\n");
+
+    DvdDrumProcessor p;
+    p.setPlayConfigDetails (0, 2, 48000.0, 512);
+    p.prepareToPlay (48000.0, 512);
+
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 10 + 13 + 2 + 4 * dvd::kNumLinks,
+           "parameter count matches 16 voices + master + twist + patch + OSC settings");
+    check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
+    check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
+    renderPeak (p, -1, 200); // let voice 1 ring out (~2 s)
+    check (renderPeak (p, 60, 10) < 1.0e-4f, "unmapped note (C3) stays silent");
+
+    // Change a parameter, save state, change it again, restore: the saved value must return.
+    auto* srr = p.getState().getParameter ("v1_srr");
+    srr->setValueNotifyingHost (0.5f); // snaps to an integer step (64 of 127)
+    const float savedValue = srr->getValue();
+    juce::MemoryBlock saved;
+    p.getStateInformation (saved);
+    srr->setValueNotifyingHost (0.0f);
+    p.setStateInformation (saved.getData(), static_cast<int> (saved.getSize()));
+    check (savedValue > 0.4f && std::abs (srr->getValue() - savedValue) < 1.0e-6f,
+           "state save/restore keeps parameter values");
+
+    // Machine OFF must silence the voice.
+    p.getState().getParameter ("v1_machine")->setValueNotifyingHost (0.0f);
+    renderPeak (p, -1, 50); // let tails ring out
+    check (renderPeak (p, 36, 10) == 0.0f, "machine OFF is silent");
+
+    // Pads in the editor: a queued trigger plays the voice and counts as a hit.
+    const auto hitsBefore = p.hitCount (4);
+    p.queueTrigger (4, 1.0f);
+    check (renderPeak (p, -1, 10) > 0.05f, "editor pad plays voice 5");
+    check (p.hitCount (4) == hitsBefore + 1, "editor pad is counted as a hit");
+    check (p.hitCount (5) == 0, "other voices are not counted");
+
+    // Switching a machine from the editor loads the machine's defaults.
+    p.getState().getParameter ("v2_type")->setValueNotifyingHost (1.0f);
+    p.loadMachine (1, static_cast<int> (dvd::MachineType::Chip));
+    const auto& chip = dvd::machineInfo (dvd::MachineType::Chip);
+    check (static_cast<int> (p.getState().getRawParameterValue ("v2_machine")->load()) == static_cast<int> (dvd::MachineType::Chip)
+               && p.getState().getRawParameterValue ("v2_type")->load() == 0.0f
+               && std::abs (p.getState().getRawParameterValue ("v2_syn8")->load() - chip.defaults[7]) < 0.5f,
+           "loadMachine sets machine, type 0 and the machine's default synth parameters");
+
+    // TWIST: RATCHET at full depth repeats a hit; DROP takes bank D away.
+    auto setP = [&p] (const char* id, float v) { auto* q = p.getState().getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
+    p.loadMachine (14, static_cast<int> (dvd::MachineType::Chip));
+    renderPeak (p, -1, 200);
+    const auto before = p.hitCount (14);
+    setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
+    for (int k = 0; k < 8; ++k) renderPeak (p, 50, 20);
+    check (p.hitCount (14) > before + 8, "RATCHET adds repeats to played hits");
+    setP ("tw_on3", 0.0f);
+    // SHATTER: one hit breaks into several repeats
+    setP ("tw_on2", 1.0f); setP ("tw_d2", 10.0f);
+    const auto beforeSh = p.hitCount (14);
+    for (int k = 0; k < 8; ++k) renderPeak (p, 50, 20);
+    check (p.hitCount (14) > beforeSh + 8, "SHATTER adds stutter repeats");
+    setP ("tw_on2", 0.0f);
+    // FILL: over several bars, hits in the last quarter get extra hits, so more than one per played hit
+    setP ("tw_on1", 1.0f); setP ("tw_d1", 10.0f);
+    const auto beforeFill = p.hitCount (14);
+    for (int k = 0; k < 160; ++k) renderPeak (p, 50, 20);
+    check (p.hitCount (14) > beforeFill + 190, "FILL adds extra hits towards the bar end");
+    setP ("tw_on1", 0.0f);
+    setP ("tw_on5", 1.0f); setP ("tw_d5", 10.0f);
+    renderPeak (p, -1, 300);
+    const auto beforeDrop = p.hitCount (14);
+    check (renderPeak (p, 50, 20) < 1.0e-4f && p.hitCount (14) == beforeDrop, "DROP silences bank D");
+    setP ("tw_on5", 0.0f);
+
+    // PATCH: TRIG (voice 1 plays voice 13), CHOKE (cuts it again), DUCK (voice 1 pulls voice 14 down)
+    setP ("pt_src1", 1.0f); setP ("pt_dst1", 13.0f); setP ("pt_type1", 1.0f);
+    const auto beforeTrig = p.hitCount (12);
+    renderPeak (p, 36, 20);
+    check (p.hitCount (12) == beforeTrig + 1, "PATCH TRIG: a hit on the source plays the target");
+    setP ("pt_type1", 2.0f);
+    renderPeak (p, 48, 4); // voice 13 rings
+    renderPeak (p, 36, 40); // voice 1 chokes it
+    check (renderPeak (p, -1, 40) < 1.0e-3f, "PATCH CHOKE: the target is cut");
+    setP ("pt_type1", 0.0f);
+    // DUCK: voice 1 pulls voice 14 down while it sounds
+    auto duckPeak = [&] (bool duck)
+    {
+        setP ("pt_src2", 3.0f); setP ("pt_dst2", 14.0f); setP ("pt_type2", duck ? 3.0f : 0.0f); setP ("pt_amt2", 1.0f);
+        renderPeak (p, -1, 300);
+        juce::AudioBuffer<float> buf (2, 512);
+        juce::MidiBuffer midi;
+        midi.addEvent (juce::MidiMessage::noteOn (10, 38, static_cast<juce::uint8> (127)), 0); // source, muted in the mix
+        midi.addEvent (juce::MidiMessage::noteOn (10, 49, static_cast<juce::uint8> (127)), 0);
+        p.processBlock (buf, midi);
+        buf.clear();
+        juce::MidiBuffer none; p.processBlock (buf, none); // second block: the duck has settled
+        return buf.getMagnitude (0, 512);
+    };
+    setP ("v3_vol", 0.0f); // the source drives the duck envelope but is not heard itself
+    const float plain = duckPeak (false);
+    const float ducked = duckPeak (true);
+    check (ducked < plain * 0.9f, "PATCH DUCK: the source pulls the target down");
+    setP ("pt_type2", 0.0f);
+    // KIT: MODULAR SWAMP wires PATCH links and switches TWIST on; CLASSIC takes them off again
+    p.loadKit (1);
+    check (p.getState().getRawParameterValue ("pt_type1")->load() == 3.0f && p.getState().getRawParameterValue ("tw_on3")->load() > 0.5f
+               && p.getState().getRawParameterValue ("v1_machine")->load() == static_cast<float> (dvd::MachineType::Circuit),
+           "kit MODULAR SWAMP loads voices, PATCH links and TWIST");
+    p.loadKit (0);
+    check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_on3")->load() < 0.5f,
+           "kit CLASSIC clears links and TWIST");
+    p.releaseResources();
+    std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
+    return failures == 0 ? 0 : 1;
+}

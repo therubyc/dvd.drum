@@ -1,0 +1,470 @@
+// Minimal DSP tests, no framework needed. Run: ctest, or ./dvd-tests
+
+#include "dvd/Engine.h"
+
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace
+{
+int failures = 0;
+
+void check (bool ok, const std::string& what)
+{
+    std::printf ("  [%s] %s\n", ok ? "ok" : "FAIL", what.c_str());
+    if (! ok)
+        ++failures;
+}
+
+constexpr double kSr = 48000.0;
+
+struct Render
+{
+    std::vector<float> l, r;
+};
+
+/** Renders `seconds` of a single voice (voice 0) configured by `setup`, triggered at t = 0. */
+Render renderVoice (const std::function<void (dvd::VoiceParams&)>& setup, double seconds, float velocity = 1.0f, float semitones = 0.0f)
+{
+    dvd::Engine engine;
+    engine.setMasterGain (1.0f); // test the voice itself, not the mix headroom
+    dvd::VoiceParams p;
+    setup (p);
+    engine.setVoiceParams (0, p);
+    engine.prepare (kSr);
+    engine.triggerVoice (0, velocity, semitones);
+
+    const int n = static_cast<int> (seconds * kSr);
+    Render out { std::vector<float> (static_cast<size_t> (n)), std::vector<float> (static_cast<size_t> (n)) };
+    for (int pos = 0; pos < n; pos += 512)
+    {
+        const int len = std::min (512, n - pos);
+        engine.render (out.l.data() + pos, out.r.data() + pos, len);
+    }
+    return out;
+}
+
+float peakAbs (const std::vector<float>& x, size_t from = 0, size_t to = SIZE_MAX)
+{
+    float p = 0.0f;
+    for (size_t i = from; i < std::min (to, x.size()); ++i)
+        p = std::max (p, std::abs (x[i]));
+    return p;
+}
+
+double rms (const std::vector<float>& x, size_t from, size_t to)
+{
+    double s = 0.0;
+    for (size_t i = from; i < to; ++i)
+        s += static_cast<double> (x[i]) * x[i];
+    return std::sqrt (s / static_cast<double> (std::max<size_t> (1, to - from)));
+}
+
+/** Frequency estimate from rising zero crossings in [from, to). */
+double zeroCrossingHz (const std::vector<float>& x, size_t from, size_t to)
+{
+    int crossings = 0;
+    size_t first = 0, last = 0;
+    for (size_t i = from + 1; i < to; ++i)
+    {
+        if (x[i - 1] < 0.0f && x[i] >= 0.0f)
+        {
+            if (crossings == 0)
+                first = i;
+            last = i;
+            ++crossings;
+        }
+    }
+    if (crossings < 2)
+        return 0.0;
+    return (crossings - 1) * kSr / static_cast<double> (last - first);
+}
+
+bool allFinite (const Render& r)
+{
+    for (size_t i = 0; i < r.l.size(); ++i)
+        if (! std::isfinite (r.l[i]) || ! std::isfinite (r.r[i]))
+            return false;
+    return true;
+}
+} // namespace
+
+int main()
+{
+    std::printf ("dvd.drum DSP tests\n");
+
+    {
+        dvd::Engine engine;
+        engine.prepare (kSr);
+        std::vector<float> l (4800), r (4800);
+        engine.render (l.data(), r.data(), 4800);
+        check (peakAbs (l) == 0.0f && peakAbs (r) == 0.0f, "silence without a trigger");
+    }
+
+    {
+        dvd::Engine engine;
+        engine.prepare (kSr);
+        check (engine.noteOn (36, 1.0f) == 0, "note 36 (C1) triggers voice 1");
+        check (engine.noteOn (43, 1.0f) == 7, "note 43 (G1) triggers voice 8");
+        check (engine.noteOn (51, 1.0f) == 15, "note 51 (D#2) triggers voice 16");
+        check (engine.noteOn (52, 1.0f) == -1 && engine.noteOn (35, 1.0f) == -1, "notes outside C1..D#2 are ignored");
+        check (engine.noteOn (36, 0.0f) == -1, "velocity 0 is not a trigger");
+    }
+
+    {
+        // PULSE BD without pitch ramp/noise/clip: a pure sine at the base pitch.
+        const auto r = renderVoice ([] (dvd::VoiceParams& p) {
+            p.setMachine (dvd::MachineType::PulseKick);
+            dvd::setParamByName (p, "ptch", 40);
+            dvd::setParamByName (p, "ramp", 0);
+            dvd::setParamByName (p, "nois", 0);
+            dvd::setParamByName (p, "clip", 0);
+            dvd::setParamByName (p, "dec", 127);
+        }, 0.5);
+        const double expected = dvd::expMap (40, 20.0f, 400.0f);
+        const double measured = zeroCrossingHz (r.l, 0, r.l.size());
+        check (std::abs (measured - expected) / expected < 0.01,
+               "PULSE BD pitch: expected " + std::to_string (expected) + " Hz, measured " + std::to_string (measured));
+    }
+
+    {
+        // With a pitch ramp the start is much higher than the end.
+        const auto r = renderVoice ([] (dvd::VoiceParams& p) {
+            p.setMachine (dvd::MachineType::PulseKick);
+            dvd::setParamByName (p, "ramp", 90);
+            dvd::setParamByName (p, "rdec", 70);
+            dvd::setParamByName (p, "nois", 0);
+            dvd::setParamByName (p, "dec", 127);
+        }, 0.6);
+        const double early = zeroCrossingHz (r.l, 0, static_cast<size_t> (0.02 * kSr));
+        const double late = zeroCrossingHz (r.l, static_cast<size_t> (0.3 * kSr), static_cast<size_t> (0.6 * kSr));
+        check (early > 2.0 * late, "PULSE BD ramp: first 20 ms " + std::to_string (early) + " Hz > 2x tail " + std::to_string (late) + " Hz");
+    }
+
+    {
+        // DEEP BD: slow sweep from BEND x PTCH down to PTCH, still clearly above the end pitch at 30 ms.
+        const auto r = renderVoice ([] (dvd::VoiceParams& p) {
+            p.setMachine (dvd::MachineType::DeepKick);
+            dvd::setParamByName (p, "dec", 127);
+            dvd::setParamByName (p, "clik", 0);
+            dvd::setParamByName (p, "driv", 0);
+            dvd::setParamByName (p, "tone", 127);
+        }, 1.0);
+        const double endHz = dvd::expMap (39, 25.0f, 200.0f);
+        const double at30 = zeroCrossingHz (r.l, static_cast<size_t> (0.02 * kSr), static_cast<size_t> (0.04 * kSr));
+        const double tail = zeroCrossingHz (r.l, static_cast<size_t> (0.5 * kSr), static_cast<size_t> (1.0 * kSr));
+        check (std::abs (tail - endHz) / endHz < 0.02, "DEEP BD settles on PTCH (" + std::to_string (tail) + " Hz)");
+        check (at30 > 1.8 * endHz, "DEEP BD is still sweeping at 30 ms (" + std::to_string (at30) + " Hz)");
+    }
+
+    {
+        // SKIN without bend: once the damped upper modes are gone, it rings at PTCH.
+        const auto r = renderVoice ([] (dvd::VoiceParams& p) {
+            p.setMachine (dvd::MachineType::Skin);
+            dvd::setParamByName (p, "bend", 0);
+            dvd::setParamByName (p, "damp", 127);
+            dvd::setParamByName (p, "dec", 110);
+            dvd::setParamByName (p, "pos", 0);
+        }, 1.0);
+        const double expected = dvd::expMap (40, 30.0f, 1200.0f);
+        const double measured = zeroCrossingHz (r.l, static_cast<size_t> (0.4 * kSr), static_cast<size_t> (0.9 * kSr));
+        check (std::abs (measured - expected) / expected < 0.02,
+               "SKIN rings at PTCH: expected " + std::to_string (expected) + " Hz, measured " + std::to_string (measured));
+    }
+
+    {
+        // METAL with SWEP > 64 rises, < 64 falls (first 20 ms vs 100-200 ms; plain sine carrier).
+        auto sweepRatio = [] (float swep) {
+            const auto r = renderVoice ([swep] (dvd::VoiceParams& p) {
+                p.setMachine (dvd::MachineType::Metal);
+                dvd::setParamByName (p, "indx", 0);
+                dvd::setParamByName (p, "ptch", 40);
+                dvd::setParamByName (p, "dec", 110);
+                dvd::setParamByName (p, "idec", 50);
+                dvd::setParamByName (p, "swep", swep);
+            }, 0.3);
+            return zeroCrossingHz (r.l, 0, static_cast<size_t> (0.02 * kSr))
+                 / zeroCrossingHz (r.l, static_cast<size_t> (0.1 * kSr), static_cast<size_t> (0.2 * kSr));
+        };
+        const double up = sweepRatio (127), down = sweepRatio (0);
+        check (up < 0.95 && down > 1.25, "METAL sweep: rising " + std::to_string (up) + ", falling " + std::to_string (down));
+    }
+
+    {
+        const auto r = renderVoice ([] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::PulseKick); }, 1.0);
+        const size_t n = r.l.size();
+        check (rms (r.l, n * 9 / 10, n) < 0.01 * rms (r.l, 0, n / 10), "PULSE BD decays (last 10% at least 40 dB below first 10%)");
+        check (allFinite (r), "PULSE BD output is finite");
+    }
+
+    {
+        // Every machine and variant, everything at 0 and at 127: finite, bounded, and it makes a sound.
+        bool ok = true, sounds = true;
+        std::string bad;
+        for (int m = 1; m < dvd::kNumMachines; ++m)
+            for (int var = 0; var < dvd::numVariants (static_cast<dvd::MachineType> (m)); ++var)
+                for (const float val : { 0.0f, 64.0f, 127.0f })
+                {
+                    const auto r = renderVoice ([m, var, val] (dvd::VoiceParams& p) {
+                        p.setMachine (static_cast<dvd::MachineType> (m));
+                        p.variant = var;
+                        if (val != 64.0f) { p.syn.fill (val); p.chain.fill (val); }
+                    }, 0.5);
+                    const bool fine = allFinite (r) && peakAbs (r.l) < 4.0f && peakAbs (r.r) < 4.0f;
+                    ok = ok && fine;
+                    if (val == 64.0f && peakAbs (r.l) < 0.01f) { sounds = false; bad += std::string (" ") + dvd::machineInfo (static_cast<dvd::MachineType> (m)).id + "/" + dvd::variantName (static_cast<dvd::MachineType> (m), var); }
+                    if (! fine) bad += std::string (" !") + dvd::machineInfo (static_cast<dvd::MachineType> (m)).id + "/" + dvd::variantName (static_cast<dvd::MachineType> (m), var);
+                }
+        check (ok, "all machines and variants stay finite and below +12 dBFS" + bad);
+        check (sounds, "every machine and variant makes a sound at default settings" + bad);
+    }
+
+    {
+        // Every FX type in both slots, at extreme settings, on a loud kick: finite and bounded.
+        bool ok = true;
+        std::string failed;
+        for (int f = 1; f < dvd::kNumFxTypes; ++f)
+            for (const float a : { 0.0f, 127.0f })
+                for (const float b : { 0.0f, 127.0f })
+                {
+                    const auto type = static_cast<dvd::FxType> (f);
+                    const auto r = renderVoice ([&] (dvd::VoiceParams& p) {
+                        p.setMachine (dvd::MachineType::DeepKick);
+                        dvd::setParamByName (p, "fx1t", dvd::fxTypeToValue (type));
+                        dvd::setParamByName (p, "fx1a", a);
+                        dvd::setParamByName (p, "fx1b", b);
+                        dvd::setParamByName (p, "fx2t", dvd::fxTypeToValue (type));
+                        dvd::setParamByName (p, "fx2a", a);
+                        dvd::setParamByName (p, "fx2b", b);
+                    }, 0.5);
+                    if (! allFinite (r) || peakAbs (r.l) > 4.0f)
+                    {
+                        ok = false;
+                        failed += std::string (" ") + dvd::fxTypeName (type);
+                    }
+                }
+        check (ok, "all FX types stay finite and below +12 dBFS" + failed);
+
+        ok = true;
+        for (int f = 0; f < dvd::kNumFxTypes; ++f)
+        {
+            const auto type = static_cast<dvd::FxType> (f);
+            ok = ok && dvd::fxTypeFromValue (dvd::fxTypeToValue (type)) == type;
+        }
+        check (ok, "FX type value mapping round-trips");
+    }
+
+    {
+        // A neutral chain must pass the machine signal unchanged.
+        const auto plain = renderVoice ([] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::GndSine); }, 0.2);
+        bool same = true;
+        dvd::Chain chain;
+        chain.prepare (kSr);
+        dvd::VoiceParams neutral;
+        chain.setParams (neutral.chain);
+        dvd::MachineVoice machine;
+        machine.prepare (kSr, 1);
+        machine.setMachine (dvd::MachineType::GndSine);
+        machine.setParams (dvd::machineInfo (dvd::MachineType::GndSine).defaults);
+        machine.trigger (1.0f);
+        for (size_t i = 0; i < plain.l.size(); ++i)
+        {
+            float l, r;
+            chain.process (machine.process(), nullptr, l, r);
+            same = same && std::abs (l - plain.l[i]) < 1.0e-6f;
+        }
+        check (same, "neutral chain is transparent");
+    }
+
+    {
+        // Identical input -> identical output.
+        const auto setup = [] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::GndNoise); };
+        const auto a = renderVoice (setup, 0.3);
+        const auto b = renderVoice (setup, 0.3);
+        check (a.l == b.l && a.r == b.r, "rendering is deterministic");
+    }
+
+    {
+        // Retriggering mid-cycle must not cause a hard step.
+        dvd::Engine engine;
+        engine.setMasterGain (1.0f);
+        dvd::VoiceParams p;
+        p.setMachine (dvd::MachineType::GndSine);
+        dvd::setParamByName (p, "dec", 127);
+        dvd::setParamByName (p, "ptch", 40);
+        engine.setVoiceParams (0, p);
+        engine.prepare (kSr);
+        engine.triggerVoice (0, 1.0f);
+
+        std::vector<float> l (2000), r (2000);
+        engine.render (l.data(), r.data(), 1000);
+        engine.triggerVoice (0, 1.0f);
+        engine.render (l.data() + 1000, r.data() + 1000, 1000);
+
+        float maxStep = 0.0f;
+        for (size_t i = 1; i < l.size(); ++i)
+            maxStep = std::max (maxStep, std::abs (l[i] - l[i - 1]));
+        check (maxStep < 0.1f, "retrigger is declicked (max step " + std::to_string (maxStep) + ")");
+    }
+
+    {
+        const auto r = renderVoice ([] (dvd::VoiceParams& p) {
+            p.setMachine (dvd::MachineType::GndSine);
+            dvd::setParamByName (p, "pan", 0);
+        }, 0.1);
+        check (peakAbs (r.r) < 1.0e-6f && peakAbs (r.l) > 0.5f, "PAN 0 is hard left");
+    }
+
+    {
+        // MASTER: neutral passes through unchanged; every mode stays finite and under the ceiling.
+        dvd::Master master;
+        master.prepare (kSr);
+        std::vector<float> l (4800), r (4800), l0, r0;
+        for (size_t i = 0; i < l.size(); ++i) { l[i] = 0.5f * std::sin (static_cast<float> (i) * 0.05f); r[i] = 0.4f * std::sin (static_cast<float> (i) * 0.031f); }
+        l0 = l; r0 = r;
+        master.process (l.data(), r.data(), static_cast<int> (l.size()));
+        check (l == l0 && r == r0, "MASTER neutral (CLEAN, POLISH 0) is bit-transparent");
+
+        bool ok = true;
+        for (int m = 0; m < dvd::kNumMasterModes; ++m)
+            for (const float pol : { 0.0f, 1.0f })
+            {
+                dvd::Master mm;
+                mm.prepare (kSr);
+                dvd::MasterParams mp;
+                mp.mode = static_cast<dvd::MasterMode> (m);
+                mp.polish = pol;
+                mp.drive = 1.0f;
+                mp.glue = 1.0f;
+                mp.air = 1.0f;
+                mp.width = 1.0f;
+                mm.setParams (mp);
+                std::vector<float> a (9600), b (9600);
+                for (size_t i = 0; i < a.size(); ++i) { a[i] = 3.0f * std::sin (static_cast<float> (i) * 0.02f); b[i] = -a[i]; }
+                mm.process (a.data(), b.data(), static_cast<int> (a.size()));
+                for (size_t i = 0; i < a.size(); ++i)
+                    ok = ok && std::isfinite (a[i]) && std::isfinite (b[i]) && std::abs (a[i]) <= 1.0f && std::abs (b[i]) <= 1.0f;
+            }
+        check (ok, "MASTER: every mode with everything at max stays finite and under 0 dBFS");
+
+        // BUS FILTER (dvd.bass ladder): closes the top, stays stable at full resonance, in every mode, 2x and 4x
+        bool busOk = true;
+        float openRms = 0.0f, closedRms = 0.0f;
+        for (int os : { 2, 4 })
+            for (int m = 0; m < dvd::kNumMasterModes; ++m)
+                for (const float cut : { 1.0f, 0.35f, 0.0f })
+                {
+                    dvd::Master mm;
+                    mm.prepare (kSr);
+                    dvd::MasterParams mp;
+                    mp.mode = static_cast<dvd::MasterMode> (m);
+                    mp.cutoff = cut;
+                    mp.resonance = 1.0f;
+                    mp.drive = 1.0f;
+                    mp.oversampling = os;
+                    mm.setParams (mp);
+                    std::vector<float> a (9600), b (9600);
+                    for (size_t i = 0; i < a.size(); ++i) { a[i] = 0.6f * std::sin (static_cast<float> (i) * 0.6f); b[i] = a[i]; }
+                    a[0] = b[0] = 1.0f;
+                    mm.process (a.data(), b.data(), static_cast<int> (a.size()));
+                    double e = 0.0;
+                    for (size_t i = 0; i < a.size(); ++i)
+                    {
+                        busOk = busOk && std::isfinite (a[i]) && std::abs (a[i]) <= 1.0f;
+                        if (i > 4800) e += static_cast<double> (a[i]) * a[i];
+                    }
+                    if (os == 2 && m == 0 && cut > 0.9f) openRms = static_cast<float> (e);
+                    if (os == 2 && m == 0 && cut < 0.4f && cut > 0.3f) closedRms = static_cast<float> (e);
+                }
+        check (busOk, "BUS FILTER: every mode, full resonance, 2x and 4x stays finite and under 0 dBFS");
+        check (closedRms < openRms * 0.1f, "BUS FILTER closed takes the top off (a 4.6 kHz tone drops by > 10 dB)");
+    }
+
+    {
+        auto setup = [] (dvd::VoiceParams& p) { p.machine = dvd::MachineType::GndSine; p.syn[0] = 80.0f; };
+        const auto base = renderVoice (setup, 0.3);
+        const auto up = renderVoice (setup, 0.3, 1.0f, 12.0f);
+        const auto down = renderVoice (setup, 0.3, 1.0f, -12.0f);
+        const double f0 = zeroCrossingHz (base.l, 1000, 6000), f1 = zeroCrossingHz (up.l, 1000, 6000), f2 = zeroCrossingHz (down.l, 1000, 6000);
+        check (f0 > 0.0 && std::abs (f1 / f0 - 2.0) < 0.15 && std::abs (f2 / f0 - 0.5) < 0.1, "PITCH per hit: +12 st doubles, -12 st halves the frequency");
+    }
+
+    {
+        // SKIN SYNTH: tonal body near the set pitch plus noise; decays to silence
+        auto setup = [] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Skin); p.variant = 7; p.syn[1] = 40.0f; p.syn[4] = 0.0f; p.syn[5] = 0.0f; p.syn[7] = 0.0f; };
+        const auto r = renderVoice (setup, 1.5);
+        bool finite = true; for (float v : r.l) finite = finite && std::isfinite (v);
+        const double f = zeroCrossingHz (r.l, 9600, 14400); // after the noise has gone
+        check (finite && peakAbs (r.l) > 0.1f && peakAbs (r.l, 60000) < 1.0e-3f, "SKIN SYNTH plays and decays");
+        check (f > 120.0 && f < 260.0, "SKIN SYNTH body sits at its pitch (" + std::to_string (f) + " Hz)");
+    }
+
+    {
+        // PATCH audio links: voice 2 (sine, muted in the mix) acts on voice 1 (sine). Each link must change voice 1.
+        auto run = [] (dvd::LinkType type)
+        {
+            dvd::Engine engine;
+            engine.setMasterGain (1.0f);
+            dvd::VoiceParams a, b;
+            a.setMachine (dvd::MachineType::GndSine); a.syn[0] = 60.0f; a.syn[1] = 127.0f;
+            b.setMachine (dvd::MachineType::GndSine); b.syn[0] = 90.0f; b[dvd::ChainParam::Vol] = 0.0f;
+            engine.setVoiceParams (0, a);
+            engine.setVoiceParams (1, b);
+            for (int v = 2; v < dvd::kNumVoices; ++v) { dvd::VoiceParams off; off.setMachine (dvd::MachineType::Off); engine.setVoiceParams (v, off); }
+            dvd::PatchLinks links {};
+            links[0] = { 1, 0, type, 1.0f };
+            engine.setLinks (links);
+            engine.prepare (kSr);
+            engine.triggerVoice (1, 1.0f);
+            engine.triggerVoice (0, 1.0f);
+            std::vector<float> l (24000), r (24000);
+            for (size_t pos = 0; pos < l.size(); pos += 512)
+                engine.render (l.data() + pos, r.data() + pos, static_cast<int> (std::min<size_t> (512, l.size() - pos)));
+            return l;
+        };
+        const auto plain = run (dvd::LinkType::Off);
+        for (auto [t, name] : { std::pair { dvd::LinkType::XMod, "XMOD" }, { dvd::LinkType::FM, "FM" }, { dvd::LinkType::LFO, "LFO" }, { dvd::LinkType::Steal, "STEAL" } })
+        {
+            const auto x = run (t);
+            double diff = 0.0; bool finite = true;
+            for (size_t i = 0; i < x.size(); ++i) { diff = std::max (diff, static_cast<double> (std::abs (x[i] - plain[i]))); finite = finite && std::isfinite (x[i]); }
+            check (finite && diff > 0.05, std::string ("PATCH ") + name + " changes the target");
+        }
+        // SYNC: a source hit in the middle of the target's tone resets its phase
+        {
+            dvd::Engine engine; engine.setMasterGain (1.0f);
+            dvd::VoiceParams a; a.setMachine (dvd::MachineType::GndSine); a.syn[0] = 60.0f; a.syn[1] = 127.0f;
+            dvd::VoiceParams b; b.setMachine (dvd::MachineType::GndSine); b[dvd::ChainParam::Vol] = 0.0f;
+            engine.setVoiceParams (0, a); engine.setVoiceParams (1, b);
+            for (int v = 2; v < dvd::kNumVoices; ++v) { dvd::VoiceParams off; off.setMachine (dvd::MachineType::Off); engine.setVoiceParams (v, off); }
+            auto run = [&] (dvd::LinkType type) {
+                dvd::PatchLinks links {}; links[0] = { 1, 0, type, 1.0f }; engine.setLinks (links); engine.prepare (kSr);
+                std::vector<float> l (4800), r (4800);
+                engine.triggerVoice (0, 1.0f); engine.render (l.data(), r.data(), 1237);
+                engine.triggerVoice (1, 1.0f); engine.render (l.data() + 1237, r.data() + 1237, 4800 - 1237);
+                return l;
+            };
+            const auto plain = run (dvd::LinkType::Off), synced = run (dvd::LinkType::Sync);
+            check (std::abs (synced[1240] - plain[1240]) > 0.05f, "PATCH SYNC: a source hit resets the target's phase");
+        }
+        // STEAL: a silent target (machine OFF) sounds once the source is sent through its chain
+        {
+            dvd::Engine engine; engine.setMasterGain (1.0f);
+            dvd::VoiceParams src; src.setMachine (dvd::MachineType::GndSine); src[dvd::ChainParam::Vol] = 0.0f;
+            dvd::VoiceParams dst; dst.setMachine (dvd::MachineType::Off);
+            engine.setVoiceParams (0, dst); engine.setVoiceParams (1, src);
+            for (int v = 2; v < dvd::kNumVoices; ++v) { dvd::VoiceParams off; off.setMachine (dvd::MachineType::Off); engine.setVoiceParams (v, off); }
+            auto run = [&] (dvd::LinkType type) {
+                dvd::PatchLinks links {}; links[0] = { 1, 0, type, 1.0f }; engine.setLinks (links); engine.prepare (kSr);
+                engine.triggerVoice (1, 1.0f); std::vector<float> l (4800), r (4800); engine.render (l.data(), r.data(), 4800); return peakAbs (l);
+            };
+            check (run (dvd::LinkType::Off) < 1.0e-5f && run (dvd::LinkType::Steal) > 0.05f, "PATCH STEAL: the source runs through the target's chain");
+        }
+    }
+
+    std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
+    return failures == 0 ? 0 : 1;
+}

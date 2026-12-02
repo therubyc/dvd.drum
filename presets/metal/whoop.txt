@@ -1,0 +1,10 @@
+# rising FM whoop
+machine=metal
+ptch=96
+dec=76
+rati=89
+indx=48
+idec=70
+fdbk=8
+sprd=0
+swep=104

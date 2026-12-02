@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>dvd.drum</title>
+<!-- dvd.drum front panel. Built by tools/build_ui.py from plugin/ui/src (shell.html + draw.js + art.js + model.js + app.js). -->
+<style>
+@font-face{font-family:VT323;src:url(fonts/vt323.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:500;src:url(fonts/inter-500.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600 700;src:url(fonts/inter-700.woff2) format('woff2')}
+/* layout B, reduced: a quiet light body; screens are 1-bit paper with ink; hierarchy = inversion, size, repetition.
+   Accent: bank colours (A brown, B magenta, C cyan, D green), red = what moves. */
+:root{--page:#1730e6;--body:#d2d2cf;--paper:#e8e8e5;--ink:#111111;--mut:#6a6963;--red:#c41e12;
+  --A:#aa5500;--B:#aa00aa;--C:#00aaaa;--D:#00aa00;--f-ui:Inter,system-ui,sans-serif;--f-px:VT323,ui-monospace,monospace;color-scheme:light}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--page)}
+#fit{position:absolute;left:0;top:0;transform-origin:0 0}
+.dev{width:1360px;height:886px;position:relative;background:linear-gradient(#1b35f0,#1428d2);font-family:var(--f-ui);color:var(--ink);user-select:none;-webkit-user-select:none}
+.tbar{position:absolute;left:0;right:0;top:0;height:46px;display:flex;align-items:center;gap:16px;padding:0 20px;box-sizing:border-box;color:#fff;font-family:var(--f-px)}
+.tbar .nm{font-size:30px;line-height:1}.tbar .ver{font-size:15px;opacity:.8;padding-top:6px}
+.tbar .sp{flex-grow:1}.tbar .scr{height:30px;background:#e8e8e5;color:var(--ink)}
+.tbar .silk{color:#c9d0ff}
+.ch{position:absolute;left:20px;right:20px;top:46px;bottom:30px;background:var(--ink);--c:34px;clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% 100%,0 100%,0 var(--c))}
+.ch .in{position:absolute;inset:4px;--c:31px;background:radial-gradient(rgba(0,0,0,.09) 1px,transparent 1.2px) 0 0/4px 4px,linear-gradient(#dcdcd9,#c8c8c5);clip-path:polygon(var(--c) 0,calc(100% - var(--c)) 0,100% var(--c),100% 100%,0 100%,0 var(--c))}
+.cx{position:absolute;inset:0;padding:10px 38px 12px;display:grid;grid-template-rows:62px 204px 76px 1fr 46px;gap:10px}
+.hdl{position:absolute;top:150px;height:214px;width:26px;background:linear-gradient(90deg,#222120,#5a5855 40%,#1b1a19);border:3px solid var(--ink);box-sizing:border-box;pointer-events:none;box-shadow:inset 0 0 0 2px #77746f}
+.hdl.l{left:6px;border-radius:14px 3px 3px 14px}.hdl.r{right:6px;border-radius:3px 14px 14px 3px}
+.hdl::after{content:"";position:absolute;left:3px;right:3px;top:14px;bottom:14px;background:repeating-linear-gradient(0deg,rgba(255,255,255,.25) 0 2px,transparent 2px 7px)}
+.screw{position:absolute;width:17px;height:17px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f2f2ee,#8d8b86);border:2px solid var(--ink);box-sizing:border-box;pointer-events:none}
+.screw::after{content:"";position:absolute;left:2px;right:2px;top:5px;height:2px;background:var(--ink);transform:rotate(var(--a,35deg))}
+.deco{font:400 34px/1 var(--f-px);letter-spacing:6px;transform:skewX(-20deg);color:var(--ink)}
+button{all:unset;cursor:pointer}
+canvas{image-rendering:pixelated;display:block}
+.row{display:grid;gap:10px;min-width:0;min-height:0}
+.scr{background:var(--paper);border:2px solid var(--ink);display:flex;flex-direction:column;font-family:var(--f-px);min-width:0;min-height:0;box-sizing:border-box}
+.scr.main{border-width:5px;box-shadow:0 0 0 2px var(--body),0 0 0 4px var(--ink)}
+.bar::before{content:"";width:9px;height:9px;background:#e62b25;flex-shrink:0}
+.bar:has(>i)::before{display:none}
+.bar{display:flex;align-items:center;gap:8px;background:var(--ink);color:var(--paper);padding:1px 8px;font-size:18px;line-height:1;height:20px;flex-shrink:0;box-sizing:border-box;white-space:nowrap}
+.bar .big{font-size:24px}
+.bar .sp{flex-grow:1}
+.bar i{width:9px;height:9px;display:inline-block;flex-shrink:0}
+.silk{font:600 8px/1 var(--f-ui);letter-spacing:.14em;text-transform:uppercase;color:#3f3e3a}
+.tabs{display:flex;font-size:18px;line-height:1}
+.tabs span{padding:2px 7px;cursor:pointer}
+.tabs span.on{background:var(--ink);color:var(--paper)}
+/* small value row: label, value, dotted bar with a solid fill */
+.val{display:grid;grid-template-columns:1fr auto;align-items:end;gap:0 4px;cursor:ew-resize;touch-action:none;font-size:16px;line-height:1}
+.val .b{grid-column:1 / 3;height:3px;background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 3px);position:relative;margin-top:2px}
+.val .b i{position:absolute;left:0;top:-1px;bottom:-1px;background:var(--ink)}
+.val.dis{opacity:.3;cursor:default}
+/* banks */
+.vc{display:flex;flex-direction:column;gap:3px;min-width:0;padding:3px;cursor:pointer}
+.vc .nm{font-size:17px;line-height:1;padding:1px 3px;align-self:flex-start;color:#fff;white-space:nowrap;max-width:100%;overflow:hidden}
+.vc.sel{background:var(--ink);color:var(--paper)}
+.vc.sel .val .b{background:repeating-linear-gradient(90deg,var(--paper) 0 1px,transparent 1px 3px)}
+.vc.sel .val .b i{background:var(--paper)}
+.vc .mach{font-size:13px;line-height:1;opacity:.7;white-space:nowrap;overflow:hidden}
+.vc .pic{border:2px solid currentColor}
+/* edit tiles */
+.tl{border:2px solid var(--ink);display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:5px;cursor:ns-resize;position:relative;touch-action:none;min-width:0;min-height:0;box-sizing:border-box}
+.tl .top{display:flex;justify-content:space-between;font-size:17px;line-height:1}
+.tl .cv{flex-grow:1;position:relative;min-height:0;margin:8px 14px 6px}
+.tl .cv canvas{position:absolute;left:0;top:0}
+.tl .b{height:3px;background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 3px);position:relative;flex-shrink:0}
+.tl .b i{position:absolute;left:0;top:-1px;bottom:-1px;background:var(--ink)}
+.tl.on{background:var(--ink);color:var(--paper)}
+.tl.on .b{background:repeating-linear-gradient(90deg,var(--paper) 0 1px,transparent 1px 3px)}
+.tl.on .b i{background:var(--paper)}
+.tl.hot::before{content:"";position:absolute;right:4px;bottom:9px;border-right:9px solid var(--acc,var(--red));border-top:9px solid transparent}
+.tl.dis{opacity:.28;cursor:default}
+.huge{font-size:80px;line-height:.78}
+.hatch{height:5px;background:repeating-linear-gradient(135deg,var(--ink) 0 2px,transparent 2px 5px);flex-shrink:0}
+.box{border:2px solid var(--ink);position:relative;min-width:0;min-height:0;box-sizing:border-box}
+.box canvas{position:absolute;left:0;top:0}
+.tip{position:absolute;left:24px;right:24px;bottom:4px;height:22px;color:#fff;font:400 18px/22px var(--f-px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tip b{font-weight:400;background:#fff;color:#1730e6;padding:0 5px;margin-right:8px}
+/* chassis */
+.badge{border:2px solid #e62b25;padding:3px 8px 3px;display:flex;flex-direction:column;gap:2px;align-items:flex-start}
+.badge .silk{color:#e62b25;font-size:7px}
+/* patch */
+.pat{display:flex;flex-direction:column;gap:4px;padding:6px;font-size:19px;line-height:1}
+.pat .ph{font-size:14px;opacity:.7;padding-bottom:2px}
+.pr{display:flex;align-items:center;gap:8px}.pr.off{opacity:.45}
+.pr b{width:16px}.pr span{border:2px solid var(--ink);padding:3px 6px;min-width:26px;text-align:center;cursor:pointer;user-select:none}
+.pr .pt{min-width:64px;background:var(--ink);color:var(--paper)}
+.pr .pa{flex-grow:1;padding:0;height:18px;position:relative;cursor:ew-resize}.pr .pa i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.pr em{width:34px;font-style:normal;text-align:right}
+/* twist */
+.tw{border:2px solid var(--ink);display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:4px 5px;cursor:ns-resize;touch-action:none;position:relative;box-sizing:border-box;min-height:0}
+.tw .g{flex-grow:1;position:relative}.tw .g canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+.tw .top{display:flex;justify-content:space-between;font-size:16px;line-height:1}
+.tw .b{height:3px;background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 3px);position:relative;flex-shrink:0}
+.tw .b i{position:absolute;left:0;top:-1px;bottom:-1px;background:var(--ink)}
+.tw.on{background:var(--ink);color:var(--paper)}
+.tw.on .b{background:repeating-linear-gradient(90deg,var(--paper) 0 1px,transparent 1px 3px)}
+.tw.on .b i{background:var(--red)}
+.tw.sel{outline:3px solid var(--ink);outline-offset:2px}
+.tw.held{background:var(--red);color:#fff}
+.dial{width:38px;height:38px;border-radius:50%;border:2px solid var(--ink);position:relative;cursor:ns-resize;touch-action:none;flex-shrink:0;background:var(--paper)}
+.dial::after{content:"";position:absolute;left:17px;top:2px;width:3px;height:14px;background:var(--ink);transform-origin:1.5px 16px;transform:rotate(var(--r,0deg))}
+.dial::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px dotted var(--mut)}
+/* pads: like the screens - paper, ink frame, pixel type; the playing pad flashes inverted */
+.pad{background:var(--paper);border:2px solid var(--ink);display:flex;align-items:center;justify-content:center;gap:6px;font:400 18px/1 var(--f-px);color:var(--ink);position:relative;box-sizing:border-box}
+.pad:hover{background:#fff}
+.pad.cur{outline:2px solid var(--ink);outline-offset:2px}
+.pad.hit,.pad.down{background:var(--ink);color:var(--paper)}
+.pad .s{position:absolute;left:0;right:0;bottom:0;height:5px}
+.led{width:7px;height:7px;background:transparent;border:2px solid currentColor;box-sizing:border-box}
+.led.on{background:currentColor}
+.chain{display:flex;flex-direction:column;gap:5px;font-size:17px;padding:4px}
+.chain .r{display:flex;gap:3px;flex-wrap:wrap;align-items:center}
+.chain .bk{padding:0 3px;border:2px solid var(--ink)}
+.chain .bk.on{background:var(--ink);color:var(--paper)}
+.chain .bk.off{border-style:dotted;opacity:.5}
+.modl{position:absolute;left:4px;font-size:15px;line-height:1;pointer-events:none}
+</style>
+</head>
+<body>
+<div id="fit"><div class="dev">
+  <svg width="0" height="0" style="position:absolute"><defs><path id="glyph-d" fill-rule="evenodd" d="M14.4 -5.3H11.2V0H4.4Q.3 0 .3 4.1V7.5Q.3 11.6 4.4 11.6H14.4Z M4.7 3H11.2V8.6H4.7Q3.5 8.6 3.5 7.3V4.3Q3.5 3 4.7 3Z"/>
+<path id="glyph-v" fill-rule="evenodd" d="M0 0H3.5L6.7 8.1L9.9 0H13.4L8.7 11.6H4.7Z"/>
+<path id="glyph-period" fill-rule="evenodd" d="M1.1 8.3H4.4V11.6H1.1Z"/>
+<path id="glyph-b" fill-rule="evenodd" d="M.5 -5.3H3.7V0H10.5Q14.6 0 14.6 4.1V7.5Q14.6 11.6 10.5 11.6H.5Z M3.7 3H10.2Q11.4 3 11.4 4.3V7.3Q11.4 8.6 10.2 8.6H3.7Z"/>
+<path id="glyph-a" fill-rule="evenodd" d="M14 0H4.4Q.3 0 .3 4.1V7.5Q.3 11.6 4.4 11.6H8.5Q9 11.6 9.45 11.3L10.35 10.74Q10.8 10.46 10.8 10.95V11.6H14Z M4.7 3H10.8V7.6Q10.8 8.02 10.46 8.23L10.18 8.42Q9.9 8.6 9.55 8.6H4.7Q3.5 8.6 3.5 7.3V4.3Q3.5 3 4.7 3Z"/>
+<path id="glyph-s" fill-rule="evenodd" d="M12.5 0H4.1Q.4 0 .4 3.5Q.4 7 4.1 7H9.2Q10 7 10 7.9Q10 8.7 9.2 8.7H.5V11.6H9.5Q13.2 11.6 13.2 7.9Q13.2 4.3 9.5 4.3H4.4Q3.6 4.3 3.6 3.6Q3.6 2.9 4.4 2.9H12.5Z"/>
+<path id="glyph-r" fill-rule="evenodd" d="M.5 0H3.7V1.6L5.5 0H9.9V3.1H6L3.7 5V11.6H.5Z"/>
+<path id="glyph-u" fill-rule="evenodd" d="M.5 0H3.7V7.4Q3.7 8.6 5 8.6H10.2V0H13.4V11.6H4.6Q.5 11.6 .5 7.5Z"/>
+<path id="glyph-m" fill-rule="evenodd" d="M.5 0H16.4Q20.5 0 20.5 4.1V11.6H17.3V4.3Q17.3 3 16 3H12.1V11.6H8.9V3H3.7V11.6H.5Z"/></defs></svg>
+  <!-- blue top bar: name, kit, demo, out (like the host strip of the family look) -->
+  <div class="tbar"><span class="nm">dvd.drum</span><span class="ver">v0.1</span>
+    <div class="scr" style="flex-direction:row;align-items:center;width:280px;margin-left:16px"><span class="tabs"><span id="kitPrev">&#9666;</span></span><span style="flex-grow:1;font-size:20px;padding-left:4px" id="kitName">01 CLASSIC</span><span class="tabs"><span id="kitNext">&#9656;</span></span></div>
+    <span class="sp"></span>
+    <div class="scr" id="demoBox" style="flex-direction:row;align-items:center"><span class="tabs"><span id="demo" class="on">&#9654; DEMO</span></span><span style="font-size:24px;padding:0 8px">122</span><span style="font-size:14px;padding-right:6px">BPM</span></div>
+    <span style="display:flex;align-items:center;gap:6px"><span class="silk">out</span><div class="box" style="width:140px;height:20px;background:#e8e8e5"><canvas id="outc"></canvas></div></span>
+  </div>
+  <div class="ch"><div class="in"></div></div>
+  <div class="tip" id="tip"></div>
+  <div class="cx" style="inset:auto;position:absolute;left:20px;right:20px;top:46px;bottom:30px">
+  <!-- header -->
+  <div style="display:flex;align-items:center;gap:20px;min-width:0">
+    <svg width="262" height="40" viewBox="0 -5.3 112 17" fill="#e62b25" aria-label="dvd.drum"><use href="#glyph-d" x="0"/><use href="#glyph-v" x="15.8"/><use href="#glyph-d" x="29.8"/><use href="#glyph-period" x="44.9"/><use href="#glyph-d" x="50.7"/><use href="#glyph-r" x="66.5"/><use href="#glyph-u" x="76.9"/><use href="#glyph-m" x="91.4"/></svg>
+    <span style="font:400 17px/1 var(--f-px);letter-spacing:4px;align-self:flex-end;padding-bottom:6px">16 VOICE PERCUSSION</span>
+    <span style="flex-grow:1"></span><span class="deco">//////////</span><span style="flex-grow:.3"></span>
+    <div class="badge"><svg width="52" height="16" viewBox="0 -5.3 49 17" fill="#e62b25" aria-label="dvd."><use href="#glyph-d" x="0"/><use href="#glyph-v" x="15.8"/><use href="#glyph-d" x="29.8"/><use href="#glyph-period" x="44.9"/></svg><span class="silk">instruments</span></div>
+  </div>
+  <!-- banks + master -->
+  <div class="row" style="grid-template-columns:repeat(4,1fr) 262px" id="banks"></div>
+  <!-- firework -->
+  <div class="scr"><div class="box" style="flex-grow:1;border:0"><canvas id="fw"></canvas></div></div>
+  <!-- edit + play -->
+  <div class="row" style="grid-template-columns:minmax(0,1fr) 452px">
+    <div class="scr main" id="edit">
+      <div class="bar" style="height:26px"><i id="editDot"></i><span class="big" id="editTitle">01 KICK</span><span class="sp"></span><span id="editMach"></span></div>
+      <div id="eg" style="flex-grow:1;display:grid;grid-template-columns:210px repeat(4,minmax(0,1fr));grid-template-rows:minmax(0,1fr) minmax(0,1fr) 24px;gap:8px;padding:9px;min-height:0;min-width:0">
+        <div id="artcell" style="grid-column:1;grid-row:1;display:flex;flex-direction:column;gap:5px;min-height:0">
+          <div class="box" id="artbx" style="flex-grow:1;cursor:pointer"><canvas id="art"></canvas><div id="artov" style="position:absolute;inset:0"></div></div>
+          <div style="display:flex;align-items:flex-end;gap:8px;height:54px;flex-shrink:0;background:var(--ink);color:var(--paper);padding:4px 8px 5px;box-sizing:border-box"><span class="huge" style="font-size:62px" id="bigv">78</span><span style="font-size:20px;line-height:1;padding-bottom:2px" id="bigl">BEND</span></div>
+        </div>
+        <div style="grid-column:1;grid-row:2;display:flex;flex-direction:column;min-height:0;border:2px solid var(--ink)">
+          <div class="tabs" id="playtabs" style="border-bottom:2px solid var(--ink)"></div>
+          <div class="box" id="playbx" style="flex-grow:1;border:0;cursor:crosshair;touch-action:none"><canvas id="play"></canvas><div id="playov" style="position:absolute;left:4px;right:4px;bottom:3px;font-size:14px;line-height:1"></div></div>
+        </div>
+        <div id="tiles" style="display:contents"></div>
+        <div class="box" id="modbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;cursor:crosshair;touch-action:none"><canvas id="modc"></canvas><div id="modov"></div></div>
+        <div class="box" id="patbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;overflow:hidden;touch-action:none"></div>
+        <div class="tabs" id="pages" style="grid-column:1;grid-row:3;align-self:center"></div>
+        <div class="tabs" style="grid-column:4;grid-row:3;align-self:center;justify-content:center"><span id="mPrev">&#9666;</span><span id="mName" style="flex-grow:1;text-align:center">MACH</span><span id="mNext">&#9656;</span></div>
+        <div class="tabs" style="grid-column:5;grid-row:3;align-self:center;justify-content:space-between"><span id="bType">TYPE</span><span id="bInit">INIT</span><span id="bDice">DICE</span></div>
+      </div>
+    </div>
+    <div class="row" id="playcol" style="grid-template-rows:200px 1fr">
+      <div class="scr">
+        <div class="bar"><span>MORPH</span><span class="sp"></span><span class="tabs" style="font-size:16px"><span id="mSound">SOUND</span><span id="mPlay">PLAY</span></span></div>
+        <div style="display:grid;grid-template-columns:1fr 120px;gap:8px;padding:8px;flex-grow:1;min-height:0">
+          <div class="box" id="joybx" style="cursor:crosshair;touch-action:none"><canvas id="joy"></canvas></div>
+          <div style="display:flex;flex-direction:column;gap:6px;font-size:16px;line-height:1.05">
+            <div class="tabs" id="scenes" style="justify-content:space-between"></div>
+            <div class="tabs"><span id="rec">&#9679; REC</span><span id="recLen">2 TAKTE</span></div>
+            <div class="hatch"></div>
+          </div>
+        </div>
+      </div>
+      <div class="scr">
+        <div class="bar"><span>TWIST</span><span class="sp"></span><span style="font-size:15px" id="twistNote">modi stapeln sich</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px;padding:8px;flex-grow:1;min-height:0">
+          <div style="display:flex;align-items:center;gap:14px;height:44px;flex-shrink:0;padding-left:6px" id="allebar">
+            <div class="dial" id="alle"></div>
+            <div style="font-size:18px;line-height:1">ALLE<br><span style="font-size:14px">wirkt auf alle, die an sind</span></div>
+            <span style="flex-grow:1"></span><span class="huge" style="font-size:52px" id="alleV">100%</span>
+          </div>
+          <div style="display:grid;grid-template-columns:20px 1fr 88px;gap:8px;flex-grow:1;min-height:0">
+            <div class="box" id="ribbx" style="cursor:ns-resize;touch-action:none"><canvas id="rib"></canvas></div>
+            <div id="twtiles" style="display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:7px;min-height:0"></div>
+            <div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:2px"><span class="huge" style="font-size:72px" id="twV">6</span><span style="font-size:17px" id="twN">SHATTER</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- pads -->
+  <div class="row" style="grid-template-columns:repeat(16,1fr);gap:5px" id="pads"></div>
+  </div>
+</div></div>
+<script>
+/*@@DRAW@@*/
+/*@@APP@@*/
+</script>
+</body>
+</html>

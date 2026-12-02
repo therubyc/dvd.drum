@@ -1,0 +1,10 @@
+# membrane with rattling wires
+machine=skin
+ptch=62
+dec=35
+strk=110
+pos=80
+bend=20
+damp=50
+inhr=10
+buzz=90

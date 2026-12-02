@@ -1,0 +1,10 @@
+# ringing metallic tong
+machine=metal
+ptch=100
+dec=82
+rati=85
+indx=52
+idec=72
+fdbk=30
+sprd=4
+swep=64

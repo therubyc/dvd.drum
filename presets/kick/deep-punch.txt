@@ -1,0 +1,10 @@
+# DEEP BD preset
+machine=deep-bd
+ptch=57
+dec=76
+bend=69
+btim=66
+hold=39
+driv=44
+clik=125
+tone=127

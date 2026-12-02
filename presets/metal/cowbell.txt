@@ -1,0 +1,13 @@
+# two-tone cowbell (second carrier at ~1.48x)
+machine=metal
+ptch=75
+dec=45
+rati=53
+indx=14
+idec=30
+fdbk=0
+sprd=41
+swep=64
+fx2t=drive
+fx2a=40
+fx2b=100

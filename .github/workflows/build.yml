@@ -1,0 +1,165 @@
+name: build
+
+# Builds only on demand (Actions tab -> build -> Run workflow) or for release tags (v*), to save Actions minutes.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  sanitizers:
+    name: dsp-sanitizers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build DSP core with AddressSanitizer + UBSan
+        run: |
+          cmake -S . -B build-asan -DDVD_BUILD_PLUGIN=OFF -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer -fno-sanitize-recover=all"
+          cmake --build build-asan --parallel 4
+      - name: Tests
+        run: ./build-asan/dvd-tests
+      - name: Render every preset through every FX type
+        run: |
+          for f in presets/*.txt presets/*/*.txt; do
+            for fx in drive fuzz fold crush comb ring echo xmod; do
+              for ab in "0 0" "127 127" "0 127" "127 0"; do
+                set -- $ab
+                ./build-asan/dvd-render --preset "$f" --set fx1t=$fx --set fx1a=$1 --set fx1b=$2 \
+                  --set fx2t=$fx --set fx2a=$2 --set fx2b=$1 --out /tmp/a.wav --seconds 0.4 > /dev/null
+              done
+            done
+          done
+
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-24.04
+          - name: windows
+            os: windows-latest
+          - name: macos
+            os: macos-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libfontconfig1-dev libfreetype-dev libx11-dev \
+            libxcomposite-dev libxcursor-dev libxext-dev libxi-dev libxinerama-dev libxrandr-dev \
+            libxrender-dev libjack-jackd2-dev xvfb libwebkit2gtk-4.1-dev libgtk-3-dev
+
+      # The front panel runs in WebView2; JUCE links its loader statically from the NuGet package.
+      - name: Install WebView2 SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          nuget install Microsoft.Web.WebView2 -Version 1.0.3485.44 -OutputDirectory "$env:RUNNER_TEMP\nuget" -NonInteractive
+          "WEBVIEW2_DIR=$env:RUNNER_TEMP\nuget" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Configure
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          elif [ "$RUNNER_OS" == "Windows" ]; then
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DJUCE_WEBVIEW2_PACKAGE_LOCATION="$WEBVIEW2_DIR"
+          else
+            cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          fi
+
+      - name: Front panel is up to date with its sources
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          python3 tools/build_ui.py
+          git diff --exit-code -- plugin/ui/index.html
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Validate with pluginval
+        shell: bash
+        run: |
+          VST3=$(find build -type d -name "dvd.drum.vst3" -path "*Release*" | head -1)
+          echo "Validating $VST3"
+          case "$RUNNER_OS" in
+            Linux)
+              curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Linux.zip
+              unzip -q pv.zip && chmod +x pluginval
+              xvfb-run -a ./pluginval --strictness-level 5 --skip-gui-tests --validate "$VST3" ;;
+            Windows)
+              curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip
+              7z x -y pv.zip > /dev/null
+              ./pluginval.exe --strictness-level 5 --skip-gui-tests --validate "$VST3" ;;
+            macOS)
+              curl -sSL -o pv.zip https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_macOS.zip
+              unzip -q pv.zip
+              ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests --validate "$VST3" ;;
+          esac
+
+      # A freshly installed AU is only found once macOS has rescanned its components.
+      # Kept non-blocking so a registration hiccup on the runner never holds back the plugin builds.
+      - name: Validate AU with pluginval
+        if: runner.os == 'macOS'
+        continue-on-error: true
+        shell: bash
+        run: |
+          AU=$(find build -type d -name "dvd.drum.component" -path "*Release*" | head -1)
+          mkdir -p ~/Library/Audio/Plug-Ins/Components && cp -R "$AU" ~/Library/Audio/Plug-Ins/Components/
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 5
+          auval -a | grep -i dvd || true
+          ./pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --skip-gui-tests \
+            --validate ~/Library/Audio/Plug-Ins/Components/"dvd.drum.component"
+
+      - name: Render demo sounds
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p renders
+          R=build/dvd-render
+          $R --out renders/pulse_kick.wav --seconds 1
+          $R --out renders/demo_beat.wav --seconds 8 --bpm 118 \
+            --pattern 1:x.....x...x..... --pattern 2:..x...x...x...xo --pattern 3:....x.......x..x \
+            --pattern 4:.x.....x.....x.. --pattern 5:.......x.....x.. --pattern 6:...........x.... \
+            --pattern 7:....x.......x... --pattern 8:x...............
+
+      - name: Collect plugins
+        if: runner.os != 'Linux'
+        shell: bash
+        run: |
+          mkdir -p dist
+          find build -type d \( -name "*.vst3" -o -name "*.component" \) -path "*Release*" -prune \
+            -exec cp -R {} dist/ \;
+          if [ "$RUNNER_OS" == "macOS" ]; then
+            # Artifact uploads drop the executable bit: ship plugins + installer in a zip made by ditto.
+            mkdir -p "pkg/dvd.drum"
+            mv dist/* "pkg/dvd.drum/"
+            cp packaging/macos/install-mac.command "pkg/dvd.drum/"
+            chmod +x "pkg/dvd.drum/install-mac.command"
+            ditto -c -k --keepParent "pkg/dvd.drum" "dist/dvd-drum-macos.zip"
+          fi
+          ls -la dist
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os != 'Linux'
+        with:
+          name: dvd-drum-${{ matrix.name }}
+          path: dist
+
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: demo-renders
+          path: renders

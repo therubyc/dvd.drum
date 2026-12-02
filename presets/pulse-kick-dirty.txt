@@ -1,0 +1,16 @@
+# Example preset for dvd-render:  dvd-render --preset presets/pulse-kick-dirty.txt --out kick.wav
+# "voice=N" selects the voice; "machine=..." loads that machine's defaults first.
+
+voice=1
+machine=pulse-bd
+ptch=36
+dec=70
+ramp=80
+rdec=55
+nois=50
+clip=60
+
+# chain
+srr=30
+dist=70
+fltq=20

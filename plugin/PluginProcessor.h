@@ -1,0 +1,93 @@
+#pragma once
+
+#include "OscBridge.h"
+#include "dvd/Engine.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+class DvdDrumProcessor : public juce::AudioProcessor
+{
+public:
+    DvdDrumProcessor();
+    ~DvdDrumProcessor() override = default;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return JucePlugin_Name; }
+    bool acceptsMidi() const override { return true; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    juce::AudioProcessorValueTreeState& getState() { return state; }
+
+    /** For the editor (any thread): play a voice as if its note came in. */
+    void queueTrigger (int voice, float velocity);
+    /** Counts every hit of a voice (MIDI or UI); the editor watches it to animate. */
+    uint32_t hitCount (int voice) const { return hits[static_cast<size_t> (voice)].load (std::memory_order_relaxed); }
+    float uiLevel (int voice) const { return levels[static_cast<size_t> (voice)].load (std::memory_order_relaxed); }
+    /** Switches a voice's machine: type back to 0, synth parameters to the machine's defaults. Message thread. */
+    void loadMachine (int voice, int machine);
+    /** Loads a kit: all voices, PATCH links and TWIST settings. */
+    void loadKit (int index);
+
+private:
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+    void pullParameters();
+
+    struct VoiceParamPointers
+    {
+        std::atomic<float>* machine = nullptr;
+        std::atomic<float>* type = nullptr;
+        std::array<std::atomic<float>*, dvd::kNumSynParams> syn {};
+        std::array<std::atomic<float>*, dvd::kNumChainParams> chain {};
+    };
+
+    juce::AudioProcessorValueTreeState state;
+    std::array<VoiceParamPointers, dvd::kNumVoices> pointers;
+    std::atomic<float>* oscEnabled = nullptr;
+    std::atomic<float>* oscPort = nullptr;
+    std::array<std::atomic<float>*, 10> masterPtrs {};
+
+    // TWIST: modes that act on every hit (0 FILL, 1 SHATTER, 2 RATCHET, 3 GHOST, 4 DROP, 5 MADNESS).
+    // FILL (bar end) and SHATTER (stutter) schedule extra hits through the pending queue.
+    struct Pending { int64_t time; int voice; float vel; float semis; };
+    void triggerHit (int voice, float vel, int offset, bool primary, int numSamples, float semis = 0.0f);
+    float twistAmount (int mode) const;
+    std::array<std::atomic<float>*, 6> twOn {}, twDepth {};
+    std::atomic<float>* twAlle = nullptr;
+    std::array<Pending, 256> pending {};
+    int numPending = 0;
+    int64_t sampleClock = 0;
+    struct LinkPtrs { std::atomic<float>* src; std::atomic<float>* dst; std::atomic<float>* type; std::atomic<float>* amt; };
+    std::array<LinkPtrs, dvd::kNumLinks> linkPtrs {};
+    dvd::PatchLinks links {};
+    double barStart = 0.0; // sixteenths since song start at block start
+    double sampleRateHz = 48000.0, sixteenth = 6000.0;
+    juce::Random rng;
+
+    std::array<std::atomic<int>, dvd::kNumVoices> uiTriggers {};  // pending velocity 1..127, 0 = none
+    std::array<std::atomic<uint32_t>, dvd::kNumVoices> hits {};
+    std::array<std::atomic<float>, dvd::kNumVoices> levels {};
+
+    dvd::Engine engine;
+    OscBridge osc;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DvdDrumProcessor)
+};

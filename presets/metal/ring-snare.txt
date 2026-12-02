@@ -1,0 +1,13 @@
+# noisy FM snare with fuzz
+machine=metal
+ptch=102
+dec=42
+rati=37
+indx=102
+idec=56
+fdbk=90
+sprd=20
+swep=100
+fx2t=fuzz
+fx2a=50
+fx2b=30

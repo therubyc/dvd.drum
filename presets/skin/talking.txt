@@ -1,0 +1,10 @@
+# talking drum: big bend, edge strike
+machine=skin
+ptch=55
+dec=55
+strk=100
+pos=70
+bend=80
+damp=40
+inhr=0
+buzz=0

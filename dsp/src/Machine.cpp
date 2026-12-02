@@ -1,0 +1,743 @@
+#include "dvd/Machine.h"
+
+namespace dvd
+{
+namespace
+{
+    constexpr float kSilence = 1.0e-5f; // -100 dB: voice is considered finished
+
+    float decayTime (float v127) { return expMap (v127, 0.02f, 8.0f); }
+} // namespace
+
+void MachineVoice::prepare (double sampleRate, uint32_t seed)
+{
+    sampleRate_ = sampleRate;
+    rng_.seed (seed);
+    active_ = false;
+    updateDerived();
+}
+
+void MachineVoice::setMachine (MachineType type)
+{
+    if (type == type_)
+        return;
+    type_ = type;
+    active_ = false;
+    updateDerived();
+}
+
+void MachineVoice::setVariant (int variant)
+{
+    if (variant == variant_)
+        return;
+    variant_ = variant;
+    updateDerived();
+}
+
+void MachineVoice::setParams (const std::array<float, kNumSynParams>& syn)
+{
+    if (syn == syn_)
+        return;
+    syn_ = syn;
+    updateDerived();
+}
+
+void MachineVoice::updateDerived()
+{
+    const auto& p = syn_;
+    const double sr = sampleRate_;
+
+    switch (type_)
+    {
+        case MachineType::GndSine:
+            baseHz_ = expMap (p[0], 20.0f, 8000.0f);
+            ampCoef_ = decayCoef (decayTime (p[1]), sr);
+            rampSemis_ = norm127 (p[2]) * 48.0f;
+            pitchEnvCoef_ = decayCoef (expMap (p[3], 0.002f, 0.5f), sr);
+            startPhase_ = 0.0f;
+            break;
+
+        case MachineType::GndNoise:
+        {
+            ampCoef_ = decayCoef (decayTime (p[1]), sr);
+            const float cutoff = expMap (p[0], 100.0f, 20000.0f);
+            toneCoef_ = (p[0] >= 127.0f) ? 1.0f
+                                         : 1.0f - std::exp (-kTwoPi * cutoff / static_cast<float> (sr));
+            break;
+        }
+
+        case MachineType::GndImpulse:
+            impulseLength_ = 1 + static_cast<int> (norm127 (p[0]) * 63.0f);
+            break;
+
+        case MachineType::PulseKick:
+        {
+            baseHz_ = expMap (p[0], 20.0f, 400.0f);
+            ampCoef_ = decayCoef (decayTime (p[1]), sr);
+            rampSemis_ = norm127 (p[2]) * 60.0f;
+            pitchEnvCoef_ = decayCoef (expMap (p[3], 0.002f, 0.5f), sr);
+            startPhase_ = norm127 (p[4]) * 0.25f; // up to 90 degrees: adds a click
+            noiseAmount_ = norm127 (p[5]) * 0.6f;
+            noiseCoef_ = decayCoef (0.015f, sr);
+
+            harmK_ = 1.0f + norm127 (p[6]) * 12.0f; // sine -> square-ish
+            harmNorm_ = 1.0f / std::tanh (harmK_);
+
+            clipDrive_ = 1.0f + norm127 (p[7]) * 9.0f;
+            clipNorm_ = 1.0f / std::tanh (clipDrive_);
+            break;
+        }
+
+        case MachineType::DeepKick:
+        {
+            baseHz_ = expMap (p[0], 25.0f, 200.0f);              // end pitch
+            ampCoef_ = decayCoef (decayTime (p[1]), sr);          // decay after the hold stage
+            bendRatio_ = expMap (p[2], 1.0f, variant_ == 3 ? 64.0f : 16.0f);  // start pitch = end * ratio (EURO: up to 6 octaves)
+            if (variant_ == 2)
+                bendRatio_ = 1.0f + (bendRatio_ - 1.0f) * 0.087f;    // RISE: up to ~1.2 octaves, played upwards
+            sweepCoef_ = decayCoef (expMap (p[3], 0.005f, 1.0f) * (variant_ == 3 ? 0.5f : 1.0f), sr);
+            attackCoef_ = variant_ == 1 ? decayCoef (expMap (p[6], 0.002f, 0.15f), sr) : 0.0f; // SOFT: CLIK becomes the attack time
+            const float hold = norm127 (p[4]);
+            holdSamples_ = static_cast<int> (hold * hold * 0.5f * static_cast<float> (sr)); // 0..500 ms
+            const float drive = norm127 (p[5]);
+            driveK_ = 1.0f + drive * drive * 15.0f;
+            driveNorm_ = 1.0f / std::tanh (driveK_);
+            clickAmount_ = (variant_ == 1 || variant_ == 4) ? 0.0f : norm127 (p[6]);
+            clickCoef_ = decayCoef (0.004f, sr);
+            if (variant_ == 4)
+                driveK_ = 1.0f; // SUB: a clean sine, nothing on top
+            toneOpen_ = p[7] >= 127.0f || variant_ == 4;
+            toneCoef_ = toneOpen_ ? 1.0f
+                                  : 1.0f - std::exp (-kTwoPi * expMap (p[7], 200.0f, 20000.0f) / static_cast<float> (sr));
+            break;
+        }
+
+        case MachineType::Metal:
+        {
+            baseHz_ = expMap (p[0], 40.0f, 5000.0f);
+            ampCoef_ = decayCoef (decayTime (p[1]), sr);
+            ratio_ = expMap (p[2], 0.25f, 16.0f);
+            index_ = norm127 (p[3]) * 12.0f;
+            indexCoef_ = decayCoef (expMap (p[4], 0.002f, 2.0f), sr);
+            feedback_ = norm127 (p[5]) * 1.5f;
+            spread_ = norm127 (p[6]);
+            spreadRatio_ = 1.0f + spread_ * 1.5f; // second carrier from unison up to 2.5x
+            sweepSemis_ = (clampf (p[7], 0.0f, 127.0f) - 64.0f) / 63.0f * -36.0f; // <64 falls, >64 rises
+            if (variant_ == 1) { spread_ = std::max (spread_, 0.6f); spreadRatio_ = 1.48f; index_ *= 0.35f; }                       // COWBELL: two square-ish tones a fifth-ish apart
+            else if (variant_ == 2) { ampCoef_ = decayCoef (decayTime (p[1]) * 3.0f, sr); indexCoef_ = decayCoef (expMap (p[4], 0.2f, 4.0f), sr); } // TONG: long, slowly darkening
+            else if (variant_ == 3) { ampCoef_ = decayCoef (0.01f + norm127 (p[1]) * 0.05f, sr); }                                  // TICK: very short
+            break;
+        }
+
+        case MachineType::Skin:
+        {
+            static constexpr std::array<float, kModes> membrane { 1.0f, 1.59f, 2.14f, 2.30f, 2.65f, 2.92f };
+            static constexpr std::array<float, kModes> plate { 1.0f, 2.76f, 5.40f, 8.93f, 13.34f, 18.64f };
+            static constexpr std::array<float, kModes> harmonic { 1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f };   // tabla: the syahi makes it harmonic
+            static constexpr std::array<float, kModes> kettle { 1.0f, 1.5f, 1.99f, 2.44f, 2.9f, 3.37f };   // timpani
+            // TOM, SNARE, CONGA, BONGO, TABLA, TIMPANI, FRAME: pitch and ring multipliers
+            static constexpr std::array<float, 7> pitchMul { 1.0f, 1.4f, 2.2f, 3.2f, 1.8f, 0.7f, 0.9f };
+            static constexpr std::array<float, 7> ringMul { 1.0f, 0.7f, 0.6f, 0.45f, 0.9f, 2.2f, 0.7f };
+            if (variant_ == 7)
+            {
+                // SYNTH snare: two sines with a pitch sweep (body) + filtered, high-passed noise (snappy).
+                baseHz_ = expMap (p[0], 80.0f, 420.0f);
+                skinEnvCoef_ = decayCoef (0.04f + norm127 (p[1]) * 0.45f, sr);
+                toneCoef_ = 1.0f - std::exp (-kTwoPi * expMap (p[2], 1500.0f, 16000.0f) / static_cast<float> (sr));
+                spread_ = norm127 (p[3]);
+                skinBendSemis_ = norm127 (p[4]) * 24.0f;
+                skinBendCoef_ = decayCoef (0.025f, sr);
+                noiseCoef_ = decayCoef (0.04f + norm127 (p[5]) * 0.4f, sr);
+                ratio_ = 1.47f + norm127 (p[6]) * 0.8f;
+                noiseAmount_ = 0.25f + 0.75f * norm127 (p[7]);
+                skinGain_ = 0.6f;
+                break;
+            }
+            const int sv = std::clamp (variant_, 0, 6);
+            baseHz_ = expMap (p[0], 30.0f, 1200.0f) * pitchMul[static_cast<size_t> (sv)];
+            const float ring = decayTime (p[1]) * ringMul[static_cast<size_t> (sv)];
+            const float hardness = norm127 (p[2]);
+            const float position = norm127 (p[3]);
+            const float damp = norm127 (p[5]);
+            const float inharm = norm127 (p[6]);
+            float weightSum = 0.0f;
+            for (int k = 0; k < kModes; ++k)
+            {
+                const auto ks = static_cast<size_t> (k);
+                const float baseRatio = sv == 4 ? harmonic[ks] : sv == 5 ? kettle[ks] : membrane[ks];
+                modeRatio_[ks] = baseRatio + inharm * (plate[ks] - baseRatio);
+                modeWeight_[ks] = (k == 0) ? 1.0f : (0.08f + 0.92f * position) / (1.0f + 0.3f * static_cast<float> (k));
+                modeR_[ks] = decayCoef (ring / (1.0f + damp * 1.5f * static_cast<float> (k)), sr);
+                weightSum += modeWeight_[ks];
+            }
+            static constexpr std::array<float, 7> typeGain { 1.0f, 0.42f, 0.6f, 0.65f, 0.75f, 1.6f, 0.55f };
+            skinGain_ = typeGain[static_cast<size_t> (sv)] / (1.0f + 0.6f * (weightSum - 1.0f)); // edge strikes are not louder, only richer
+            skinEnvCoef_ = modeR_[0];
+            skinBendSemis_ = norm127 (p[4]) * 24.0f;
+            skinBendCoef_ = decayCoef (0.03f + 0.15f * ring, sr);
+            // Soft strikes last longer and are darker.
+            strikeLength_ = 1 + static_cast<int> ((1.0f - hardness) * 0.006f * static_cast<float> (sr));
+            strikeCoef_ = 1.0f - std::exp (-kTwoPi * expMap (hardness * 127.0f, 300.0f, 20000.0f) / static_cast<float> (sr));
+            strikeGain_ = 3.0f / std::sqrt (static_cast<float> (strikeLength_));
+            buzz_ = norm127 (p[7]);
+            if (sv == 1) buzz_ = std::max (buzz_, 0.45f);        // SNARE: wires
+            if (sv == 6) buzz_ = std::max (buzz_, 0.25f);        // FRAME: jingles
+            if (sv == 4) skinBendSemis_ = norm127 (p[4]) * 30.0f; // TABLA: talks more
+            break;
+        }
+
+        case MachineType::Boom:
+        {
+            baseHz_ = expMap (p[0], 25.0f, 120.0f);
+            ampCoef_ = decayCoef (decayTime (p[1]) * (variant_ == 1 ? 3.0f : 1.5f), sr);
+            rampSemis_ = norm127 (p[2]) * 24.0f;
+            pitchEnvCoef_ = decayCoef (0.05f + norm127 (p[2]) * 0.25f, sr);
+            accent_ = norm127 (p[3]);
+            toneOpen_ = p[4] >= 127.0f;
+            toneCoef_ = toneOpen_ ? 1.0f : 1.0f - std::exp (-kTwoPi * expMap (p[4], 100.0f, 12000.0f) / static_cast<float> (sr));
+            const float hold = norm127 (p[5]);
+            holdSamples_ = static_cast<int> (hold * hold * 0.3f * static_cast<float> (sr));
+            const float drive = norm127 (p[6]);
+            driveK_ = 1.0f + drive * drive * 12.0f + accent_ * 1.5f;
+            driveNorm_ = 1.0f / std::tanh (driveK_);
+            clickAmount_ = norm127 (p[7]);
+            clickCoef_ = decayCoef (0.003f, sr);
+            break;
+        }
+
+        case MachineType::Six:
+        case MachineType::Cym:
+        {
+            const bool cym = type_ == MachineType::Cym;
+            static constexpr std::array<float, 6> hats { 205.3f, 304.4f, 369.6f, 522.7f, 540.0f, 800.0f };   // the classic six squares
+            static constexpr std::array<float, 6> plates { 300.0f, 437.0f, 563.0f, 693.0f, 829.0f, 1032.0f };
+            const float scale = expMap (p[0], 0.5f, 2.0f), spread = cym ? norm127 (p[3]) : norm127 (p[4]);
+            for (int k = 0; k < 6; ++k)
+                sqInc_[static_cast<size_t> (k)] = (cym ? plates : hats)[static_cast<size_t> (k)] * scale * (1.0f + (static_cast<float> (k) - 2.5f) * spread * 0.05f) / static_cast<float> (sr);
+            const float d = norm127 (p[1]), choke = norm127 (p[6]);
+            float seconds;
+            if (! cym)
+                seconds = variant_ == 0 ? 0.02f + d * 0.12f : variant_ == 1 ? 0.06f + d * 0.25f : 0.2f + d * 1.2f;
+            else
+            {
+                static constexpr std::array<float, 5> lo { 1.5f, 1.5f, 1.0f, 0.3f, 0.6f }, hi { 4.0f, 5.0f, 3.5f, 1.0f, 2.0f };
+                const auto v = static_cast<size_t> (std::clamp (variant_, 0, 4));
+                seconds = lo[v] + d * (hi[v] - lo[v]);
+            }
+            ampCoef_ = decayCoef (seconds * (1.0f - choke * 0.85f), sr);
+            hp_.setCutoff (sr, cym ? expMap (p[5], 1500.0f, 9000.0f) : expMap (p[2], 2000.0f, 12000.0f), 0.7f);
+            bp_.setCutoff (sr, std::min (cym ? (variant_ == 1 ? 8000.0f : 6000.0f) : expMap (p[3], 3000.0f, 14000.0f), static_cast<float> (sr) * 0.45f), cym ? 0.7f : 1.5f);
+            metal_ = cym ? 0.65f : norm127 (p[5]);
+            bellAmp_ = cym ? norm127 (p[2]) * (variant_ == 4 ? 1.5f : variant_ == 0 ? 0.8f : 0.3f) : 0.0f;
+            for (int k = 0; k < 3; ++k)
+                bellInc_[static_cast<size_t> (k)] = 700.0f * scale * std::array<float, 3> { 1.0f, 2.76f, 5.4f }[static_cast<size_t> (k)] / static_cast<float> (sr);
+            bellCoef_ = decayCoef (variant_ == 4 ? 1.5f : 0.6f, sr);
+            shimInc_ = cym ? expMap (p[4], 0.5f, 8.0f) / static_cast<float> (sr) : 0.0f;
+            shimDepth_ = cym ? norm127 (p[4]) * 0.5f : 0.0f;
+            china_ = cym && variant_ == 2;
+            attackCoef_ = (cym && variant_ == 1) ? decayCoef (0.03f, sr) : 0.0f;
+            const float drive = norm127 (p[7]);
+            driveK_ = 1.0f + drive * drive * 10.0f;
+            driveNorm_ = 1.0f / std::tanh (driveK_);
+            metalGain_ = cym ? (variant_ == 2 ? 1.4f : 2.6f) : 1.8f;
+            break;
+        }
+
+        case MachineType::Clap:
+        {
+            const float centre = expMap (p[0], 600.0f, 4000.0f) * (variant_ == 1 ? 1.8f : 1.0f);
+            bp_.setCutoff (sr, std::min (centre, static_cast<float> (sr) * 0.45f), variant_ == 1 ? 3.0f : 2.0f);
+            tailCoef_ = decayCoef (expMap (p[1], 0.05f, 1.2f), sr);
+            burstGap_ = std::max (1, static_cast<int> (expMap (p[2], 0.004f, 0.03f) * static_cast<float> (sr)));
+            burstCount_ = variant_ == 1 ? 1 : 1 + static_cast<int> (std::lround (norm127 (p[3]) * 5.0f)) + (variant_ == 2 ? 5 : 0);
+            jitter_ = norm127 (p[4]) * (variant_ == 2 ? 1.0f : 0.5f);
+            tailLevel_ = norm127 (p[5]) * 0.6f;
+            color_ = norm127 (p[6]);
+            burstCoef_ = decayCoef (variant_ == 1 ? 0.012f : 0.008f, sr);
+            const float drive = norm127 (p[7]);
+            driveK_ = 1.0f + drive * drive * 10.0f;
+            driveNorm_ = 1.0f / std::tanh (driveK_);
+            break;
+        }
+
+        case MachineType::Chip:
+        {
+            baseHz_ = variant_ == 2 ? expMap (p[0], 30.0f, 500.0f) : expMap (p[0], 40.0f, 2000.0f);
+            ampCoef_ = decayCoef (decayTime (p[1]), sr);
+            duty_ = 0.05f + norm127 (p[2]) * 0.45f;
+            wave_ = std::min (3, static_cast<int> (norm127 (p[3]) * 4.0f));
+            static constexpr std::array<std::array<float, 4>, 8> chords { { { 0, 0, 0, 0 }, { 0, 12, 0, 12 }, { 0, 4, 7, 12 }, { 0, 3, 7, 12 }, { 0, 5, 7, 12 }, { 0, 4, 7, 11 }, { 0, 3, 6, 9 }, { 0, 7, 12, 19 } } };
+            const int chord = variant_ == 0 ? std::min (7, static_cast<int> (norm127 (p[4]) * 8.0f)) : 0;
+            arp_ = chords[static_cast<size_t> (chord)];
+            arpLen_ = chord == 0 ? 1 : 4;
+            arpSamples_ = std::max (1, static_cast<int> (static_cast<float> (sr) / expMap (p[5], 8.0f, 60.0f)));
+            ringRatio_ = 1.0f + norm127 (p[6]) * 3.0f;
+            ringAmt_ = norm127 (p[6]);
+            toneOpen_ = p[7] >= 127.0f;
+            toneCoef_ = toneOpen_ ? 1.0f : 1.0f - std::exp (-kTwoPi * expMap (p[7], 200.0f, 20000.0f) / static_cast<float> (sr));
+            zapSemis_ = variant_ == 1 ? 48.0f : 0.0f;
+            zapCoef_ = decayCoef (0.05f + norm127 (p[5]) * 0.3f, sr);
+            break;
+        }
+
+        case MachineType::Circuit:
+        {
+            // PTCH = where the ladder rings, PENV/PDEC = how far and how fast the cutoff falls to it
+            const float lo = variant_ == 1 ? 60.0f : variant_ == 3 ? 200.0f : 25.0f, hi = variant_ == 1 ? 600.0f : variant_ == 3 ? 6000.0f : 300.0f;
+            baseHz_ = expMap (p[0], lo, hi);
+            ampCoef_ = decayCoef (decayTime (p[1]) * (variant_ == 3 ? 0.6f : 1.0f), sr);
+            circRes_ = 0.75f + 0.27f * norm127 (p[2]); // just past self-oscillation at the top
+            circPenv_ = norm127 (p[3]) * (variant_ == 2 ? 7.0f : 4.0f); // octaves
+            circPdecCoef_ = decayCoef (expMap (p[4], 0.003f, variant_ == 2 ? 0.12f : 0.4f), sr);
+            circExc_ = norm127 (p[5]);
+            circDrive_ = 1.0f + norm127 (p[6]) * 6.0f;
+            circProfile_ = std::min (2, static_cast<int> (norm127 (p[7]) * 3.0f));
+            circColour_ = circProfile_ == 0 ? 0.14f : circProfile_ == 2 ? 0.65f : 0.39f;
+            break;
+        }
+
+        case MachineType::Off:
+        case MachineType::Count:
+            break;
+    }
+}
+
+void MachineVoice::trigger (float velocity, float semitones)
+{
+    if (type_ == MachineType::Off)
+        return;
+
+    velocity_ = clampf (velocity, 0.0f, 1.0f);
+    pitchMul_ = std::exp2 (clampf (semitones, -48.0f, 48.0f) * (1.0f / 12.0f));
+    active_ = true;
+    amp_ = velocity_;
+    phase_ = 0.0;
+    pitchEnv_ = 1.0f;
+    noiseEnv_ = 1.0f;
+    toneState_ = 0.0f;
+    impulseRemaining_ = impulseLength_;
+    sweep_ = 1.0f;
+    holdRemaining_ = holdSamples_;
+    clickEnv_ = 1.0f;
+    if (type_ == MachineType::Circuit)
+    {
+        ladder_.reset();
+        circPrevIn_ = std::round (0.0015f * static_cast<float> (sampleRate_)); // samples of push
+        circBurst_ = static_cast<int> (circPrevIn_) + static_cast<int> (circExc_ * 0.004f * static_cast<float> (sampleRate_));
+    }
+    modPhase_ = car2Phase_ = 0.0;
+    indexEnv_ = 1.0f;
+    prevMod_ = prevMod2_ = 0.0f;
+    modeY1_.fill (0.0f);
+    modeY2_.fill (0.0f);
+    skinBendEnv_ = 1.0f;
+    strikeRemaining_ = strikeLength_;
+    strikeState_ = 0.0f;
+    skinEnv_ = 1.0f;
+    buzzHp_ = buzzPrev_ = 0.0f;
+    if (type_ == MachineType::Boom)
+        amp_ = velocity_ * (1.0f + accent_ * 0.6f);
+    bp_.reset();
+    hp_.reset();
+    bellPhase_.fill (0.0);
+    bellEnv_ = 1.0f;
+    shimPhase_ = 0.0f;
+    attackEnv_ = attackCoef_ > 0.0f ? 0.0f : 1.0f;
+    burstIndex_ = 0;
+    burstCounter_ = 0;
+    nextBurst_ = 0;
+    burstEnv_ = 0.0f;
+    tailEnv_ = 0.0f;
+    tailStarted_ = false;
+    arpIdx_ = 0;
+    arpCounter_ = 0;
+    zapEnv_ = 1.0f;
+    ringPhase_ = 0.0;
+}
+
+float MachineVoice::process()
+{
+    if (! active_)
+        return 0.0f;
+
+    float y = 0.0f;
+
+    switch (type_)
+    {
+        case MachineType::GndSine:
+        case MachineType::PulseKick:
+        {
+            float hz = (baseHz_ * pitchMul_ * fmMul_);
+            if (rampSemis_ > 0.0f)
+            {
+                hz *= std::exp2 (rampSemis_ * pitchEnv_ * (1.0f / 12.0f));
+                pitchEnv_ *= pitchEnvCoef_;
+            }
+
+            float s = std::sin (kTwoPi * static_cast<float> (phase_ + startPhase_));
+            phase_ += hz / sampleRate_;
+            if (phase_ >= 1.0)
+                phase_ -= std::floor (phase_);
+
+            if (type_ == MachineType::PulseKick)
+            {
+                if (harmK_ > 1.0f)
+                    s = std::tanh (harmK_ * s) * harmNorm_;
+                if (noiseAmount_ > 0.0f)
+                {
+                    s += rng_.bipolar() * noiseEnv_ * noiseAmount_;
+                    noiseEnv_ *= noiseCoef_;
+                }
+                y = s * amp_;
+                if (clipDrive_ > 1.0f)
+                    y = std::tanh (clipDrive_ * y) * clipNorm_;
+            }
+            else
+            {
+                y = s * amp_;
+            }
+
+            amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::GndNoise:
+        {
+            const float n = rng_.bipolar();
+            toneState_ += toneCoef_ * (n - toneState_);
+            y = toneState_ * amp_;
+            amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::DeepKick:
+        {
+            // Analog-style sweep: the distance to the end pitch falls exponentially in Hz.
+            // RISE plays the sweep upwards: it starts below the end pitch and climbs to it
+            const float hz = variant_ == 2 ? (baseHz_ * pitchMul_ * fmMul_) * (1.0f + (bendRatio_ - 1.0f) * (1.0f - sweep_)) / bendRatio_
+                                           : (baseHz_ * pitchMul_ * fmMul_) * (1.0f + (bendRatio_ - 1.0f) * sweep_);
+            sweep_ *= sweepCoef_;
+
+            float s = std::sin (kTwoPi * static_cast<float> (phase_));
+            phase_ += hz / sampleRate_;
+            if (phase_ >= 1.0)
+                phase_ -= std::floor (phase_);
+
+            // DRIV shapes the oscillator before the VCA, so the overtones stay in the tail
+            // (measured on the reference kicks: 3rd harmonic ~ -14 dB even when quiet).
+            if (driveK_ > 1.0f)
+                s = std::tanh (driveK_ * s) * driveNorm_;
+
+            y = s * amp_;
+            if (attackCoef_ > 0.0f) // SOFT: the body fades in
+            {
+                attackEnv_ = 1.0f - (1.0f - attackEnv_) * attackCoef_;
+                y *= attackEnv_;
+            }
+            if (clickAmount_ > 0.0f)
+            {
+                y += rng_.bipolar() * clickEnv_ * clickAmount_ * velocity_;
+                clickEnv_ *= clickCoef_;
+            }
+            if (! toneOpen_)
+            {
+                toneState_ += toneCoef_ * (y - toneState_);
+                y = toneState_;
+            }
+
+            if (holdRemaining_ > 0)
+                --holdRemaining_;
+            else
+                amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::Metal:
+        {
+            const float hz = (baseHz_ * pitchMul_ * fmMul_) * std::exp2 (sweepSemis_ * indexEnv_ * (1.0f / 12.0f));
+            const auto fs = static_cast<float> (sampleRate_);
+
+            // Modulator with averaged self-feedback (keeps feedback noisy but stable).
+            const float m = std::sin (kTwoPi * static_cast<float> (modPhase_) + feedback_ * 0.5f * (prevMod_ + prevMod2_));
+            prevMod2_ = prevMod_;
+            prevMod_ = m;
+            const float pm = index_ * indexEnv_ * m;
+
+            const float c1 = std::sin (kTwoPi * static_cast<float> (phase_) + pm);
+            float s = c1;
+            if (spread_ > 0.0f)
+            {
+                const float c2 = std::sin (kTwoPi * static_cast<float> (car2Phase_) + 0.7f * pm);
+                s = (c1 + 0.8f * spread_ * c2) / (1.0f + 0.8f * spread_);
+                car2Phase_ += hz * spreadRatio_ / fs;
+                car2Phase_ -= std::floor (car2Phase_);
+            }
+
+            phase_ += hz / fs;
+            phase_ -= std::floor (phase_);
+            modPhase_ += hz * ratio_ / fs;
+            modPhase_ -= std::floor (modPhase_);
+            indexEnv_ *= indexCoef_;
+
+            y = s * amp_;
+            amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::Skin:
+        {
+            if (variant_ == 7)
+            {
+                const float bend = std::exp2 (skinBendSemis_ * skinBendEnv_ * (1.0f / 12.0f));
+                skinBendEnv_ *= skinBendCoef_;
+                const double inc = static_cast<double> ((baseHz_ * pitchMul_ * fmMul_) * bend) / sampleRate_;
+                phase_ += inc;
+                phase_ -= std::floor (phase_);
+                car2Phase_ += inc * static_cast<double> (ratio_);
+                car2Phase_ -= std::floor (car2Phase_);
+                const float body = (std::sin (kTwoPi * static_cast<float> (phase_)) + spread_ * std::sin (kTwoPi * static_cast<float> (car2Phase_))) / (1.0f + spread_);
+                toneState_ += toneCoef_ * (rng_.bipolar() - toneState_);
+                buzzHp_ = 0.95f * (buzzHp_ + toneState_ - buzzPrev_);
+                buzzPrev_ = toneState_;
+                y = (0.8f * body * skinEnv_ + 2.0f * noiseAmount_ * buzzHp_ * noiseEnv_) * velocity_ * skinGain_;
+                skinEnv_ *= skinEnvCoef_;
+                noiseEnv_ *= noiseCoef_;
+                if (skinEnv_ < kSilence && noiseEnv_ < kSilence)
+                    active_ = false;
+                break;
+            }
+            // Excitation: a short (hard) or longer, darker (soft) noise burst.
+            float x = 0.0f;
+            if (strikeRemaining_ > 0)
+            {
+                const float n = (strikeRemaining_ == strikeLength_) ? 1.0f : rng_.bipolar();
+                strikeState_ += strikeCoef_ * (n - strikeState_);
+                x = strikeState_ * strikeGain_ * velocity_;
+                --strikeRemaining_;
+            }
+
+            const float bend = std::exp2 (skinBendSemis_ * skinBendEnv_ * (1.0f / 12.0f));
+            skinBendEnv_ *= skinBendCoef_;
+            const float w0 = kTwoPi * (baseHz_ * pitchMul_ * fmMul_) * bend / static_cast<float> (sampleRate_);
+
+            float sum = 0.0f;
+            for (int k = 0; k < kModes; ++k)
+            {
+                const auto ks = static_cast<size_t> (k);
+                const float w = std::min (w0 * modeRatio_[ks], 3.0f); // stay below Nyquist
+                const float r = modeR_[ks];
+                const float out = 2.0f * r * std::cos (w) * modeY1_[ks] - r * r * modeY2_[ks] + std::sin (w) * x;
+                modeY2_[ks] = modeY1_[ks];
+                modeY1_[ks] = out;
+                sum += out * modeWeight_[ks];
+            }
+
+            // BUZZ: high-passed noise that rattles with the drum's own amplitude (snare wires).
+            if (buzz_ > 0.0f)
+            {
+                const float n = rng_.bipolar() * std::abs (sum);
+                buzzHp_ = 0.9f * (buzzHp_ + n - buzzPrev_);
+                buzzPrev_ = n;
+                sum += buzz_ * 2.0f * buzzHp_;
+            }
+
+            y = sum * skinGain_;
+            skinEnv_ *= skinEnvCoef_;
+            if (strikeRemaining_ == 0 && skinEnv_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::GndImpulse:
+            y = velocity_;
+            if (--impulseRemaining_ <= 0)
+                active_ = false;
+            break;
+
+        case MachineType::Boom:
+        {
+            const float hz = (baseHz_ * pitchMul_ * fmMul_) * std::exp2 (rampSemis_ * pitchEnv_ * (1.0f / 12.0f));
+            pitchEnv_ *= pitchEnvCoef_;
+            float s = std::sin (kTwoPi * static_cast<float> (phase_));
+            phase_ += hz / sampleRate_;
+            phase_ -= std::floor (phase_);
+            y = std::tanh (driveK_ * s * amp_) * driveNorm_ * std::min (1.0f, amp_ * 4.0f);
+            if (clickAmount_ > 0.0f)
+            {
+                y += (clickEnv_ > 0.3f ? 1.0f : -0.5f) * clickEnv_ * clickAmount_ * 0.5f * velocity_;
+                clickEnv_ *= clickCoef_;
+            }
+            if (! toneOpen_)
+            {
+                toneState_ += toneCoef_ * (y - toneState_);
+                y = toneState_;
+            }
+            if (holdRemaining_ > 0)
+                --holdRemaining_;
+            else
+                amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::Six:
+        case MachineType::Cym:
+        {
+            float sq = 0.0f;
+            for (int k = 0; k < 6; ++k)
+            {
+                auto& ph = sqPhase_[static_cast<size_t> (k)];
+                ph += sqInc_[static_cast<size_t> (k)] * pitchMul_ * fmMul_;
+                ph -= std::floor (ph);
+                sq += ph < 0.5 ? 1.0f : -1.0f;
+            }
+            sq *= (1.0f / 6.0f);
+            const float n = rng_.bipolar();
+            float x = metal_ * sq + (1.0f - metal_) * n;
+            if (china_)
+                x = 0.5f * x + 0.8f * sq * (n > 0.0f ? 1.0f : -1.0f);
+            if (shimDepth_ > 0.0f)
+            {
+                shimPhase_ += shimInc_;
+                shimPhase_ -= std::floor (shimPhase_);
+                x *= 1.0f - shimDepth_ * (0.5f + 0.5f * std::sin (kTwoPi * shimPhase_));
+            }
+            float l, b, h;
+            bp_.tick (x, l, b, h);
+            x = hp_.highpass (b) * metalGain_;
+            if (bellAmp_ > 0.0f)
+            {
+                float bell = 0.0f;
+                for (int k = 0; k < 3; ++k)
+                {
+                    auto& ph = bellPhase_[static_cast<size_t> (k)];
+                    ph += bellInc_[static_cast<size_t> (k)] * pitchMul_ * fmMul_;
+                    ph -= std::floor (ph);
+                    bell += std::sin (kTwoPi * static_cast<float> (ph)) / static_cast<float> (k + 1);
+                }
+                x += bell * bellAmp_ * bellEnv_ * 0.5f;
+                bellEnv_ *= bellCoef_;
+            }
+            if (attackCoef_ > 0.0f)
+            {
+                attackEnv_ = 1.0f - (1.0f - attackEnv_) * attackCoef_;
+                x *= attackEnv_;
+            }
+            y = std::tanh (driveK_ * x * amp_) * driveNorm_;
+            amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::Clap:
+        {
+            if (burstIndex_ < burstCount_ && burstCounter_ >= nextBurst_)
+            {
+                burstEnv_ = 1.0f;
+                ++burstIndex_;
+                nextBurst_ += std::max (1, static_cast<int> (static_cast<float> (burstGap_) * (1.0f + jitter_ * rng_.bipolar())));
+            }
+            ++burstCounter_;
+            if (burstIndex_ >= burstCount_ && ! tailStarted_ && burstEnv_ < 0.5f)
+            {
+                tailStarted_ = true;
+                tailEnv_ = tailLevel_;
+            }
+            const float n = rng_.bipolar();
+            float l, b, h;
+            bp_.tick (n, l, b, h);
+            const float sig = ((1.0f - color_) * n * 0.4f + color_ * b * 1.6f) * 1.7f;
+            y = std::tanh (driveK_ * sig * (burstEnv_ + tailEnv_)) * driveNorm_ * velocity_;
+            burstEnv_ *= burstCoef_;
+            tailEnv_ *= tailCoef_;
+            if (burstIndex_ >= burstCount_ && tailStarted_ && burstEnv_ < kSilence && tailEnv_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::Chip:
+        {
+            const float semis = arp_[static_cast<size_t> (arpIdx_)] + zapSemis_ * zapEnv_;
+            zapEnv_ *= zapCoef_;
+            if (++arpCounter_ >= arpSamples_)
+            {
+                arpCounter_ = 0;
+                arpIdx_ = (arpIdx_ + 1) % arpLen_;
+            }
+            const float hz = (baseHz_ * pitchMul_ * fmMul_) * std::exp2 (semis * (1.0f / 12.0f));
+            phase_ += hz / sampleRate_;
+            if (phase_ >= 1.0)
+            {
+                phase_ -= std::floor (phase_);
+                held_ = rng_.bipolar();
+            }
+            const float ph = static_cast<float> (phase_);
+            float s = wave_ == 0 ? (ph < duty_ ? 1.0f : -1.0f) : wave_ == 1 ? 4.0f * std::abs (ph - 0.5f) - 1.0f : wave_ == 2 ? 2.0f * ph - 1.0f : held_;
+            if (ringAmt_ > 0.0f)
+            {
+                ringPhase_ += hz * ringRatio_ / sampleRate_;
+                ringPhase_ -= std::floor (ringPhase_);
+                s *= (1.0f - ringAmt_) + ringAmt_ * (ringPhase_ < 0.5 ? 1.0f : -1.0f);
+            }
+            if (! toneOpen_)
+            {
+                toneState_ += toneCoef_ * (s - toneState_);
+                s = toneState_;
+            }
+            y = s * amp_ * (variant_ == 2 ? 0.95f : 0.6f);
+            amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::Circuit:
+        {
+            // excitation: an impulse, then a short noise burst whose length grows with EXC
+            float in = 0.0f;
+            if (circBurst_ > 0)
+            {
+                // a 1.5 ms push, then noise for the rest of the burst
+                in = (circPrevIn_ > 0.0f ? 1.0f : rng_.bipolar() * circExc_) * velocity_ * 2.0f;
+                --circBurst_;
+                circPrevIn_ -= 1.0f;
+            }
+            const float cutoff = (baseHz_ * pitchMul_ * fmMul_) * std::exp2 (circPenv_ * pitchEnv_);
+            pitchEnv_ *= circPdecCoef_;
+            const float bias = circColour_ * 0.22f;
+            const float mixed = circProfile_ == 0 ? std::tanh (in * circDrive_ * 0.5f)
+                              : circProfile_ == 1 ? std::tanh (in * circDrive_ + bias) - std::tanh (bias)
+                                                  : std::tanh (in * circDrive_ * 2.0f + 0.62f) - std::tanh (0.62f);
+            // the ladder runs at twice the rate; the two outputs are averaged
+            const float rate2 = static_cast<float> (sampleRate_) * 2.0f;
+            float z = ladder_.process (mixed, cutoff, rate2, circRes_, circColour_ * 0.035f);
+            z += ladder_.process (mixed, cutoff, rate2, circRes_, circColour_ * 0.035f);
+            z *= 0.5f;
+            const float v = z * amp_ * 5.0f;
+            y = circProfile_ == 2 ? 0.82f * (std::tanh (v * 3.0f + 0.35f) - std::tanh (0.35f)) : std::tanh (v * (1.2f + circColour_) + bias) - std::tanh (bias);
+            amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::Off:
+        case MachineType::Count:
+            active_ = false;
+            break;
+    }
+
+    return y;
+}
+
+} // namespace dvd

@@ -1,0 +1,484 @@
+#include "PluginProcessor.h"
+#include "PluginEditor.h"
+
+namespace
+{
+juce::String voicePrefix (int voice) { return "v" + juce::String (voice + 1) + "_"; }
+juce::String machineId (int voice) { return voicePrefix (voice) + "machine"; }
+juce::String typeId (int voice) { return voicePrefix (voice) + "type"; }
+juce::String synId (int voice, int index) { return voicePrefix (voice) + "syn" + juce::String (index + 1); }
+juce::String chainId (int voice, int index)
+{
+    return voicePrefix (voice) + dvd::chainParamInfo (static_cast<dvd::ChainParam> (index)).id;
+}
+
+const juce::String kOscEnabledId = "osc_enabled";
+const std::array<const char*, 10> kMasterIds { "master_mode", "master_polish", "master_drive", "master_glue", "master_air", "master_width", "master_volume", "master_cut", "master_res", "circuit_os" };
+const juce::String kOscPortId = "osc_port";
+} // namespace
+
+DvdDrumProcessor::DvdDrumProcessor()
+    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+      state (*this, nullptr, "DVDMachine", createLayout())
+{
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        auto& p = pointers[static_cast<size_t> (v)];
+        p.machine = state.getRawParameterValue (machineId (v));
+        p.type = state.getRawParameterValue (typeId (v));
+        for (int i = 0; i < dvd::kNumSynParams; ++i)
+            p.syn[static_cast<size_t> (i)] = state.getRawParameterValue (synId (v, i));
+        for (int i = 0; i < dvd::kNumChainParams; ++i)
+            p.chain[static_cast<size_t> (i)] = state.getRawParameterValue (chainId (v, i));
+    }
+    for (size_t i = 0; i < kMasterIds.size(); ++i)
+        masterPtrs[i] = state.getRawParameterValue (kMasterIds[i]);
+    oscEnabled = state.getRawParameterValue (kOscEnabledId);
+    for (int k = 0; k < 6; ++k)
+    {
+        twOn[static_cast<size_t> (k)] = state.getRawParameterValue ("tw_on" + juce::String (k + 1));
+        twDepth[static_cast<size_t> (k)] = state.getRawParameterValue ("tw_d" + juce::String (k + 1));
+    }
+    twAlle = state.getRawParameterValue ("tw_alle");
+    for (int k = 0; k < dvd::kNumLinks; ++k)
+    {
+        const auto n = juce::String (k + 1);
+        linkPtrs[static_cast<size_t> (k)] = { state.getRawParameterValue ("pt_src" + n), state.getRawParameterValue ("pt_dst" + n),
+                                              state.getRawParameterValue ("pt_type" + n), state.getRawParameterValue ("pt_amt" + n) };
+    }
+    oscPort = state.getRawParameterValue (kOscPortId);
+}
+
+juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayout()
+{
+    juce::AudioProcessorValueTreeState::ParameterLayout layout;
+    const auto kit = dvd::defaultKit();
+
+    juce::StringArray machineNames;
+    for (int m = 0; m < dvd::kNumMachines; ++m)
+        machineNames.add (dvd::machineInfo (static_cast<dvd::MachineType> (m)).name);
+
+    const auto range = juce::NormalisableRange<float> (0.0f, 127.0f, 1.0f);
+
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        const auto& defaults = kit[static_cast<size_t> (v)];
+        const auto& info = dvd::machineInfo (defaults.machine);
+        const juce::String name = "V" + juce::String (v + 1) + " ";
+
+        auto group = std::make_unique<juce::AudioProcessorParameterGroup> (
+            "voice" + juce::String (v + 1), "Voice " + juce::String (v + 1), "|");
+
+        group->addChild (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { machineId (v), 1 }, name + "Machine", machineNames, static_cast<int> (defaults.machine)));
+        group->addChild (std::make_unique<juce::AudioParameterInt> (
+            juce::ParameterID { typeId (v), 1 }, name + "Type", 0, dvd::kMaxVariants - 1, defaults.variant));
+
+        for (int i = 0; i < dvd::kNumSynParams; ++i)
+        {
+            // Synth parameter meaning depends on the machine;
+            // the label shows what it means for this voice's default machine.
+            juce::String label = name + "Syn " + juce::String (i + 1);
+            if (*info.paramNames[static_cast<size_t> (i)] != '\0')
+                label << " (" << info.paramNames[static_cast<size_t> (i)] << ")";
+            group->addChild (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { synId (v, i), 1 }, label, range, defaults.syn[static_cast<size_t> (i)]));
+        }
+
+        for (int i = 0; i < dvd::kNumChainParams; ++i)
+        {
+            group->addChild (std::make_unique<juce::AudioParameterFloat> (
+                juce::ParameterID { chainId (v, i), 1 },
+                name + dvd::chainParamInfo (static_cast<dvd::ChainParam> (i)).name, range,
+                defaults.chain[static_cast<size_t> (i)]));
+        }
+
+        layout.add (std::move (group));
+    }
+
+    {
+        auto master = std::make_unique<juce::AudioProcessorParameterGroup> ("master", "Master", "|");
+        juce::StringArray modes;
+        for (int m = 0; m < dvd::kNumMasterModes; ++m)
+            modes.add (dvd::masterModeName (static_cast<dvd::MasterMode> (m)));
+        const auto unit = juce::NormalisableRange<float> (0.0f, 1.0f);
+        master->addChild (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { kMasterIds[0], 1 }, "Master Mode", modes, static_cast<int> (dvd::MasterMode::Console)));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[1], 1 }, "Polish", unit, 0.0f));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[2], 1 }, "Master Drive", unit, 0.0f));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[3], 1 }, "Glue", unit, 0.0f));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[4], 1 }, "Air", unit, 0.0f));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[5], 1 }, "Width", unit, 0.5f));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[6], 1 }, "Master Volume", juce::NormalisableRange<float> (0.0f, 2.0f), 1.0f));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[7], 1 }, "Bus Filter Cutoff", unit, 1.0f));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[8], 1 }, "Bus Filter Resonance", unit, 0.0f));
+        master->addChild (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { kMasterIds[9], 1 }, "Circuit Oversampling", juce::StringArray { "2x", "4x" }, 0));
+        layout.add (std::move (master));
+    }
+
+    {
+        auto twist = std::make_unique<juce::AudioProcessorParameterGroup> ("twist", "Twist", "|");
+        const char* names[] = { "Fill", "Shatter", "Ratchet", "Ghost", "Drop", "Madness" };
+        const int depths[] = { 4, 5, 3, 4, 3, 2 };
+        for (int k = 0; k < 6; ++k)
+        {
+            twist->addChild (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "tw_on" + juce::String (k + 1), 1 }, juce::String ("Twist ") + names[k], false));
+            twist->addChild (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "tw_d" + juce::String (k + 1), 1 }, juce::String ("Twist ") + names[k] + " Depth", 1, 10, depths[k]));
+        }
+        twist->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "tw_alle", 1 }, "Twist All", juce::NormalisableRange<float> (0.0f, 2.0f), 1.0f));
+        layout.add (std::move (twist));
+    }
+
+    {
+        auto patch = std::make_unique<juce::AudioProcessorParameterGroup> ("patch", "Patch", "|");
+        for (int k = 1; k <= dvd::kNumLinks; ++k)
+        {
+            const auto n = juce::String (k);
+            patch->addChild (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "pt_src" + n, 1 }, "Patch " + n + " Source", 1, dvd::kNumVoices, 1));
+            patch->addChild (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "pt_dst" + n, 1 }, "Patch " + n + " Target", 1, dvd::kNumVoices, 2));
+            patch->addChild (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "pt_type" + n, 1 }, "Patch " + n + " Type",
+                juce::StringArray { "Off", "Trig", "Choke", "Duck", "XMod", "FM", "Sync", "LFO", "Steal" }, 0));
+            patch->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "pt_amt" + n, 1 }, "Patch " + n + " Amount", juce::NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+        }
+        layout.add (std::move (patch));
+    }
+
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kOscEnabledId, 1 }, "OSC Out", false));
+    layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { kOscPortId, 1 }, "OSC Port", 1024, 65535, 7000));
+
+    return layout;
+}
+
+void DvdDrumProcessor::prepareToPlay (double sampleRate, int)
+{
+    sampleRateHz = sampleRate;
+    numPending = 0;
+    pullParameters();
+    engine.prepare (sampleRate);
+}
+
+bool DvdDrumProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
+{
+    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+}
+
+void DvdDrumProcessor::pullParameters()
+{
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        const auto& p = pointers[static_cast<size_t> (v)];
+        dvd::VoiceParams params;
+        params.machine = static_cast<dvd::MachineType> (
+            juce::jlimit (0, dvd::kNumMachines - 1, static_cast<int> (p.machine->load())));
+        params.variant = juce::jlimit (0, dvd::numVariants (params.machine) - 1, static_cast<int> (p.type->load()));
+        for (int i = 0; i < dvd::kNumSynParams; ++i)
+            params.syn[static_cast<size_t> (i)] = p.syn[static_cast<size_t> (i)]->load();
+        for (int i = 0; i < dvd::kNumChainParams; ++i)
+            params.chain[static_cast<size_t> (i)] = p.chain[static_cast<size_t> (i)]->load();
+        engine.setVoiceParams (v, params);
+    }
+
+    for (int k = 0; k < dvd::kNumLinks; ++k)
+    {
+        const auto& lp = linkPtrs[static_cast<size_t> (k)];
+        auto& l = links[static_cast<size_t> (k)];
+        l.source = juce::jlimit (1, dvd::kNumVoices, static_cast<int> (lp.src->load())) - 1;
+        l.target = juce::jlimit (1, dvd::kNumVoices, static_cast<int> (lp.dst->load())) - 1;
+        l.type = static_cast<dvd::LinkType> (juce::jlimit (0, static_cast<int> (dvd::LinkType::Count) - 1, static_cast<int> (lp.type->load())));
+        l.amount = lp.amt->load();
+    }
+    engine.setLinks (links);
+
+    dvd::MasterParams mp;
+    mp.mode = static_cast<dvd::MasterMode> (juce::jlimit (0, dvd::kNumMasterModes - 1, static_cast<int> (masterPtrs[0]->load())));
+    mp.polish = masterPtrs[1]->load();
+    mp.drive = masterPtrs[2]->load();
+    mp.glue = masterPtrs[3]->load();
+    mp.air = masterPtrs[4]->load();
+    mp.width = masterPtrs[5]->load();
+    mp.volume = masterPtrs[6]->load();
+    mp.cutoff = masterPtrs[7]->load();
+    mp.resonance = masterPtrs[8]->load();
+    // 2x or 4x live; always 4x when the host renders offline
+    mp.oversampling = (masterPtrs[9]->load() > 0.5f || isNonRealtime()) ? 4 : 2;
+    engine.setMasterParams (mp);
+
+    osc.setEnabled (oscEnabled->load() > 0.5f);
+    osc.setPort (static_cast<int> (oscPort->load()));
+}
+
+void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    juce::ScopedNoDenormals noDenormals;
+    pullParameters();
+
+    const int numSamples = buffer.getNumSamples();
+    float* left = buffer.getWritePointer (0);
+    float* right = buffer.getWritePointer (buffer.getNumChannels() > 1 ? 1 : 0);
+
+    // pads in the editor: played at the start of the block
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        const int vel = uiTriggers[static_cast<size_t> (v)].exchange (0, std::memory_order_acq_rel);
+        if (vel > 0)
+        {
+            engine.noteOn (36 + v, static_cast<float> (vel) / 127.0f);
+            hits[static_cast<size_t> (v)].fetch_add (1, std::memory_order_relaxed);
+            osc.pushTrigger (v, static_cast<float> (vel) / 127.0f);
+        }
+    }
+
+    double bpm = 120.0;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+            if (auto b = pos->getBpm())
+                bpm = juce::jlimit (30.0, 300.0, *b);
+    sixteenth = sampleRateHz * 60.0 / bpm / 4.0;
+    // bar position in sixteenths at block start (4/4): from the host if it knows, else from our own clock
+    barStart = static_cast<double> (sampleClock) / sixteenth;
+    if (auto* ph = getPlayHead())
+        if (auto pos = ph->getPosition())
+            if (auto q = pos->getPpqPosition())
+                barStart = *q * 4.0;
+
+    struct Ev { int pos; int voice; float vel; bool primary; float semis; };
+    std::array<Ev, 512> evs {};
+    int numEvs = 0;
+    for (int i = 0; i < numPending;) // scheduled hits that fall into this block
+    {
+        if (pending[static_cast<size_t> (i)].time < sampleClock + numSamples)
+        {
+            const auto& pe = pending[static_cast<size_t> (i)];
+            if (numEvs < static_cast<int> (evs.size()))
+                evs[static_cast<size_t> (numEvs++)] = { static_cast<int> (std::max<int64_t> (0, pe.time - sampleClock)), pe.voice, pe.vel, false, pe.semis };
+            pending[static_cast<size_t> (i)] = pending[static_cast<size_t> (--numPending)];
+        }
+        else
+            ++i;
+    }
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+        const int voice = message.getNoteNumber() - 36;
+        if (! message.isNoteOn() || voice < 0 || voice >= dvd::kNumVoices || numEvs >= static_cast<int> (evs.size()))
+            continue;
+        evs[static_cast<size_t> (numEvs++)] = { juce::jlimit (0, numSamples, metadata.samplePosition), voice, message.getFloatVelocity(), true, 0.0f };
+    }
+    std::stable_sort (evs.begin(), evs.begin() + numEvs, [] (const Ev& x, const Ev& y) { return x.pos < y.pos; });
+
+    int position = 0;
+    for (int e = 0; e < numEvs; ++e)
+    {
+        const auto& ev = evs[static_cast<size_t> (e)];
+        if (ev.pos > position)
+        {
+            engine.render (left + position, right + position, ev.pos - position);
+            position = ev.pos;
+        }
+        triggerHit (ev.voice, ev.vel, ev.pos, ev.primary, numSamples, ev.semis);
+    }
+
+    if (position < numSamples)
+        engine.render (left + position, right + position, numSamples - position);
+    sampleClock += numSamples;
+
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        const float level = engine.voiceLevel (v);
+        osc.setLevel (v, level);
+        levels[static_cast<size_t> (v)].store (level, std::memory_order_relaxed);
+    }
+}
+
+float DvdDrumProcessor::twistAmount (int mode) const
+{
+    const auto k = static_cast<size_t> (mode);
+    if (twOn[k]->load() < 0.5f)
+        return 0.0f;
+    return juce::jlimit (0.0f, 1.0f, twDepth[k]->load() * twAlle->load() / 10.0f);
+}
+
+void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primary, int numSamples, float semis)
+{
+    juce::ignoreUnused (numSamples);
+    const int bank = voice / 4;
+    if (primary)
+    {
+        // DROP: takes banks away from the top (D first), bank A always stays
+        const float drop = twistAmount (4);
+        if (drop > 0.0f && bank > 0 && bank >= 4 - juce::roundToInt (drop * 3.0f))
+            return;
+        // MADNESS: now and then the hit lands on another voice of the same bank, with a random velocity
+        const float mad = twistAmount (5);
+        if (mad > 0.0f && rng.nextFloat() < mad * 0.6f)
+        {
+            voice = bank * 4 + rng.nextInt (4);
+            vel = 0.4f + 0.6f * rng.nextFloat();
+        }
+    }
+
+    const int played = engine.noteOn (36 + voice, vel, semis);
+    if (played < 0)
+        return;
+    osc.pushTrigger (played, vel);
+    hits[static_cast<size_t> (played)].fetch_add (1, std::memory_order_relaxed);
+
+    if (! primary)
+        return;
+    auto schedule = [this] (int64_t time, int v, float velocity, float st = 0.0f)
+    {
+        if (numPending < static_cast<int> (pending.size()))
+            pending[static_cast<size_t> (numPending++)] = { time, v, velocity, st };
+    };
+    const int64_t now = sampleClock + offset;
+    // PATCH event links: TRIG plays the target, CHOKE cuts it. Only from played hits, so links never loop.
+    for (const auto& k : links)
+    {
+        if (k.source != played || k.source == k.target || k.amount <= 0.0f)
+            continue;
+        if (k.type == dvd::LinkType::Choke)
+            engine.chokeVoice (k.target);
+        else if (k.type == dvd::LinkType::Trig)
+        {
+            const float tv = juce::jlimit (0.05f, 1.0f, vel * k.amount);
+            if (engine.noteOn (36 + k.target, tv) >= 0)
+            {
+                osc.pushTrigger (k.target, tv);
+                hits[static_cast<size_t> (k.target)].fetch_add (1, std::memory_order_relaxed);
+            }
+        }
+    }
+    // RATCHET: the hit repeats 2..5 times inside a sixteenth, getting quieter
+    const float rat = twistAmount (2);
+    if (rat > 0.0f && rng.nextFloat() < 0.3f + rat * 0.5f)
+    {
+        const int n = 1 + juce::roundToInt (rat * 4.0f);
+        for (int r = 1; r <= n; ++r)
+            schedule (now + static_cast<int64_t> (sixteenth * r / (n + 1)), played, vel * std::pow (0.8f, static_cast<float> (r)));
+    }
+    // GHOST: quiet in-between hits on skins and hats, an eighth or a sixteenth later
+    const float ghost = twistAmount (3);
+    if (ghost > 0.0f && (bank == 1 || bank == 2) && rng.nextFloat() < ghost * 0.5f)
+        schedule (now + static_cast<int64_t> (sixteenth * (rng.nextBool() ? 1.0 : 2.0)), played, 0.22f + 0.15f * rng.nextFloat());
+    // FILL: in the last quarter of the bar extra hits, getting louder towards the bar end; depth = density
+    const float fill = twistAmount (0);
+    const double barPos = std::fmod (barStart + static_cast<double> (offset) / sixteenth, 16.0);
+    if (fill > 0.0f && barPos >= 12.0 && rng.nextFloat() < 0.25f + fill * 0.6f)
+    {
+        const int n = 1 + juce::roundToInt (fill * 3.0f);
+        for (int k = 1; k <= n; ++k)
+        {
+            const double at = barPos + 0.5 * k;
+            if (at >= 16.0)
+                break;
+            const float rise = static_cast<float> ((at - 12.0) / 4.0);
+            schedule (now + static_cast<int64_t> (sixteenth * 0.5 * k), played, juce::jlimit (0.1f, 1.0f, vel * (0.5f + 0.6f * rise)));
+        }
+    }
+    // SHATTER: the hit breaks into stutters across a few sixteenths: gaps shrink, velocity falls.
+    // Pitch falls with every repeat (per-hit semitone offset), deeper with higher depth.
+    const float shat = twistAmount (1);
+    if (shat > 0.0f && rng.nextFloat() < 0.2f + shat * 0.5f)
+    {
+        const int n = 2 + juce::roundToInt (shat * 5.0f);
+        double gap = 0.6, t = 0.0;
+        for (int r = 1; r <= n; ++r)
+        {
+            t += gap;
+            gap *= 0.75;
+            schedule (now + static_cast<int64_t> (sixteenth * t), played, vel * std::pow (0.82f, static_cast<float> (r)), -1.5f * static_cast<float> (r) * (0.5f + shat));
+        }
+    }
+}
+
+void DvdDrumProcessor::queueTrigger (int voice, float velocity)
+{
+    if (voice < 0 || voice >= dvd::kNumVoices)
+        return;
+    uiTriggers[static_cast<size_t> (voice)].store (juce::jlimit (1, 127, juce::roundToInt (velocity * 127.0f)), std::memory_order_release);
+}
+
+void DvdDrumProcessor::loadMachine (int voice, int machine)
+{
+    if (voice < 0 || voice >= dvd::kNumVoices)
+        return;
+    machine = juce::jlimit (0, dvd::kNumMachines - 1, machine);
+    const auto& info = dvd::machineInfo (static_cast<dvd::MachineType> (machine));
+
+    auto set = [this] (const juce::String& id, float value)
+    {
+        if (auto* p = state.getParameter (id))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 (value));
+            p->endChangeGesture();
+        }
+    };
+    set (machineId (voice), static_cast<float> (machine));
+    set (typeId (voice), 0.0f);
+    for (int i = 0; i < dvd::kNumSynParams; ++i)
+        set (synId (voice, i), info.defaults[static_cast<size_t> (i)]);
+}
+
+void DvdDrumProcessor::loadKit (int index)
+{
+    const auto kit = dvd::makeKit (juce::jlimit (0, dvd::kNumKits - 1, index));
+    auto set = [this] (const juce::String& id, float value)
+    {
+        if (auto* p = state.getParameter (id))
+        {
+            p->beginChangeGesture();
+            p->setValueNotifyingHost (p->convertTo0to1 (value));
+            p->endChangeGesture();
+        }
+    };
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        const auto& vp = kit.voices[static_cast<size_t> (v)];
+        set (machineId (v), static_cast<float> (static_cast<int> (vp.machine)));
+        set (typeId (v), static_cast<float> (vp.variant));
+        for (int i = 0; i < dvd::kNumSynParams; ++i)
+            set (synId (v, i), vp.syn[static_cast<size_t> (i)]);
+        for (int i = 0; i < dvd::kNumChainParams; ++i)
+            set (chainId (v, i), vp.chain[static_cast<size_t> (i)]);
+    }
+    for (int k = 0; k < dvd::kNumLinks; ++k)
+    {
+        const auto n = juce::String (k + 1);
+        const bool used = k < static_cast<int> (kit.links.size());
+        const dvd::KitLink l = used ? kit.links[static_cast<size_t> (k)] : dvd::KitLink { 0, 1, 0, 1.0f };
+        set ("pt_src" + n, static_cast<float> (l.source + 1));
+        set ("pt_dst" + n, static_cast<float> (l.target + 1));
+        set ("pt_type" + n, static_cast<float> (l.type));
+        set ("pt_amt" + n, l.amount);
+    }
+    for (int k = 0; k < 6; ++k)
+    {
+        set ("tw_on" + juce::String (k + 1), kit.twistOn[static_cast<size_t> (k)] ? 1.0f : 0.0f);
+        set ("tw_d" + juce::String (k + 1), static_cast<float> (kit.twistDepth[static_cast<size_t> (k)]));
+    }
+}
+
+juce::AudioProcessorEditor* DvdDrumProcessor::createEditor()
+{
+    if (DvdEditor::isSupported())
+        return new DvdEditor (*this);
+    return new juce::GenericAudioProcessorEditor (*this); // no web view on this system
+}
+
+void DvdDrumProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    if (auto xml = state.copyState().createXml())
+        copyXmlToBinary (*xml, destData);
+}
+
+void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
+{
+    if (auto xml = getXmlFromBinary (data, sizeInBytes))
+        if (xml->hasTagName (state.state.getType()))
+            state.replaceState (juce::ValueTree::fromXml (*xml));
+}
+
+juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
+{
+    return new DvdDrumProcessor();
+}
