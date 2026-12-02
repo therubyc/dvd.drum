@@ -264,6 +264,14 @@ void DvdEditor::timerCallback()
     if (any)
         o->setProperty ("p", juce::var (changed.get()));
     o->setProperty ("hits", hits);
+    juce::Array<juce::var> tw;
+    for (int k = 0; k < 6; ++k)
+    {
+        const uint32_t f = processor.twistFired (k);
+        tw.add (static_cast<int> (f - lastFired[static_cast<size_t> (k)]));
+        lastFired[static_cast<size_t> (k)] = f;
+    }
+    o->setProperty ("tw", tw);
     o->setProperty ("lv", levels);
     browser.emitEventIfBrowserIsVisible ("tick", juce::var (o));
 }

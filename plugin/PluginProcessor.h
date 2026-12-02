@@ -40,6 +40,8 @@ public:
     /** For the editor (any thread): play a voice as if its note came in. */
     void queueTrigger (int voice, float velocity);
     /** Counts every hit of a voice (MIDI or UI); the editor watches it to animate. */
+    /** How often each TWIST mode actually acted (FILL, SHATTER, RATCHET, GHOST, DROP, MADNESS), for the editor. */
+    uint32_t twistFired (int mode) const { return fired[static_cast<size_t> (mode)].load (std::memory_order_relaxed); }
     uint32_t hitCount (int voice) const { return hits[static_cast<size_t> (voice)].load (std::memory_order_relaxed); }
     float uiLevel (int voice) const { return levels[static_cast<size_t> (voice)].load (std::memory_order_relaxed); }
     /** Switches a voice's machine: type back to 0, synth parameters to the machine's defaults. Message thread. */
@@ -90,6 +92,8 @@ private:
 
     std::array<std::atomic<int>, dvd::kNumVoices> uiTriggers {};  // pending velocity 1..127, 0 = none
     std::array<std::atomic<uint32_t>, dvd::kNumVoices> hits {};
+    std::array<std::atomic<uint32_t>, 6> fired {};
+    void fire (int mode) { fired[static_cast<size_t> (mode)].fetch_add (1, std::memory_order_relaxed); }
     std::array<std::atomic<float>, dvd::kNumVoices> levels {};
 
     dvd::Engine engine;

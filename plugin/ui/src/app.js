@@ -110,13 +110,16 @@ function build() {
   };
   // morph
   $('joybx').onpointerdown = function (ev) { ev.preventDefault(); if (morphMode === 'sound') morphCapture(); drag = { kind: 'joy' }; joyAt(ev); if (rec.on) { rec.data = []; rec.t0 = t; rec.playing = false; } };
+  // double-click: back to the centre = the current sound, TWIST push 0
+  $('joybx').ondblclick = function () { jx = 0.5; jy = 0.5; if (morphMode === 'sound') applyMorph(); dirty = true; };
+  $('playbx').ondblclick = function () { if (playMode === 1 && vbase[sel]) voiceMorph(0.5, 0.5, false); };
   $('mSound').onclick = function () { morphMode = 'sound'; dirty = true; }; $('mPlay').onclick = function () { morphMode = 'play'; dirty = true; };
   ['A', 'B', 'C', 'D'].forEach(function (n, k) { var s = mk('span', '', n); s.onclick = function () { if (morphMode === 'sound') morphCapture(); jx = k % 2; jy = k >> 1; applyMorph(); }; $('scenes').appendChild(s); });
   $('rec').onclick = function () { rec.on = !rec.on; if (!rec.on && rec.data.length) rec.playing = true; dirty = true; };
   $('recLen').onclick = function () { rec.len = rec.len === 1 ? 2 : rec.len === 2 ? 4 : 1; dirty = true; };
   // twist
   TW.forEach(function (n, k) {
-    var e = mk('div', 'tw'); e.innerHTML = '<div class="top"><span>' + n + '</span><span class="gd"><i></i><i></i><i></i><i></i></span><span class="dn"></span></div><div class="g"><canvas id="twg' + k + '"></canvas></div><div class="b"><i></i></div>';
+    var e = mk('div', 'tw'); e.innerHTML = '<i class="ck"></i><div class="top"><span>' + n + '</span><span class="gd"><i></i><i></i><i></i><i></i></span><span class="dn"></span></div><div class="g"><canvas id="twg' + k + '"></canvas></div><div class="b"><i></i></div>';
     Array.prototype.forEach.call(e.querySelector('.gd').children, function (dot, b) { dot.onpointerdown = function (ev) { ev.stopPropagation(); ev.preventDefault(); var id = 'tw_g' + (k + 1); if (RG[id]) setVal(id, Math.round(val(id)) ^ (1 << b), true); }; dot.dataset.tip = 'TAKT ' + (b + 1) + ': ' + n + ' wirkt in Takt ' + (b + 1) + ' von 4 (Punkt an) oder nicht. Alle an = jeder Takt.'; });
     e.onpointerdown = function (ev) { ev.preventDefault(); twSel = k; drag = { kind: 'tw', k: k, x: ev.clientX, y: ev.clientY, start: tw[k].d, moved: false, t0: t }; tw[k].held = false; dirty = true; };
     $('twtiles').appendChild(e); tw[k].el = e;
@@ -144,7 +147,7 @@ function build() {
   })(i);
   $('demo').onclick = function () { demoOn = !demoOn; $('demo').classList.toggle('on', demoOn); $('demo').innerHTML = demoOn ? '&#9654; DEMO' : '&#9632; DEMO'; };
   window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
-  window.addEventListener('resize', fit); fit();
+  window.addEventListener('resize', function () { fit(); FW.lanes = null; }); fit();
 }
 function ribbonAt(ev) { var r = drag.r; ribbon = cl(1 - (ev.clientY - r.top) / r.height); }
 function joyAt(ev) { var r = $('joy').getBoundingClientRect(); jx = cl((ev.clientX - r.left) / r.width); jy = cl((ev.clientY - r.top) / r.height); applyMorph(); }
@@ -225,17 +228,19 @@ function demoTick(dt) {
   while (demo.acc >= sd) {
     demo.acc -= sd; demo.step = (demo.step + 1) % 16; if (demo.step === 0) demo.bar++;
     var st = demo.step, src = st, e = TW.map(function (n, k) { return eff(k) / 10; });
+    if (e[1] > 0 && Math.random() < e[1]) tw[1].fire = t;
     if (e[1] > 0 && Math.random() < e[1]) src = [0, 1, 0, 1, 4, 4, 6, 7, 8, 9, 8, 9, 15, 14, 13, 12][(st + Math.round(e[1] * 9) * 3) % 16];
     for (var i = 0; i < 16; i++) {
       var on = DEMO[i][src] === 'x', vel = 0.85;
-      if (e[4] > 0 && bankOf(i) >= 4 - Math.round(e[4] * 3)) on = false;
-      if (e[3] > 0 && !on && (i === 3 || i === 4 || i === 8) && Math.random() < e[3] * 0.5) { on = true; vel = 0.3; }
-      if (e[0] > 0 && demo.bar % 2 === 1 && st >= 16 - Math.round(e[0] * 8) && (i === 3 || i === 5 || i === 6) && !on && Math.random() < 0.4 + e[0] * 0.4) on = true;
+      if (e[4] > 0 && bankOf(i) >= 4 - Math.round(e[4] * 3)) { if (on) tw[4].fire = t; on = false; }
+      if (e[3] > 0 && !on && (i === 3 || i === 4 || i === 8) && Math.random() < e[3] * 0.5) { on = true; vel = 0.3; tw[3].fire = t; }
+      if (e[0] > 0 && demo.bar % 2 === 1 && st >= 16 - Math.round(e[0] * 8) && (i === 3 || i === 5 || i === 6) && !on && Math.random() < 0.4 + e[0] * 0.4) { on = true; tw[0].fire = t; }
       if (!on) continue;
       var mo = mods[i]; qmod[i] = mo.steps.map(function (row, k) { return row[st] * 0.4 + (Math.random() - 0.5) * mo.rnd[k] * 0.8; });
-      if (e[5] > 0 && Math.random() < e[5] * 0.6) qmod[i] = qmod[i].map(function () { return (Math.random() - 0.5) * e[5]; });
+      if (e[5] > 0 && Math.random() < e[5] * 0.6 && (tw[5].fire = t)) qmod[i] = qmod[i].map(function () { return (Math.random() - 0.5) * e[5]; });
       trig2(i, vel * (0.75 + Math.random() * 0.25));
       var rr = mo.rat[st] - 1 + (e[2] > 0 && Math.random() < 0.3 + e[2] * 0.5 ? 1 + Math.round(e[2] * 4) : 0);
+      if (rr > 0 && e[2] > 0) tw[2].fire = t;
       for (var r = 1; r <= rr; r++) demo.ratchets.push({ i: i, v: vel * Math.pow(0.8, r), t: r * sd / (rr + 1) });
     }
     dirty = true;
@@ -244,8 +249,21 @@ function demoTick(dt) {
 function vobj2(i) { var v = vobj(i); if (qmod[i]) v.q = v.q.map(function (x, k) { return cl(x + qmod[i][k]); }); return v; }
 
 // ---- firework: one rule per machine; ink is XOR (difference), some figures come in their bank colour -------
-var FW = { bits: null, cbits: null, w: 0, h: 0, events: [], energy: new Array(16).fill(0) };
-function tg(x, y) { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= FW.w || y >= FW.h) return; var k = y * FW.w + x; if (FW.col >= 0) FW.cbits[k] = FW.col + 1; else FW.bits[k] ^= 1; }
+// FIREWORKS: one field per voice, right under its cell; a hit drops in from the voice above. Only loud
+// moments may leave the field, drawn as a difference (inverted) so you see they come from elsewhere.
+// The field under MASTER mixes every figure by XOR, so the voices interfere there.
+var FW = { bits: null, cbits: null, xbits: null, w: 0, h: 0, events: [], energy: new Array(16).fill(0), lanes: null, master: null, clip: null, loud: false };
+function tg(x, y) {
+  x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= FW.w || y >= FW.h) return; var k = y * FW.w + x;
+  if (FW.clip && (x < FW.clip[0] || x >= FW.clip[1])) { if (FW.loud) FW.xbits[k] = 1; return; }
+  if (FW.col >= 0) FW.cbits[k] = FW.col + 1; else FW.bits[k] ^= 1;
+}
+function fwLanes(w) {
+  var fr = $('fw').getBoundingClientRect(), f = w / fr.width, L = [];
+  for (var i = 0; i < 16; i++) { var r = $('v' + i).getBoundingClientRect(); L.push([Math.round((r.left - fr.left) * f), Math.round((r.right - fr.left) * f)]); }
+  var m = $('banks').lastElementChild.getBoundingClientRect(); FW.master = [Math.round((m.left - fr.left) * f), Math.round((m.right - fr.left) * f)];
+  FW.lanes = L;
+}
 function ln(x0, y0, x1, y1, step) { var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (var k = 0; k <= n; k += (step || 1)) tg(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n); }
 function el2(cx, cy, rx, ry, step) { var n = Math.max(12, Math.round((rx + ry) * 2.2)); for (var k = 0; k < n; k += (step || 1)) { var a = k / n * TAU; tg(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); } }
 function bay2(x, y, d) { return (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16 < d; }
@@ -269,16 +287,32 @@ function fwHit(i, vel) {
   FW.energy[i] = Math.min(8, FW.energy[i] + vel); if (FW.events.length > 48) FW.events.shift();
 }
 function drawFW(p, w, h) {
-  if (!FW.bits || FW.w !== w) { FW.w = w; FW.h = h; FW.bits = new Uint8Array(w * h); FW.cbits = new Uint8Array(w * h); }
-  FW.bits.fill(0); FW.cbits.fill(0);
-  var life = 0.7 + chaos() * 0.5;
+  if (!FW.bits || FW.w !== w || FW.h !== h) { FW.w = w; FW.h = h; FW.bits = new Uint8Array(w * h); FW.cbits = new Uint8Array(w * h); FW.xbits = new Uint8Array(w * h); FW.lanes = null; }
+  if (!FW.lanes) fwLanes(w);
+  FW.bits.fill(0); FW.cbits.fill(0); FW.xbits.fill(0);
+  var life = 0.7 + chaos() * 0.5, mc = (FW.master[0] + FW.master[1]) / 2;
   FW.events = FW.events.filter(function (e) { return t - e.t < life; });
-  FW.events.forEach(function (e) { var a = (t - e.t) / life, spread = 1 + FW.energy[e.i] * 0.15, x = (e.i + 0.5) / 16 * w; FW.col = e.col; (RULES[e.m] || RULES.PING)(e, a, x, h, e.v * spread); });
-  FW.col = -1;
+  FW.events.forEach(function (e) {
+    var a = (t - e.t) / life, spread = 1 + FW.energy[e.i] * 0.15, L = FW.lanes[e.i], x = (L[0] + L[1]) / 2, sc = (L[1] - L[0]) / 70;
+    // the hit drops in from the voice cell above
+    if (a < 0.3) { FW.clip = L; FW.loud = false; FW.col = -1; var d = h / 2 * (a / 0.3); for (var y = 0; y < d; y += 2) tg(x, y); }
+    FW.clip = L; FW.loud = e.v > 0.86 || FW.energy[e.i] > 4; FW.col = e.col;
+    (RULES[e.m] || RULES.PING)(e, a, x, h, e.v * spread * Math.max(0.5, sc));
+    // master: all figures interfere (XOR), smaller
+    FW.clip = FW.master; FW.loud = false; FW.col = -1;
+    (RULES[e.m] || RULES.PING)(e, a, mc + (e.i - 7.5) * 2, h, e.v * 0.55);
+  });
+  FW.col = -1; FW.clip = null;
   for (var i = 0; i < 16; i++) FW.energy[i] *= 0.985;
   var CC = BANKCOL.map(hx);
-  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) { var k = y * w + x; if (FW.cbits[k]) p.set(x, y, FW.bits[k] ? C.ink : CC[FW.cbits[k] - 1]); else if (FW.bits[k]) p.set(x, y, C.ink); }
-  for (var s = 1; s < 16; s++) p.set(Math.round(s / 16 * w), h - 1, C.lg);
+  for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
+    var k = y * w + x, c = FW.cbits[k] ? (FW.bits[k] ? C.ink : CC[FW.cbits[k] - 1]) : FW.bits[k] ? C.ink : null;
+    if (FW.xbits[k]) c = c === null ? C.ink : C.bg; // difference: what comes from elsewhere inverts what is there
+    if (c !== null) p.set(x, y, c);
+  }
+  // field borders: dotted inside a bank, solid between banks and around MASTER
+  FW.lanes.forEach(function (L, i) { if (i % 4) { for (var y = 0; y < h; y += 3) p.set(L[0] - 1, y, C.lg); } });
+  [FW.master[0] - 2, FW.master[1]].forEach(function (x) { for (var y = 0; y < h; y++) p.set(x, y, C.ink); });
 }
 
 // ---- edit pages ----------------------------------------------------------------------------------------
@@ -408,7 +442,7 @@ function refresh() {
   Array.prototype.forEach.call($('scenes').children, function (s, k) { s.textContent = morphMode === 'sound' ? 'ABCD'[k] : ['FIL', 'SHA', 'RAT', 'MAD'][k]; });
   $('rec').classList.toggle('on', rec.on); $('recLen').textContent = rec.len + (rec.len === 1 ? ' TAKT' : ' TAKTE');
   $('joybx').dataset.tip = morphMode === 'sound' ? 'MORPH SOUND: Ecken = vier Kit-Szenen. Ziehen mischt alle Stimmen.' : 'MORPH PLAY: Mitte = normal, Ecken = FILL, SHATTER, RATCHET, MADNESS.';
-  TW.forEach(function (n, k) { var m = tw[k], e = m.el; e.classList.toggle('on', m.on); e.classList.toggle('sel', k === twSel); e.classList.toggle('held', m.held); e.querySelector('.dn').textContent = m.d; e.querySelector('.b').firstChild.style.width = (eff(k) * 10) + '%'; var gv = RG['tw_g' + (k + 1)] ? Math.round(val('tw_g' + (k + 1))) : 15; Array.prototype.forEach.call(e.querySelector('.gd').children, function (dot, b) { dot.classList.toggle('on', ((gv >> b) & 1) === 1); }); });
+  TW.forEach(function (n, k) { var m = tw[k], e = m.el; e.classList.toggle('on', m.on); e.classList.toggle('sel', k === twSel); e.classList.toggle('held', m.held); e.classList.toggle('fire', t - (m.fire || -9) < 0.18); e.querySelector('.dn').textContent = m.d; e.querySelector('.b').firstChild.style.width = (eff(k) * 10) + '%'; var gv = RG['tw_g' + (k + 1)] ? Math.round(val('tw_g' + (k + 1))) : 15; Array.prototype.forEach.call(e.querySelector('.gd').children, function (dot, b) { dot.classList.toggle('on', ((gv >> b) & 1) === 1); }); });
   $('alle').style.setProperty('--r', (alle / 2 * 270 - 135) + 'deg'); $('alleV').textContent = Math.round(alle * 100) + '%';
   $('twV').textContent = tw[twSel].d; $('twN').textContent = TW[twSel];
   if (page === 1) { var v = vobj(sel), f1 = D.fxTypes[pick(D.fxTypes, v.fx[0])], f2 = D.fxTypes[pick(D.fxTypes, v.fx[4])], bk = function (n, on) { return '<span class="bk' + (on ? ' on' : ' off') + '">' + n + '</span>'; };
@@ -456,6 +490,7 @@ function applyFull(full) { D = full; PV = {}; RG = {}; full.params.forEach(funct
 function applyTick(tk) {
   if (tk.p) { for (var id in tk.p) if (!drag || drag.id !== id) PV[id] = tk.p[id]; dirty = true; }
   if (tk.hits) tk.hits.forEach(function (n, i) { if (n > 0) shown(i, 0.85); });
+  if (tk.tw) tk.tw.forEach(function (n, k) { if (n > 0) tw[k].fire = t; });
   if (tk.lv) outLvl = Math.max(outLvl, Math.min(1, Math.max.apply(null, tk.lv) * 1.5));
 }
 // ---- tooltip bar: every element with data-tip explains itself at the bottom ---------------------------
@@ -464,14 +499,14 @@ var TIPS = [
   ['#mPrev', 'MASCHINE: vorherige Maschine für die gewählte Stimme (lädt ihre Grundeinstellung).'], ['#mNext', 'MASCHINE: nächste Maschine für die gewählte Stimme.'],
   ['#bType', 'TYPE: nächste Variante der Maschine, z. B. SKIN: TOM, SNARE, CONGA, SYNTH.'], ['#bInit', 'INIT: Grundeinstellung der Maschine laden.'], ['#bDice', 'DICE: Zufallswerte für die Stimme.'],
   ['#ribbx', 'RIBBON: zieht die eingeschalteten TWIST-Modi hoch, solange du hältst; ist keiner an, alle.'], ['#twbar', 'TWIST: Klick öffnet links die Einstellung pro Stimme.'], ['#alle', 'ALLE: Gesamtstärke aller eingeschalteten TWIST-Modi (0–200 %).'],
-  ['#mSound', 'SOUND: die Ecken sind vier Klang-Szenen des Kits.'], ['#mPlay', 'PLAY: die Ecken drehen FILL, SHATTER, RATCHET und MADNESS auf.'],
+  ['#joybx', 'MORPH: ziehen = vier Zustände um die Mitte. Doppelklick = zurück in die Mitte (aktueller Klang).'], ['#mSound', 'SOUND: die Ecken sind vier Klang-Szenen des Kits.'], ['#mPlay', 'PLAY: die Ecken drehen FILL, SHATTER, RATCHET und MADNESS auf.'],
   ['#rec', 'REC: Joystick-Bewegung aufnehmen und als Schleife abspielen.'], ['#recLen', 'Länge der Aufnahme in Takten.'],
   ['#patbx', 'PATCH: Pad auf Pad ziehen = Kabel. Klick auf ein Feld: weiter, Rechtsklick: zurück, Balken ziehen: Stärke.'],
-  ['#fw', 'FEUERWERK: jede Stimme zeichnet ihren Klang.'], ['#outc', 'OUT: Ausgangspegel.']
+  ['#fw', 'FEUERWERK: jede Stimme zeichnet in ihr Feld unter sich; nur laute Schläge brechen aus (invertiert). Unter MASTER mischen sich alle.'], ['#outc', 'OUT: Ausgangspegel.']
 ];
 var TIPLIST = [
   ['#pages', ['VOICE: die acht Klangparameter der Maschine.', 'FX: zwei Effekt-Slots pro Stimme.', 'CHAIN: die Kanalkette (AM, EQ, Filter, SRR, Drive, Volume, Pan).', 'MOD', 'ANALOG', 'PATCH: Stimmen verkabeln (TRIG, CHOKE, DUCK, LFO, XMOD, FM, SYNC, STEAL).', 'TWIST: pro Stimme an/aus und Stärke.']],
-  ['#playtabs', ['HIT: tippen spielt die Stimme, Höhe = Lautstärke. Halten und ziehen = Wirbel im Takt, weiter ziehen = schneller (1/4 bis 1/32T).', 'MORPH: Fläche verformt den Klang der Stimme zwischen vier Varianten.', 'GRAB: halten friert den Klang ein.']],
+  ['#playtabs', ['HIT: tippen spielt die Stimme, Höhe = Lautstärke. Halten und ziehen = Wirbel im Takt, weiter ziehen = schneller (1/4 bis 1/32T).', 'MORPH: Mitte = aktueller Klang, Ecken = vier Varianten. Doppelklick = zurück in die Mitte.', 'GRAB: halten friert den Klang ein.']],
   ['#twtiles', ['FILL: Zusatzschläge zum Taktende, lauter werdend.', 'SHATTER: ein Schlag zerfällt in schneller werdende, fallende Wiederholungen.', 'RATCHET: Schläge wiederholen sich innerhalb einer Sechzehntel.', 'GHOST: leise Zwischenschläge auf Fellen und Hats.', 'DROP: nimmt Bänke weg, Bank A bleibt.', 'MADNESS: Schläge springen auf andere Stimmen der Bank.']],
   ['#scenes', ['Ecke A', 'Ecke B', 'Ecke C', 'Ecke D']]
 ];

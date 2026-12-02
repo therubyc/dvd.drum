@@ -78,10 +78,10 @@ canvas{image-rendering:pixelated;display:block}
 #kitlist span{border:2px solid var(--ink);padding:4px 6px;cursor:pointer;white-space:nowrap;overflow:hidden}
 #kitlist span:hover{background:#fff}#kitlist span.on{background:var(--ink);color:var(--paper)}
 /* chassis */
-.badge{border:2px solid #e62b25;padding:3px 8px 3px;display:flex;flex-direction:column;gap:2px;align-items:flex-start}
-.badge .silk{color:#e62b25;font-size:7px}
+.badge{border:2px solid #e62b25;padding:6px 12px 5px 10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:rgba(255,255,255,.25)}
+.badge .silk{color:var(--ink);font:400 16px/1 var(--f-px);letter-spacing:3px;text-transform:uppercase}
 /* twist gate dots + per-voice page */
-.tw .gd{display:flex;gap:3px;align-items:center;margin-left:auto;margin-right:6px}.tw .gd i{width:8px;height:8px;border:2px solid currentColor;box-sizing:border-box;cursor:pointer}.tw .gd i.on{background:currentColor}
+.tw .gd{display:flex;gap:3px;align-items:center}.tw .gd i{width:8px;height:8px;border:2px solid currentColor;box-sizing:border-box;cursor:pointer}.tw .gd i.on{background:currentColor}
 .twv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 14px;padding:8px;font-size:18px;line-height:1}
 .tv{display:flex;align-items:center;gap:7px}.tv.off{opacity:.45}.tv>i{width:6px;height:18px;flex-shrink:0}
 .tv span{border:2px solid var(--ink);padding:2px 4px;min-width:34px;text-align:center;cursor:pointer}
@@ -96,16 +96,23 @@ canvas{image-rendering:pixelated;display:block}
 .pr .pa{flex-grow:1;padding:0;height:18px;position:relative;cursor:ew-resize}.pr .pa i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
 .pr em{width:34px;font-style:normal;text-align:right}
 /* twist */
-.tw{border:2px solid var(--ink);display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:4px 5px;cursor:ns-resize;touch-action:none;position:relative;box-sizing:border-box;min-height:0}
-.tw .g{flex-grow:1;position:relative}.tw .g canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
-.tw .top{display:flex;justify-content:space-between;font-size:16px;line-height:1}
-.tw .b{height:3px;background:repeating-linear-gradient(90deg,var(--ink) 0 1px,transparent 1px 3px);position:relative;flex-shrink:0}
-.tw .b i{position:absolute;left:0;top:-1px;bottom:-1px;background:var(--ink)}
-.tw.on{background:var(--ink);color:var(--paper)}
-.tw.on .b{background:repeating-linear-gradient(90deg,var(--paper) 0 1px,transparent 1px 3px)}
-.tw.on .b i{background:var(--red)}
-.tw.sel{outline:3px solid var(--ink);outline-offset:2px}
+.twp{display:grid;grid-template-columns:minmax(0,1fr) 46px 100px;gap:8px;padding:8px;flex-grow:1;min-height:0}
+.twlist{display:flex;flex-direction:column;gap:4px;min-height:0}
+.tw{display:flex;align-items:center;gap:7px;padding:0 4px 0 0;cursor:ns-resize;touch-action:none;position:relative;box-sizing:border-box;flex:1;min-height:0}
+.tw .ck{width:18px;height:18px;border:2px solid var(--ink);background:#fff;box-sizing:border-box;flex-shrink:0;position:relative}
+.tw.on .ck{background:var(--red);border-color:var(--ink)}.tw.on .ck::after{content:"";position:absolute;left:4px;top:0;width:5px;height:10px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(40deg)}
+.tw .top{display:flex;align-items:center;flex:1;min-width:0;font-size:19px;line-height:1;gap:6px}.tw .top>span:first-child{flex:1;white-space:nowrap;overflow:hidden}
+.tw .dn{width:14px;text-align:right}
+.tw .g{width:46px;height:100%;max-height:28px;border:2px solid var(--ink);background:#fff;position:relative;flex-shrink:0;box-sizing:border-box}.tw .g canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+.tw .b{position:absolute;left:26px;right:56px;bottom:-1px;height:2px}
+.tw .b i{position:absolute;left:0;top:0;bottom:0;background:var(--red)}
+.tw.sel .top>span:first-child{text-decoration:underline;text-underline-offset:3px}
 .tw.held{background:var(--red);color:#fff}
+.tw.fire .g{background:var(--red)}.tw.fire .top>span:first-child{color:var(--red)}
+.ribcol{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:15px;min-height:0}.ribcol .box{width:30px}
+.allcol{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:2px 0 4px;min-height:0}
+.twsel{font-size:15px;opacity:.7}
+.dial.big{width:64px;height:64px}.dial.big::after{left:30px;top:3px;height:24px;transform-origin:2px 29px;width:4px;background:var(--red)}
 .dial{width:38px;height:38px;border-radius:50%;border:2px solid var(--ink);position:relative;cursor:ns-resize;touch-action:none;flex-shrink:0;background:var(--paper)}
 .dial::after{content:"";position:absolute;left:17px;top:2px;width:3px;height:14px;background:var(--ink);transform-origin:1.5px 16px;transform:rotate(var(--r,0deg))}
 .dial::before{content:"";position:absolute;inset:-6px;border-radius:50%;border:2px dotted var(--mut)}
@@ -152,12 +159,12 @@ canvas{image-rendering:pixelated;display:block}
     <svg width="262" height="40" viewBox="0 -5.3 112 17" fill="#e62b25" aria-label="dvd.drum"><use href="#glyph-d" x="0"/><use href="#glyph-v" x="15.8"/><use href="#glyph-d" x="29.8"/><use href="#glyph-period" x="44.9"/><use href="#glyph-d" x="50.7"/><use href="#glyph-r" x="66.5"/><use href="#glyph-u" x="76.9"/><use href="#glyph-m" x="91.4"/></svg>
     <span style="font:400 17px/1 var(--f-px);letter-spacing:4px;align-self:flex-end;padding-bottom:6px">16 VOICE PERCUSSION</span>
     <span style="flex-grow:1"></span><span class="deco">//////////</span><span style="flex-grow:.3"></span>
-    <div class="badge"><svg width="52" height="16" viewBox="0 -5.3 49 17" fill="#e62b25" aria-label="dvd."><use href="#glyph-d" x="0"/><use href="#glyph-v" x="15.8"/><use href="#glyph-d" x="29.8"/><use href="#glyph-period" x="44.9"/></svg><span class="silk">instruments</span></div>
+    <div class="badge"><svg width="72" height="25" viewBox="0 -5.3 49 17" fill="#e62b25" aria-label="dvd."><use href="#glyph-d" x="0"/><use href="#glyph-v" x="15.8"/><use href="#glyph-d" x="29.8"/><use href="#glyph-period" x="44.9"/></svg><span class="silk">instruments</span></div>
   </div>
   <!-- banks + master -->
   <div class="row" style="grid-template-columns:repeat(4,1fr) 262px" id="banks"></div>
   <!-- firework -->
-  <div class="scr"><div class="box" style="flex-grow:1;border:0"><canvas id="fw"></canvas></div></div>
+  <div class="scr" style="margin-top:-12px;border-top:0"><div class="box" style="flex-grow:1;border:0"><canvas id="fw"></canvas></div></div>
   <!-- edit + play -->
   <div class="row" style="grid-template-columns:minmax(0,1fr) 452px">
     <div class="scr main" id="edit">
@@ -194,17 +201,10 @@ canvas{image-rendering:pixelated;display:block}
       </div>
       <div class="scr">
         <div class="bar" id="twbar" style="cursor:pointer"><span>TWIST</span><span class="sp"></span><span style="font-size:15px" id="twistNote">klick = pro Stimme</span></div>
-        <div style="display:flex;flex-direction:column;gap:8px;padding:8px;flex-grow:1;min-height:0">
-          <div style="display:flex;align-items:center;gap:14px;height:44px;flex-shrink:0;padding-left:6px" id="allebar">
-            <div class="dial" id="alle"></div>
-            <div style="font-size:18px;line-height:1">ALLE<br><span style="font-size:14px">wirkt auf alle, die an sind</span></div>
-            <span style="flex-grow:1"></span><span class="huge" style="font-size:52px" id="alleV">100%</span>
-          </div>
-          <div style="display:grid;grid-template-columns:20px 1fr 88px;gap:8px;flex-grow:1;min-height:0">
-            <div class="box" id="ribbx" style="cursor:ns-resize;touch-action:none"><canvas id="rib"></canvas></div>
-            <div id="twtiles" style="display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:1fr 1fr;gap:7px;min-height:0"></div>
-            <div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;gap:2px"><span class="huge" style="font-size:72px" id="twV">6</span><span style="font-size:17px" id="twN">SHATTER</span></div>
-          </div>
+        <div class="twp">
+          <div id="twtiles" class="twlist"></div>
+          <div class="ribcol"><span>RIBBON</span><div class="box" id="ribbx" style="cursor:ns-resize;touch-action:none;flex-grow:1"><canvas id="rib"></canvas></div></div>
+          <div class="allcol" id="allebar"><span style="font-size:22px">ALL</span><span class="huge" style="font-size:46px" id="alleV">100%</span><div class="dial big" id="alle"></div><span class="twsel"><span id="twN">SHATTER</span> <span id="twV">6</span></span></div>
         </div>
       </div>
     </div>

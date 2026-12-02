@@ -134,6 +134,7 @@ int main (int argc, char** argv)
     setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
     for (int k = 0; k < 8; ++k) renderPeak (p, 50, 20);
     check (p.hitCount (14) > before + 8, "RATCHET adds repeats to played hits");
+    check (p.twistFired (2) > 0, "RATCHET reports that it acted (for the editor)");
     setP ("tw_on3", 0.0f);
     // SHATTER: one hit breaks into several repeats
     setP ("tw_on2", 1.0f); setP ("tw_d2", 10.0f);

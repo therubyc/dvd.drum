@@ -34,6 +34,7 @@ private:
     juce::Array<juce::RangedAudioParameter*> params;
     std::vector<float> lastSent;
     std::array<uint32_t, dvd::kNumVoices> lastHits {};
+    std::array<uint32_t, 6> lastFired {};
     bool pageReady = false;
     juce::WebBrowserComponent browser;
 

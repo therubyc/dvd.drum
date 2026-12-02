@@ -341,13 +341,17 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
         // DROP: takes banks away from the top (D first), bank A always stays
         const float drop = twistAmount (4);
         if (drop > 0.0f && bank > 0 && bank >= 4 - juce::roundToInt (drop * 3.0f))
+        {
+            fire (4);
             return;
+        }
         // MADNESS: now and then the hit lands on another voice of the same bank, with a random velocity
         const float mad = twistAmount (5);
         if (mad > 0.0f && rng.nextFloat() < mad * 0.6f)
         {
             voice = bank * 4 + rng.nextInt (4);
             vel = 0.4f + 0.6f * rng.nextFloat();
+            fire (5);
         }
     }
 
@@ -387,12 +391,13 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
     if (rat > 0.0f && rng.nextFloat() < 0.3f + rat * 0.5f)
     {
         const int n = 1 + juce::roundToInt (rat * 4.0f);
+        fire (2);
         for (int r = 1; r <= n; ++r)
             schedule (now + static_cast<int64_t> (sixteenth * r / (n + 1)), played, vel * std::pow (0.8f, static_cast<float> (r)));
     }
     // GHOST: quiet in-between hits on skins and hats, an eighth or a sixteenth later
     const float ghost = twistAmount (3);
-    if (ghost > 0.0f && (bank == 1 || bank == 2) && rng.nextFloat() < ghost * 0.5f)
+    if (ghost > 0.0f && (bank == 1 || bank == 2) && rng.nextFloat() < ghost * 0.5f && (fire (3), true))
         schedule (now + static_cast<int64_t> (sixteenth * (rng.nextBool() ? 1.0 : 2.0)), played, 0.22f + 0.15f * rng.nextFloat());
     // FILL: in the last quarter of the bar extra hits, getting louder towards the bar end; depth = density
     const float fill = twistAmount (0);
@@ -400,6 +405,7 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
     if (fill > 0.0f && barPos >= 12.0 && rng.nextFloat() < 0.25f + fill * 0.6f)
     {
         const int n = 1 + juce::roundToInt (fill * 3.0f);
+        fire (0);
         for (int k = 1; k <= n; ++k)
         {
             const double at = barPos + 0.5 * k;
@@ -415,6 +421,7 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
     if (shat > 0.0f && rng.nextFloat() < 0.2f + shat * 0.5f)
     {
         const int n = 2 + juce::roundToInt (shat * 5.0f);
+        fire (1);
         double gap = 0.6, t = 0.0;
         for (int r = 1; r <= n; ++r)
         {

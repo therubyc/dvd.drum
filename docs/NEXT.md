@@ -34,11 +34,20 @@ Functions:
       attack, open/closed choke). Own implementation, our own names in the UI. Could live as a per-voice switch
       or as one more variant per machine; the ANALOG path (docs/ANALOG-PATH.md) can share the filters.
 Look (current UI, small steps):
-- [ ] FIREWORKS: one box per voice with connecting lines; only loud moments may leave the box, drawn with a
+- [x] FIREWORKS: one box per voice with connecting lines; only loud moments may leave the box, drawn with a
       difference (XOR) effect so it is clear they come from elsewhere. Rendering variety after dvd.layer
       (polar patterns per type, Bayer-dithered fills, dashed strokes, accent highlights, per-parameter displays)
       and dvd.vox (to check once it is pushed).
 - [ ] TYPE as icons instead of text; machine icon opens a picker window with all machines as icons, grouped.
 - [ ] Shape language of the dvd. plugins (dvd.layer / dvd.fx) for icons and displays.
 - [ ] ALLE and RIBBON visibly linked.
+Also done: TWIST panel laid out like the reference (list with checkboxes, RIBBON column, ALL with knob); a mode's
+row flashes red when it actually acts; double-click resets MORPH to the centre; fireworks fields sit right under
+the voices, a MASTER field mixes all figures by XOR; badge set like the reference; first Higgsfield hardware assets
+in docs/design/assets.
+Next:
+- [ ] Icons inverted (bank colour as background, figure in grey/white/red) - preview: docs/design/icons-inverted-preview.png
+- [ ] PATCH made readable: cables drawn between the voices themselves (in the voice row and the fireworks), coloured
+      and labelled by type, arrows source -> target; hovering a row highlights its cable.
+- [ ] Per-step variation (to clarify: per-sixteenth TWIST gate or per-step parameter changes like the MOD page).
 Done in this round: ANALOG instead of ALPHA, tooltip bar, VOL per voice, unusable pages hidden, handles/screws removed.
