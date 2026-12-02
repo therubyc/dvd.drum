@@ -30,12 +30,12 @@ namespace
     // Variants per machine, in MachineType order. Empty strings end the list.
     const std::array<std::array<const char*, kMaxVariants>, kNumMachines> kVariants { {
         { "-" }, { "-" }, { "-" }, { "-" }, { "-" },
-        { "ANALOG", "SOFT", "RISE", "EURO", "SUB" },
+        { "ANALOG", "SOFT", "RISE", "EURO", "SUB", "CL" },
         { "FM", "COWBELL", "TONG", "TICK" },
         { "TOM", "SNARE", "CONGA", "BONGO", "TABLA", "TIMPANI", "FRAME", "SYNTH" },
         { "SUB", "LONG" },
         { "CLOSED", "PEDAL", "OPEN", "CL CLOSED", "CL OPEN" },
-        { "RIDE", "CRASH", "CHINA", "SPLASH", "BELL" },
+        { "RIDE", "CRASH", "CHINA", "SPLASH", "BELL", "CL RIDE", "CL CRASH" },
         { "CLAP", "SNAP", "CROWD" },
         { "ARP", "ZAP", "BASS" },
         { "KICK", "TOM", "ZAP", "PING" },
@@ -486,6 +486,24 @@ Kit makeKit (int index)
             kit.links = { { 4, 7, TRIG, 0.5f }, { 12, 15, TRIG, 0.6f } };
             twist ({ false, true, true, false, false, false }, { 3, 4, 3, 3, 3, 2 });
             kit.masterMode = 3;
+            break;
+
+        case 21: // classic drum machine: CL kicks and cymbals, synthetic snare and toms, choked hats
+            kit.name = "OLD SCHOOL";
+            set (0, M::DeepKick, 5, { { "ptch", 40 }, { "dec", 55 }, { "bend", 70 }, { "btim", 30 }, { "clik", 70 }, { "driv", 40 } });
+            set (1, M::DeepKick, 5, { { "ptch", 46 }, { "dec", 35 }, { "bend", 60 }, { "btim", 22 }, { "clik", 90 } });
+            set (3, M::Skin, 7, { { "ptch", 64 }, { "dec", 35 }, { "strk", 90 }, { "buzz", 90 }, { "damp", 40 } });
+            set (4, M::Clap, 0, { { "room", 60 } });
+            set (5, M::Skin, 7, { { "ptch", 26 }, { "dec", 60 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
+            set (6, M::Skin, 7, { { "ptch", 38 }, { "dec", 55 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
+            set (7, M::Skin, 7, { { "ptch", 50 }, { "dec", 50 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
+            set (8, M::Six, 3, {});
+            set (9, M::Six, 4, {});
+            set (10, M::Cym, 5, {});
+            set (11, M::Cym, 6, {});
+            set (12, M::Metal, 1, {});
+            kit.links = { { 8, 9, CHOKE, 1.0f } };
+            kit.masterMode = 2;
             break;
 
         case 20: // ring mod, crushed, overloaded

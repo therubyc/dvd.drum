@@ -481,6 +481,19 @@ int main()
         check (rms (o.l, 9600, 24000) > 4.0 * rms (c.l, 9600, 24000) + 1.0e-6, "SIX CL OPEN rings longer than CL CLOSED");
     }
 
+    {
+        // classic kick: pitch falls fast to its end pitch; classic cymbals ring and stay in range
+        const auto k = renderVoice ([] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::DeepKick); p.variant = 5; }, 1.0);
+        const double early = zeroCrossingHz (k.l, 0, 1200), late = zeroCrossingHz (k.l, 4800, 9600);
+        check (early > late * 1.3 && late > 30.0 && late < 120.0, "DEEP CL: fast pitch drop (" + std::to_string (early) + " -> " + std::to_string (late) + " Hz)");
+        for (int v : { 5, 6 })
+        {
+            const auto c = renderVoice ([v] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Cym); p.variant = v; }, 2.0);
+            bool fin = true; for (float x : c.l) fin = fin && std::isfinite (x);
+            check (fin && peakAbs (c.l) < 1.5f && rms (c.l, 24000, 48000) > 1.0e-3, std::string ("CYM ") + (v == 5 ? "CL RIDE" : "CL CRASH") + " rings and stays in range");
+        }
+    }
+
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

@@ -96,6 +96,11 @@ void MachineVoice::updateDerived()
             if (variant_ == 2)
                 bendRatio_ = 1.0f + (bendRatio_ - 1.0f) * 0.087f;    // RISE: up to ~1.2 octaves, played upwards
             sweepCoef_ = decayCoef (expMap (p[3], 0.005f, 1.0f) * (variant_ == 3 ? 0.5f : 1.0f), sr);
+            if (variant_ == 5) // CL: classic drum machine kick - fast drop from a moderate height, pulse click
+            {
+                bendRatio_ = expMap (p[2], 1.0f, 8.0f);
+                sweepCoef_ = decayCoef (expMap (p[3], 0.03f, 0.3f), sr); // time to -60 dB
+            }
             attackCoef_ = variant_ == 1 ? decayCoef (expMap (p[6], 0.002f, 0.15f), sr) : 0.0f; // SOFT: CLIK becomes the attack time
             const float hold = norm127 (p[4]);
             holdSamples_ = static_cast<int> (hold * hold * 0.5f * static_cast<float> (sr)); // 0..500 ms
@@ -103,7 +108,7 @@ void MachineVoice::updateDerived()
             driveK_ = 1.0f + drive * drive * 15.0f;
             driveNorm_ = 1.0f / std::tanh (driveK_);
             clickAmount_ = (variant_ == 1 || variant_ == 4) ? 0.0f : norm127 (p[6]);
-            clickCoef_ = decayCoef (0.004f, sr);
+            clickCoef_ = decayCoef (variant_ == 5 ? 0.0012f : 0.004f, sr);
             if (variant_ == 4)
                 driveK_ = 1.0f; // SUB: a clean sine, nothing on top
             toneOpen_ = p[7] >= 127.0f || variant_ == 4;
@@ -216,8 +221,10 @@ void MachineVoice::updateDerived()
                 sqInc_[static_cast<size_t> (k)] = (cym ? plates : hats)[static_cast<size_t> (k)] * scale * (1.0f + (static_cast<float> (k) - 2.5f) * spread * 0.05f) / static_cast<float> (sr);
             const float d = norm127 (p[1]), choke = norm127 (p[6]);
             float seconds;
-            classic_ = ! cym && variant_ >= 3;
-            if (classic_) // classic drum-machine hats: short closed, longer open
+            classic_ = (! cym && variant_ >= 3) || (cym && variant_ >= 5);
+            if (classic_ && cym) // classic ride / crash
+                seconds = variant_ == 5 ? 0.8f + d * 2.5f : 1.0f + d * 3.0f;
+            else if (classic_) // classic drum-machine hats: short closed, longer open
                 seconds = variant_ == 3 ? 0.025f + d * 0.09f : 0.18f + d * 0.9f;
             else if (! cym)
                 seconds = variant_ == 0 ? 0.02f + d * 0.12f : variant_ == 1 ? 0.06f + d * 0.25f : 0.2f + d * 1.2f;
@@ -234,11 +241,16 @@ void MachineVoice::updateDerived()
             if (classic_)
             {
                 // two bright bands instead of one, a steeper high-pass, a short noise click on the attack
-                const float centre = expMap (p[3], 0.7f, 1.4f);
-                bp_.setCutoff (sr, std::min (7200.0f * centre, static_cast<float> (sr) * 0.45f), 3.0f);
-                bp2_.setCutoff (sr, std::min (10400.0f * centre, static_cast<float> (sr) * 0.45f), 3.0f);
-                hp_.setCutoff (sr, expMap (p[2], 4000.0f, 9000.0f), 0.7f);
-                metal_ = 0.75f + 0.25f * norm127 (p[5]);
+                const float centre = cym ? 1.0f : expMap (p[3], 0.7f, 1.4f);
+                const bool crash = cym && variant_ == 6;
+                bp_.setCutoff (sr, std::min ((cym ? (crash ? 6000.0f : 5200.0f) : 7200.0f) * centre, static_cast<float> (sr) * 0.45f), cym ? 2.5f : 3.0f);
+                bp2_.setCutoff (sr, std::min ((cym ? (crash ? 9800.0f : 7600.0f) : 10400.0f) * centre, static_cast<float> (sr) * 0.45f), cym ? 2.5f : 3.0f);
+                hp_.setCutoff (sr, cym ? expMap (p[5], 2500.0f, 8000.0f) : expMap (p[2], 4000.0f, 9000.0f), 0.7f);
+                metal_ = cym ? (crash ? 0.45f : 0.7f) : 0.75f + 0.25f * norm127 (p[5]);
+                bellAmp_ = cym && ! crash ? norm127 (p[2]) * 0.6f : 0.0f;
+                shimDepth_ = 0.0f;
+                china_ = false;
+                attackCoef_ = 0.0f;
                 clickCoef_ = decayCoef (0.0025f, sr);
             }
             bellAmp_ = cym ? norm127 (p[2]) * (variant_ == 4 ? 1.5f : variant_ == 0 ? 0.8f : 0.3f) : 0.0f;
@@ -454,7 +466,7 @@ float MachineVoice::process()
             }
             if (clickAmount_ > 0.0f)
             {
-                y += rng_.bipolar() * clickEnv_ * clickAmount_ * velocity_;
+                y += (variant_ == 5 ? 1.2f : rng_.bipolar()) * clickEnv_ * clickAmount_ * velocity_; // CL: a pulse, not noise
                 clickEnv_ *= clickCoef_;
             }
             if (! toneOpen_)
