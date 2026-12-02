@@ -82,6 +82,39 @@ juce::WebBrowserComponent::Options DvdEditor::makeOptions (DvdEditor& self)
         .withResourceProvider ([&self] (const juce::String& url) { return self.getResource (url); });
 }
 
+void DvdEditor::status (const juce::String& text)
+{
+    auto* o = new juce::DynamicObject();
+    o->setProperty ("text", text);
+    browser.emitEventIfBrowserIsVisible ("status", juce::var (o));
+}
+
+void DvdEditor::loadSampleFile (int v, const void* data, size_t size, const juce::String& name)
+{
+    if (! processor.loadSample (v, data, size, name))
+    {
+        status ("SAMPLE: " + name + " could not be read (WAV, AIFF, FLAC; max 30 s).");
+        return;
+    }
+    if (auto* p = processor.getState().getParameter ("v" + juce::String (v + 1) + "_machine"))
+        if (static_cast<int> (p->convertFrom0to1 (p->getValue())) != static_cast<int> (dvd::MachineType::Sample))
+            processor.loadMachine (v, static_cast<int> (dvd::MachineType::Sample));
+    sendFull();
+    status ("SAMPLE: " + name + " -> voice " + juce::String (v + 1));
+}
+
+bool DvdEditor::isInterestedInFileDrag (const juce::StringArray&) { return true; }
+
+void DvdEditor::filesDropped (const juce::StringArray& files, int x, int)
+{
+    // native drop (where the web view lets it through): the voice under the mouse column, else voice 1
+    const int v = juce::jlimit (0, dvd::kNumVoices - 1, x * dvd::kNumVoices / juce::jmax (1, getWidth()));
+    juce::MemoryBlock mb;
+    const juce::File f (files[0]);
+    if (f.existsAsFile() && f.loadFileAsData (mb))
+        loadSampleFile (v, mb.getData(), mb.getSize(), f.getFileName());
+}
+
 DvdEditor::DvdEditor (DvdDrumProcessor& p)
     : AudioProcessorEditor (p), processor (p), browser (makeOptions (*this))
 {
@@ -158,18 +191,34 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         processor.queueTrigger (static_cast<int> (payload["voice"]), payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.85f);
         return;
     }
-    if (op == "sample")
+    if (op.startsWith ("sample"))
     {
-        // a file dropped onto a voice: decode it, switch the voice to SAMPLE, refresh the editor
+        // a file for a voice: dropped (base64, whole or in pieces) or picked with LOAD
         const int v = static_cast<int> (payload["voice"]);
-        juce::MemoryBlock mb;
-        if (mb.fromBase64Encoding (payload["data"].toString()) && processor.loadSample (v, mb.getData(), mb.getSize(), payload["name"].toString()))
+        if (v < 0 || v >= dvd::kNumVoices)
+            return;
+        const auto vi = static_cast<size_t> (v);
+        if (op == "sampleBegin") { sampleIn[vi].clear(); sampleInName[vi] = payload["name"].toString(); return; }
+        if (op == "sampleChunk") { sampleIn[vi] += payload["data"].toString(); return; }
+        juce::String b64;
+        juce::String name = payload["name"].toString();
+        if (op == "sampleEnd") { b64 = std::move (sampleIn[vi]); sampleIn[vi] = {}; name = sampleInName[vi]; }
+        else if (op == "sample") b64 = payload["data"].toString();
+        else if (op == "sampleBrowse")
         {
-            if (auto* p = processor.getState().getParameter ("v" + juce::String (v + 1) + "_machine"))
-                if (static_cast<int> (p->convertFrom0to1 (p->getValue())) != static_cast<int> (dvd::MachineType::Sample))
-                    processor.loadMachine (v, static_cast<int> (dvd::MachineType::Sample));
-            sendFull();
+            chooser = std::make_unique<juce::FileChooser> ("Audio file for voice " + juce::String (v + 1), juce::File(), "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+            chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles, [this, v] (const juce::FileChooser& fc) {
+                const auto f = fc.getResult();
+                juce::MemoryBlock mb;
+                if (f.existsAsFile() && f.loadFileAsData (mb))
+                    loadSampleFile (v, mb.getData(), mb.getSize(), f.getFileName());
+            });
+            return;
         }
+        else return;
+        juce::MemoryBlock mb;
+        if (! mb.fromBase64Encoding (b64) || mb.getSize() == 0) { status ("SAMPLE: the file did not arrive (" + juce::String (b64.length()) + " chars)."); return; }
+        loadSampleFile (v, mb.getData(), mb.getSize(), name);
         return;
     }
     if (op == "mod")

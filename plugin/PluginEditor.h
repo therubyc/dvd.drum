@@ -9,13 +9,15 @@
 
     JS -> C++: events "dvd" with { op: "set" | "begin" | "end" | "machine" | "trig" | "ready" | "size", ... }
     C++ -> JS: "full" (machine table + every parameter), "tick" (changed parameters, hits, levels). */
-class DvdEditor : public juce::AudioProcessorEditor, private juce::Timer
+class DvdEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
     explicit DvdEditor (DvdDrumProcessor&);
     ~DvdEditor() override;
 
     void resized() override;
+    bool isInterestedInFileDrag (const juce::StringArray& files) override;
+    void filesDropped (const juce::StringArray& files, int x, int y) override;
 
     /** False when the system has no usable web view; the processor then falls back to the generic editor. */
     static bool isSupported();
@@ -33,6 +35,10 @@ private:
     DvdDrumProcessor& processor;
     juce::Array<juce::RangedAudioParameter*> params;
     std::vector<float> lastSent;
+    std::array<juce::String, dvd::kNumVoices> sampleIn, sampleInName; // a dropped file arriving in base64 pieces
+    std::unique_ptr<juce::FileChooser> chooser;
+    void loadSampleFile (int voice, const void* data, size_t size, const juce::String& name);
+    void status (const juce::String& text);
     std::array<uint32_t, dvd::kNumVoices> lastHits {};
     std::array<uint32_t, 6> lastFired {};
     bool pageReady = false;

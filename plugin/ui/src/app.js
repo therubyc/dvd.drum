@@ -115,6 +115,7 @@ function build() {
   $('mPrev').onclick = function () { cycleMachine(-1); }; $('mNext').onclick = function () { cycleMachine(1); };
   $('bType').onclick = function () { var info = mInfo(sel); if (info.variants.length > 1) { setVal(vid(sel, 'type'), (Math.round(val(vid(sel, 'type'))) + 1) % info.variants.length, true); trig2(sel, 0.85); } };
   $('bInit').onclick = function () { loadMachine(sel, machineOf(sel)); }; $('bDice').onclick = dice;
+  $('bLoad').onclick = function () { if (JB) send({ op: 'sampleBrowse', voice: sel }); else $('tip').textContent = 'LOAD works inside the plugin.'; };
   $('artbx').onpointerdown = function () { if (page === 0) trig2(sel, 0.85); };
   // playfield
   $('playbx').onpointerdown = function (ev) {
@@ -569,7 +570,7 @@ function applyTick(tk) {
 var TIPS = [
   ['#kitPrev', 'KIT: load the previous kit (voices, PATCH cables and TWIST).'], ['#kitNext', 'KIT: load the next kit (voices, PATCH cables and TWIST).'],
   ['#mPrev', 'MACHINE: previous machine for the selected voice (loads its defaults).'], ['#mNext', 'MACHINE: next machine for the selected voice.'],
-  ['#bType', 'TYPE: next variant of the machine, e.g. SKIN: TOM, SNARE, CONGA, SYNTH.'], ['#bInit', 'INIT: load the machine defaults.'], ['#bDice', 'DICE: random values for the voice.'],
+  ['#bType', 'TYPE: next variant of the machine, e.g. SKIN: TOM, SNARE, CONGA, SYNTH.'], ['#bInit', 'INIT: load the machine defaults.'], ['#bDice', 'DICE: random values for the voice.'], ['#bLoad', 'LOAD: pick an audio file for this voice (it becomes a SAMPLE voice). Or drop a file onto a voice.'],
   ['#ribbx', 'RIBBON: pushes the active TWIST modes up while you hold it; with none active, all of them.'], ['#twbar', 'TWIST: click opens the per-voice settings in EDIT.'], ['#alle', 'ALL: overall strength of the active TWIST modes (0-200 %).'],
   ['#joybx', 'MORPH: drag = four states around the centre. Double-click = back to the centre (current sound).'], ['#mSound', 'SOUND: the corners are four sound scenes of the kit.'], ['#mPlay', 'PLAY: the corners turn up FILL, SHATTER, RATCHET and MADNESS.'],
   ['#rec', 'REC: record the joystick movement and play it as a loop.'], ['#recLen', 'Length of the recording in bars.'],
@@ -588,13 +589,19 @@ function sendSampleFile(i, file) {
   if (!JB) { $('tip').textContent = 'SAMPLE: drop works inside the plugin.'; return; }
   if (file.size > 48 * 1024 * 1024) { $('tip').textContent = 'SAMPLE: file too big (max 48 MB).'; return; }
   var r = new FileReader();
-  r.onload = function () { send({ op: 'sample', voice: i, name: file.name, data: String(r.result).split(',')[1] }); $('tip').textContent = 'SAMPLE: ' + file.name + ' -> voice ' + (i + 1); };
+  // in pieces: big messages can get lost on the way to the plugin
+  r.onload = function () { var b64 = String(r.result).split(',')[1] || '', n = 256 * 1024;
+    send({ op: 'sampleBegin', voice: i, name: file.name });
+    for (var k = 0; k < b64.length; k += n) send({ op: 'sampleChunk', voice: i, data: b64.slice(k, k + n) });
+    send({ op: 'sampleEnd', voice: i }); $('tip').textContent = 'SAMPLE: loading ' + file.name + ' ...'; };
+  r.onerror = function () { $('tip').textContent = 'SAMPLE: could not read ' + file.name; };
   r.readAsDataURL(file);
 }
 function dropTarget(el, i) {
-  el.addEventListener('dragover', function (ev) { ev.preventDefault(); el.classList.add('drop'); });
+  el.addEventListener('dragenter', function (ev) { ev.preventDefault(); el.classList.add('drop'); });
+  el.addEventListener('dragover', function (ev) { ev.preventDefault(); if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'copy'; el.classList.add('drop'); });
   el.addEventListener('dragleave', function () { el.classList.remove('drop'); });
-  el.addEventListener('drop', function (ev) { ev.preventDefault(); el.classList.remove('drop'); if (ev.dataTransfer && ev.dataTransfer.files.length) { sel = i; sendSampleFile(i, ev.dataTransfer.files[0]); dirty = true; } });
+  el.addEventListener('drop', function (ev) { ev.preventDefault(); ev.stopPropagation(); el.classList.remove('drop'); var f = ev.dataTransfer && ev.dataTransfer.files; if (f && f.length) { sel = i; sendSampleFile(i, f[0]); dirty = true; } else $('tip').textContent = 'SAMPLE: the drop carried no file (try LOAD).'; });
 }
 function initTips() {
   TIPS.forEach(function (t) { var e = document.querySelector(t[0]); if (e) e.dataset.tip = t[1]; });
@@ -611,6 +618,7 @@ function setup() {
     $('demoBox').style.display = 'none';
     JB.addEventListener('full', function (f) { var first = !D; applyFull(f); if (first) start(); });
     JB.addEventListener('tick', applyTick);
+    JB.addEventListener('status', function (m) { $('tip').textContent = String(m && m.text !== undefined ? m.text : m); });
     send({ op: 'ready' });
   } else { applyFull(window.__DVD_PREVIEW__); start(); }
 }
