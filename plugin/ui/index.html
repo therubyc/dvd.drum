@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>dvd.drum</title>
@@ -11,7 +11,7 @@
 /* layout B, reduced: a quiet light body; screens are 1-bit paper with ink; hierarchy = inversion, size, repetition.
    Accent: bank colours (A brown, B magenta, C cyan, D green), red = what moves. */
 :root{--page:#1730e6;--body:#d2d2cf;--paper:#e8e8e5;--ink:#111111;--mut:#6a6963;--red:#c41e12;
-  --A:#aa5500;--B:#aa00aa;--C:#00aaaa;--D:#00aa00;--f-ui:Inter,system-ui,sans-serif;--f-px:VT323,ui-monospace,monospace;color-scheme:light}
+  --A:#aa5500;--B:#aa00aa;--C:#00aaaa;--D:#00aa00;--f-ui:Inter,system-ui,sans-serif;--f-px:Inter,system-ui,sans-serif;color-scheme:light}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--page)}
 #fit{position:absolute;left:0;top:0;transform-origin:0 0}
 .dev{width:1360px;height:886px;position:relative;background:linear-gradient(#1b35f0,#1428d2);font-family:var(--f-ui);color:var(--ink);user-select:none;-webkit-user-select:none}
@@ -81,6 +81,19 @@ canvas{image-rendering:pixelated;display:block}
 #kitlist{position:absolute;left:206px;top:42px;width:600px;z-index:20;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px;background:var(--paper);border:3px solid var(--ink);box-shadow:6px 6px 0 rgba(0,0,0,.45);font:400 18px/1 var(--f-px)}
 #kitlist span{border:2px solid var(--ink);padding:4px 6px;cursor:pointer;white-space:nowrap;overflow:hidden}
 #kitlist span:hover{background:#fff}#kitlist span.on{background:var(--ink);color:var(--paper)}
+/* Inter at the sizes tuned for the old pixel font */
+.dev *{font-size-adjust:0.4}
+.bar,.tabs span,.vc .nm,.huge,#kitName,.tbar .nm{font-weight:600}
+/* banks: black, the selected voice white */
+#banks>.scr:not(:last-child){background:#141414;color:#f2f2ee;border-color:#141414}
+#banks .vc{border-left:1px dotted #5a5a57}#banks .vc:first-child{border-left:0}
+#banks .vc.sel{background:#f2f2ee;color:#141414}
+#banks .vc .cchan{height:30px;flex-shrink:0}
+#banks .cr{height:13px}#banks .cr .b{height:7px}
+/* EDIT: the whole window in the accent colour of the voice, inside white and black */
+#edit{background:var(--acc,#aa5500)}
+#edit .tl,#edit .box,#edit #eg .tabs,#edit .twv,#edit .pat{background:#ffffff}
+#edit #eg>.tabs{padding:2px 2px}#edit #eg>.tabs span{padding:2px 5px}
 /* chassis */
 .badge{border:2px solid #e62b25;padding:6px 12px 5px 10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:rgba(255,255,255,.25)}
 .badge .silk{color:var(--ink);font:400 16px/1 var(--f-px);letter-spacing:3px;text-transform:uppercase}
@@ -102,11 +115,12 @@ canvas{image-rendering:pixelated;display:block}
 /* twist */
 .twp{display:grid;grid-template-columns:minmax(0,1fr) 46px 100px;gap:8px;padding:8px;flex-grow:1;min-height:0}
 .twlist{display:flex;flex-direction:column;gap:4px;min-height:0}
-.tw{display:flex;align-items:center;gap:7px;padding:0 4px 0 0;cursor:ns-resize;touch-action:none;position:relative;box-sizing:border-box;flex:1;min-height:0}
+/* twist rows: aligned columns */
+.tw{display:grid;grid-template-columns:18px minmax(0,1fr) 44px 22px 46px;align-items:center;gap:8px;padding:0 4px 0 0;cursor:ns-resize;touch-action:none;position:relative;box-sizing:border-box;flex:1;min-height:0}
 .tw .ck{width:18px;height:18px;border:2px solid var(--ink);background:#fff;box-sizing:border-box;flex-shrink:0;position:relative}
-.tw.on .ck{background:var(--red);border-color:var(--ink)}.tw.on .ck::after{content:"";position:absolute;left:4px;top:0;width:5px;height:10px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(40deg)}
-.tw .top{display:flex;align-items:center;flex:1;min-width:0;font-size:19px;line-height:1;gap:6px}.tw .top>span:first-child{flex:1;white-space:nowrap;overflow:hidden}
-.tw .dn{width:14px;text-align:right}
+.tw.on .ck{border-color:var(--ink)}.tw.on .ck::after{content:"";position:absolute;inset:3px;background:var(--red)}
+.tw .top{display:contents;font-size:19px;line-height:1}.tw .top>span:first-child{white-space:nowrap;overflow:hidden;font-size:19px}
+.tw .dn{text-align:right;font-size:20px;font-weight:600}
 .tw .g{width:46px;height:100%;max-height:28px;border:2px solid var(--ink);background:#fff;position:relative;flex-shrink:0;box-sizing:border-box}.tw .g canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .tw .b{position:absolute;left:26px;right:56px;bottom:-1px;height:2px}
 .tw .b i{position:absolute;left:0;top:0;bottom:0;background:var(--red)}
@@ -199,13 +213,13 @@ canvas{image-rendering:pixelated;display:block}
           <div class="box" id="joybx" style="cursor:crosshair;touch-action:none"><canvas id="joy"></canvas></div>
           <div style="display:flex;flex-direction:column;gap:6px;font-size:16px;line-height:1.05">
             <div class="tabs" id="scenes" style="justify-content:space-between"></div>
-            <div class="tabs"><span id="rec">&#9679; REC</span><span id="recLen">2 TAKTE</span></div>
+            <div class="tabs"><span id="rec">&#9679; REC</span><span id="recLen">2 BARS</span></div>
             <div class="hatch"></div>
           </div>
         </div>
       </div>
       <div class="scr">
-        <div class="bar" id="twbar" style="cursor:pointer"><span>TWIST</span><span class="sp"></span><span style="font-size:15px" id="twistNote">klick = pro Stimme</span></div>
+        <div class="bar" id="twbar" style="cursor:pointer"><span>TWIST</span><span class="sp"></span><span style="font-size:15px" id="twistNote">click = per voice</span></div>
         <div class="twp">
           <div id="twtiles" class="twlist"></div>
           <div class="ribcol"><span>RIBBON</span><div class="box" id="ribbx" style="cursor:ns-resize;touch-action:none;flex-grow:1"><canvas id="rib"></canvas></div></div>
@@ -632,7 +646,7 @@ var KINDS = [
   ['tone', 'decay', 'gap', 'count', 'spread', 'decay', 'noise', 'drive'],
   ['pitch', 'decay', 'width', 'width', 'arp', 'time', 'ratio', 'tone'],
   ['pitch', 'decay', 'index', 'sweep', 'time', 'noise', 'drive', 'tone']];
-var HINT = { OFF: 'OFF: leer. \u25c2 \u25b8 w\u00e4hlt eine Maschine.', DEEP: 'DEEP: analoger Kick. Druckwellen, rot = Start des Sweeps.', PULSE: 'PULSE: harter Kick. Eine scharfe Welle.', BOOM: 'BOOM: Sub. Eine Scheibe, die langsam ausatmet.', SKIN: 'SKIN: Membran. Jeder Typ schwingt anders, rot = Schlagpunkt.', CLAP: 'CLAP: Schl\u00e4ge als Platten, danach Staub.', SIX: 'SIX: sechs Rechtecke, das Zittern ist das Metall.', CYM: 'CYM: Becken. Ride mit Glocke, Crash spr\u00fcht, China zackt.', METAL: 'METAL: zwei Ringsysteme schlagen gegeneinander.', CHIP: 'CHIP: Blockplatten, das Arpeggio l\u00e4uft durch.', CIRC: 'CIRCUIT: der Filter selbst klingt. Ein Sto\u00df, die Leiter schwingt aus.', PING: 'GND: Grundformen. Ein Tropfen, Ringe laufen aus.' };
+var HINT = { OFF: 'OFF: empty. \u25c2 \u25b8 picks a machine.', DEEP: 'DEEP: analog kick. Pressure waves, red = start of the sweep.', PULSE: 'PULSE: hard kick. One sharp wave.', BOOM: 'BOOM: sub. A disc that slowly breathes out.', SKIN: 'SKIN: membrane. Every type rings differently, red = strike point.', CLAP: 'CLAP: hits as plates, then dust.', SIX: 'SIX: six squares, the shimmer is the metal.', CYM: 'CYM: cymbals. Ride with bell, crash sprays, china jags.', METAL: 'METAL: FM metal. Rings within rings.', CHIP: 'CHIP: block plates, the arpeggio runs through.', PING: 'PING: one click into the filter.', CIRCUIT: 'CIRCUIT: the filter itself sounds. One push, the ladder rings out.' };
 // machine order for \u25c2 \u25b8
 var CYCLE = [5, 13, 4, 8, 7, 11, 9, 10, 6, 12, 3, 1, 2, 0];
 var NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -642,11 +656,11 @@ var PAGES = ['VOICE', 'FX', 'CHAIN', 'MASTER'];
 var FXP = [['FX1', 'fxtype', 'fx1t', 'fx'], ['FX1 A', 'fxa1', 'fx1a'], ['FX1 B', 'fxb1', 'fx1b'], ['FX2', 'fxtype', 'fx2t', 'fx'], ['FX2 A', 'fxa2', 'fx2a'], ['FX2 B', 'fxb2', 'fx2b'], ['DIST', 'drive', 'dist'], ['SRR', 'srr', 'srr']];
 var CHP = [['AMD', 'amd', 'amd'], ['AMF', 'pitch', 'amf'], ['EQF', 'eqf', 'eqf'], ['EQG', 'eq', 'eqg'], ['FLTF', 'hp', 'fltf'], ['FLTW', 'spread', 'fltw'], ['FLTQ', 'index', 'fltq'], ['PAN', 'pan', 'pan']];
 var MSP = [['MODE', 'mmode', 'master_mode', 'modes'], ['POLISH', 'sweep', 'master_polish'], ['DRIVE', 'drive', 'master_drive'], ['GLUE', 'hold', 'master_glue'], ['AIR', 'tone', 'master_air'], ['WIDTH', 'spread', 'master_width'], ['VOL', 'level', 'master_volume'], ['OSC', 'onoff', 'osc_enabled', 'onoff']];
-var MASTER_TEXT = ['durchsichtig', 'Band: weich, S\u00e4ttigung, Wow', 'Pult: Druck, Kleben, Analog', '12-Bit-Sampler-K\u00f6rnung', 'Raum um alles', 'brachial: Clip, Pumpen, Schmutz'];
-var PAGE_HINT = ['VOICE: die acht Parameter der Maschine. Kasten ziehen, Doppelklick = zur\u00fcck.', 'FX: zwei Effekt-Slots, Distortion und Sample-Rate in der Kette der Stimme.', 'CHAIN: Amplitudenmodulation, EQ, Filter und Pan der Stimme.', 'MASTER: sechs Charaktere. POLISH macht in einem Zug analog und fertig.'];
+var MASTER_TEXT = ['transparent', 'tape: soft, saturation, wow', 'console: punch, glue, analog', '12-bit sampler grit', 'a room around everything', 'brutal: clip, pump, dirt'];
+var PAGE_HINT = ['VOICE: the eight parameters of the machine. Drag a box, double-click = reset.', 'FX: two effect slots, distortion and sample rate in the voice chain.', 'CHAIN: amplitude modulation, EQ, filter and pan of the voice.', 'MASTER: character modes. POLISH makes it analog and finished in one move.'];
 
 var D = null, PV = {}, RG = {}, sel = 0, page = 0, t = 0, last = 0, drag = null, dirty = true, scale = 1;
-var ages = [], ledT = [], found = {}, pats = [], status = 'Spalte = Stimme \u00b7 K\u00e4sten ziehen \u00b7 Pads spielen \u00b7 Doppelklick = Standard';
+var ages = [], ledT = [], found = {}, pats = [], status = 'column = voice \u00b7 drag boxes \u00b7 play pads \u00b7 double-click = default';
 for (var i0 = 0; i0 < 16; i0++) { ages.push(9); ledT.push(0); pats.push('................'.split('')); }
 
 function vid(i, key) { return 'v' + (i + 1) + '_' + key; }
@@ -709,15 +723,15 @@ function build() {
   hover(UI.btnMaster, PAGE_HINT[3]);
   root.querySelector('#mPrev').onclick = function () { cycleMachine(-1); };
   root.querySelector('#mNext').onclick = function () { cycleMachine(1); };
-  hover(root.querySelector('#mPrev'), 'Maschine der gew\u00e4hlten Stimme wechseln (l\u00e4dt ihre Grundeinstellung).');
-  hover(root.querySelector('#mNext'), 'Maschine der gew\u00e4hlten Stimme wechseln (l\u00e4dt ihre Grundeinstellung).');
+  hover(root.querySelector('#mPrev'), 'Change the machine of the selected voice (loads its defaults).');
+  hover(root.querySelector('#mNext'), 'Change the machine of the selected voice (loads its defaults).');
   root.querySelector('#bInit').onclick = function () { loadMachine(sel, machineOf(sel)); };
-  hover(root.querySelector('#bInit'), 'INIT: die Stimme zur\u00fcck auf die Grundeinstellung ihrer Maschine.');
+  hover(root.querySelector('#bInit'), 'INIT: the voice back to the defaults of its machine.');
   root.querySelector('#bDice').onclick = dice;
-  hover(root.querySelector('#bDice'), 'DICE: w\u00fcrfelt die Stimme in der N\u00e4he ihres Klangs neu.');
+  hover(root.querySelector('#bDice'), 'DICE: rolls new values close to the current sound.');
   UI.art.onpointerdown = function () { if (page === 0) trig(sel); };
   hover(UI.art, function () { return HINT[MKEY[machineOf(sel)]] || ''; });
-  hover(UI.joy, 'MORPH: kommt mit dem n\u00e4chsten Engine-Update (vier Szenen, ein Joystick).');
+  hover(UI.joy, 'MORPH: four scenes, one joystick.');
 
   // eight parameter cells
   UI.cells = [];
@@ -730,7 +744,7 @@ function build() {
     c._l = c.querySelector('.cl'); c._v = c.querySelector('.cv'); c._c = canvas; c._b = bar.firstChild; c._buf = mkbuf(52, 26);
     c.onpointerdown = function (ev) { var s = slots()[k]; if (s.dis) return; grab(ev, s.id, s.opts ? 60 : 160); };
     c.ondblclick = function () { var s = slots()[k]; if (!s.dis) setDefault(s.id); };
-    hover(c, function () { var s = slots()[k]; return s.dis ? '' : LETTERS[k] + ' ' + s.label + ' \u00b7 Kasten ziehen (hoch/rechts = mehr, Shift = fein). Die Zeichnung zeigt, was passiert.'; });
+    hover(c, function () { var s = slots()[k]; return s.dis ? '' : LETTERS[k] + ' ' + s.label + ' \u00b7 drag the box (up/right = more, shift = fine). The drawing shows what happens.'; });
     grid.appendChild(c); UI.cells.push(c);
   })(k);
 
@@ -750,8 +764,8 @@ function build() {
     fl.onpointerdown = function (ev) { ev.stopPropagation(); sel = i; page = 2; dirty = true; };
     col.onpointerdown = function () { sel = i; if (page === 3) page = 0; trig(i); dirty = true; };
     hover(col, function () { return noteName(i) + ' \u00b7 ' + voiceName(i) + ' \u00b7 ' + (HINT[MKEY[machineOf(i)]] || ''); });
-    hover(fx, 'FX der Stimme: rot = FX1, schwarz = FX2, unten = Distortion. Klick \u00f6ffnet oben.');
-    hover(fl, 'Kette der Stimme: Filter und EQ als Kurve, unten = Lautst\u00e4rke. Klick \u00f6ffnet oben.');
+    hover(fx, 'Voice FX: red = FX1, black = FX2, bottom = distortion. Click opens it above.');
+    hover(fl, 'Voice chain: filter and EQ as a curve, bottom = volume. Click opens it above.');
     strips.appendChild(col);
     UI.cols.push({ col: col, kc: kc, kb: mkbuf(32, 48), tag: tag, led: led, mach: mach, boxes: boxes, fc: fc, fb: mkbuf(31, 24), fxt: fxt, lc: lc, lb: mkbuf(31, 24), flt: flt });
 
@@ -942,7 +956,7 @@ var PAGES5 = ['VOICE', 'FX', 'CHAIN', 'MOD', 'ANALOG', 'PATCH', 'TWIST'];
 var DIVS = [4, 2, 4 / 3, 1, 2 / 3, 0.5, 1 / 3], DIVN = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32', '1/32T'];
 var KITS = ['CLASSIC', 'MODULAR SWAMP'], kitIx = 0;
 var LINKT = ['OFF', 'TRIG', 'CHOKE', 'DUCK', 'XMOD', 'FM', 'SYNC', 'LFO', 'STEAL'], LINKON = 9, patchFrom = -1;
-var HITX = { DEEP: 'Sweep', PULSE: 'Sweep', BOOM: 'Tonh\u00f6he', SKIN: 'Schlagpunkt', CLAP: 'Breite', SIX: 'zu\u2192offen', CYM: 'Rand\u2192Glocke', METAL: 'Ratio', CHIP: 'Arp-Note', PING: 'Tonh\u00f6he', OFF: '' };
+var HITX = { DEEP: 'sweep', PULSE: 'sweep', BOOM: 'pitch', SKIN: 'strike point', CLAP: 'width', SIX: 'closed\u2192open', CYM: 'edge\u2192bell', METAL: 'ratio', CHIP: 'arp note', PING: 'pitch', OFF: '' };
 var DEMO = ['x.......x.......', '......x.......x.', '..........x.....', '....x.......x...', '....x.......x..x', '...........x....', '.x....x...x..x..', '..x.....x....x..',
   'x.x.x.x.x.x.x.x.', '..x.......x.....', 'x...x...x...x...', 'x...............', '..............x.', '......x.......x.', '....x.......x...', '.x.....x.....x..'];
 var GLYPH = {
@@ -986,7 +1000,7 @@ function compactRow(parent, idFn, icon, name) {
   var r = mk('div', 'cr', '<svg viewBox="0 0 12 10">' + ICO[icon] + '</svg><div class="b"><i></i></div>');
   r.onpointerdown = function (ev) { ev.stopPropagation(); var id = idFn(); if (id) grab(ev, id, 120); };
   r.ondblclick = function (ev) { ev.stopPropagation(); var id = idFn(); if (id) setDefault(id); };
-  r.dataset.tip = name + ': ziehen \u00e4ndert, Doppelklick = Grundwert.';
+  r.dataset.tip = name + ': drag to change, double-click = default.';
   parent.appendChild(r); CRS.push({ el: r, idFn: idFn, bar: r.querySelector('i') });
 }
 function drawVal(o) { var id = o.idFn(); o.el.classList.toggle('dis', !id); o.el.children[0].textContent = o.labFn(); o.el.children[1].textContent = id ? (o.fmt ? o.fmt(id) : Math.round(val(id))) : '--'; o.el.children[2].firstChild.style.width = (id ? norm(id) * 100 : 0) + '%'; }
@@ -1001,12 +1015,15 @@ function build() {
     for (var j = 0; j < 4; j++) (function (i) {
       var v = mk('div', 'vc'); v.id = 'v' + i;
       var nm = mk('span', 'nm'); nm.id = 'nm' + i; nm.style.background = BANKCOL[bankOf(i)]; v.appendChild(nm);
-      var pic = mk('div', 'box pic'); pic.style.height = '44px'; pic.style.flexShrink = '0'; var c = mk('canvas'); c.id = 'pic' + i; pic.appendChild(c); v.appendChild(pic);
+      var chn = mk('div', 'cchan'); chn.id = 'ch' + i; v.appendChild(chn);   // cable channel
+      var pic = mk('div', 'box pic'); pic.style.height = '44px'; pic.style.flexShrink = '0'; pic.style.marginTop = '4px'; var c = mk('canvas'); c.id = 'pic' + i; pic.appendChild(c);
       var ms = mk('span', 'mach'); ms.id = 'mach' + i; ms.style.display = 'none'; v.appendChild(ms);
       // three compact rows with icons instead of names: pitch, decay, volume (the rest lives in EDIT)
-      compactRow(v, function () { return stripId2(i, 0); }, 'pitch', 'TONH\u00d6HE');
-      compactRow(v, function () { return stripId2(i, 1); }, 'decay', 'L\u00c4NGE');
-      compactRow(v, function () { return vid(i, 'vol'); }, 'vol', 'LAUTST\u00c4RKE');
+      compactRow(v, function () { return stripId2(i, 0); }, 'pitch', 'PITCH');
+      compactRow(v, function () { return stripId2(i, 1); }, 'decay', 'DECAY');
+      compactRow(v, function () { return vid(i, 'vol'); }, 'vol', 'VOLUME');
+      v.appendChild(pic);
+      v.onpointerenter = function () { hoverVoice = i; drawCables(); }; v.onpointerleave = function () { hoverVoice = -1; drawCables(); };
       v.onpointerdown = function () { sel = i; focus = mInfo(i).modify >= 0 ? mInfo(i).modify : 0; trig2(i, 0.85); dirty = true; };
       body.appendChild(v);
     })(b * 4 + j);
@@ -1016,7 +1033,7 @@ function build() {
   var ms2 = mk('div', 'scr'); ms2.innerHTML = '<div class="bar"><span>MASTER</span><span class="sp"></span><span id="mmode"></span></div>';
   var mb = mk('div'); mb.style.cssText = 'display:flex;flex-direction:column;gap:5px;padding:6px 8px;flex-grow:1;min-height:0';
   var mt = mk('div', 'tabs'); mt.style.cssText = 'justify-content:space-between;font-size:16px';
-  ['CLN', 'TAPE', 'CONS', 'BIT', 'SPC', 'RIOT', 'PURE', 'IRON', 'FALT'].forEach(function (n, k) { var s = mk('span', '', n); s.style.padding = '1px 1px'; s.style.fontSize = '15px'; s.onclick = function () { setVal('master_mode', k, true); dirty = true; }; mt.appendChild(s); });
+  ['CLN', 'TAPE', 'CONS', 'BIT', 'SPC', 'RIOT', 'PURE', 'IRON', 'FALT'].forEach(function (n, k) { var s = mk('span', '', n); s.style.padding = '1px 1px'; s.style.fontSize = '13px'; s.onclick = function () { setVal('master_mode', k, true); dirty = true; }; mt.appendChild(s); });
   mb.appendChild(mt); UI.mtabs = mt.children;
   var pol = mk('div'); pol.style.cssText = 'display:flex;align-items:flex-end;gap:8px;cursor:ew-resize;touch-action:none';
   pol.innerHTML = '<span class="huge" style="font-size:46px" id="polV">0</span><span style="font-size:18px;padding-bottom:2px">POLISH</span><div class="box" style="flex-grow:1;height:26px;margin-bottom:3px"><canvas id="mview"></canvas></div>';
@@ -1061,7 +1078,7 @@ function build() {
   // twist
   TW.forEach(function (n, k) {
     var e = mk('div', 'tw'); e.innerHTML = '<i class="ck"></i><div class="top"><span>' + n + '</span><span class="gd"><i></i><i></i><i></i><i></i></span><span class="dn"></span></div><div class="g"><canvas id="twg' + k + '"></canvas></div><div class="b"><i></i></div>';
-    Array.prototype.forEach.call(e.querySelector('.gd').children, function (dot, b) { dot.onpointerdown = function (ev) { ev.stopPropagation(); ev.preventDefault(); var id = 'tw_g' + (k + 1); if (RG[id]) setVal(id, Math.round(val(id)) ^ (1 << b), true); }; dot.dataset.tip = 'TAKT ' + (b + 1) + ': ' + n + ' wirkt in Takt ' + (b + 1) + ' von 4 (Punkt an) oder nicht. Alle an = jeder Takt.'; });
+    Array.prototype.forEach.call(e.querySelector('.gd').children, function (dot, b) { dot.onpointerdown = function (ev) { ev.stopPropagation(); ev.preventDefault(); var id = 'tw_g' + (k + 1); if (RG[id]) setVal(id, Math.round(val(id)) ^ (1 << b), true); }; dot.dataset.tip = 'BAR ' + (b + 1) + ': ' + n + ' acts in bar ' + (b + 1) + ' of 4 (dot on) or not. All on = every bar.'; });
     e.onpointerdown = function (ev) { ev.preventDefault(); twSel = k; drag = { kind: 'tw', k: k, x: ev.clientX, y: ev.clientY, start: tw[k].d, moved: false, t0: t }; tw[k].held = false; dirty = true; };
     $('twtiles').appendChild(e); tw[k].el = e;
   });
@@ -1074,11 +1091,11 @@ function build() {
   function kitLoad(k) { kitIx = (k + KITS.length) % KITS.length; $('kitName').textContent = ('0' + (kitIx + 1)).slice(-2) + ' ' + KITS[kitIx] + ' \u25be'; if (JB) send({ op: 'kit', k: kitIx }); kitOpen(false); dirty = true; }
   function kitOpen(on) {
     var l = $('kitlist'); l.style.display = on ? '' : 'none'; if (!on) return;
-    l.innerHTML = ''; KITS.forEach(function (n, k) { var b = mk('span', k === kitIx ? 'on' : '', ('0' + (k + 1)).slice(-2) + ' ' + n); b.onclick = function () { kitLoad(k); }; b.dataset.tip = 'KIT ' + n + ': laden (Stimmen, Kabel, TWIST, Master).'; l.appendChild(b); });
+    l.innerHTML = ''; KITS.forEach(function (n, k) { var b = mk('span', k === kitIx ? 'on' : '', ('0' + (k + 1)).slice(-2) + ' ' + n); b.onclick = function () { kitLoad(k); }; b.dataset.tip = 'KIT ' + n + ': load (voices, cables, TWIST, master).'; l.appendChild(b); });
   }
   $('kitPrev').onclick = function () { kitLoad(kitIx - 1); }; $('kitNext').onclick = function () { kitLoad(kitIx + 1); };
   $('kitName').onclick = function () { kitOpen($('kitlist').style.display === 'none'); };
-  $('kitName').dataset.tip = 'KIT: klick klappt die Liste aller Kits auf.';
+  $('kitName').dataset.tip = 'KIT: click opens the list of all kits.';
   // pads
   for (var i = 0; i < 16; i++) (function (i) {
     var pd = mk('button', 'pad', '<span class="led"></span><span>' + (i + 1) + '</span><span style="font-size:14px;opacity:.7">' + noteName(i) + '</span><span class="s" style="background:' + BANKCOL[bankOf(i)] + '"></span>');
@@ -1230,6 +1247,7 @@ function fwHit(i, vel) {
   var coloured = vel > 0.92 || FW.energy[i] > 3 || Math.random() < 0.12 + c * 0.25;
   FW.events.push({ i: i, t: t, v: vel, m: m, seed: Math.floor(Math.random() * 9999), col: coloured ? bankOf(i) : -1 });
   FW.energy[i] = Math.min(8, FW.energy[i] + vel); if (FW.events.length > 48) FW.events.shift();
+  FW.pk = (FW.pk || []).concat([{ i: i, t: t }]).slice(-40);
 }
 function drawFW(p, w, h) {
   if (!FW.bits || FW.w !== w || FW.h !== h) { FW.w = w; FW.h = h; FW.bits = new Uint8Array(w * h); FW.cbits = new Uint8Array(w * h); FW.xbits = new Uint8Array(w * h); FW.lanes = null; }
@@ -1259,6 +1277,12 @@ function drawFW(p, w, h) {
     if (y === h - 1 || x === 0 || FW.field[x - 1] !== f || x === w - 1 || FW.field[x + 1] !== f) c = INK; // field frame
     p.set(x, y, c);
   }
+  // the ways into MASTER: a rail along the bottom; every hit sends a packet from its lane into the mix
+  var ry = h - 5;
+  for (var x3 = FW.lanes[0][0]; x3 < FW.master[0]; x3++) { var f3 = FW.field[x3]; if (f3 < 0) p.set(x3, ry, INK); else if (x3 % 2 === 0) p.set(x3, ry, WH); }
+  FW.pk = (FW.pk || []).filter(function (q) { return t - q.t < 0.5; });
+  FW.pk.forEach(function (q) { var L = FW.lanes[q.i], x0 = (L[0] + L[1]) / 2, a = (t - q.t) / 0.5, x = Math.round(x0 + (FW.master[0] + 4 - x0) * a * a);
+    for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { var xx = x + dx; if (xx >= 0 && xx < w) p.set(xx, ry + dy, FW.field[xx] < 0 ? INK : WH); } });
   // dotted lane dividers inside a bank
   FW.lanes.forEach(function (L, i) { if (i % 4) for (var y = 1; y < h - 1; y += 3) p.set(L[0] - 1, y, WH); });
 }
@@ -1291,8 +1315,8 @@ function drawMod(p, w, h) {
 }
 // ---- PATCH page: 8 link rows; click a field to step it, right click steps back, drag the bar for the amount.
 function patchRows() {
-  if (!RG.pt_type1) { $('patbx').innerHTML = '<div class="chain">PATCH nur im Plugin.</div>'; return; }
-  var h = '<div class="pat"><div class="ph">PAD ziehen auf PAD = Kabel (TRIG). Klick: weiter, Rechtsklick: zur&uuml;ck.</div>';
+  if (!RG.pt_type1) { $('patbx').innerHTML = '<div class="chain">PATCH only in the plugin.</div>'; return; }
+  var h = '<div class="pat"><div class="ph">Drag pad onto pad = cable (TRIG). Click: next, right-click: back.</div>';
   for (var k = 1; k <= 8; k++) {
     var t = Math.round(val('pt_type' + k)), on = t > 0, a = val('pt_amt' + k);
     h += '<div class="pr' + (on ? '' : ' off') + '" data-row="' + k + '"><b>' + k + '</b><span data-k="' + k + '" data-f="src">' + Math.round(val('pt_src' + k)) + '</span>&#8250;<span data-k="' + k + '" data-f="dst">' + Math.round(val('pt_dst' + k)) + '</span>' +
@@ -1302,25 +1326,25 @@ function patchRows() {
 }
 // ---- PATCH cables drawn between the voices: from the source cell down through the fireworks and up into
 // the target, arrow at the target, colour per type, a tag with type and amount. Faint outside the PATCH page.
-var LINKC = ['#000000', '#141414', '#e62b25', '#1730e6', '#e0861b', '#c22fc2', '#0fa9c0', '#2f9e2f', '#6a6963'], hoverLink = 0, cableFire = [];
+var hoverVoice = -1;
+var LINKC = ['#000000', '#f2f2ee', '#e62b25', '#1730e6', '#e0861b', '#c22fc2', '#0fa9c0', '#2f9e2f', '#6a6963'], hoverLink = 0, cableFire = [];
 function rel(el) { var r = el.getBoundingClientRect(), f = $('fit').getBoundingClientRect(); return { x: (r.left - f.left) / scale, y: (r.top - f.top) / scale, w: r.width / scale, h: r.height / scale }; }
 function drawCables() {
-  var svg = $('cables'); if (!svg || !RG.pt_type1 || !$('v0')) return;
+  var svg = $('cables'); if (!svg || !RG.pt_type1 || !$('ch0')) return;
   var h = '', on = page === 5, idx = 0;
   for (var k = 1; k <= 8; k++) {
     var ty = Math.round(val('pt_type' + k)); if (!ty) continue;
     var a = Math.round(val('pt_src' + k)) - 1, b = Math.round(val('pt_dst' + k)) - 1; if (a === b) continue;
-    // right-angled: down out of the source cell, along its own track in the free space under the voices, up into the target
-    var ca = rel($('v' + a)), cb = rel($('v' + b)), pa = rel($('v' + a).closest('.scr')), pb = rel($('v' + b).closest('.scr'));
-    var off = (idx % 3 - 1) * 5, x1 = Math.round(ca.x + ca.w / 2 + off), x2 = Math.round(cb.x + cb.w / 2 - off);
-    var floor = Math.min(pa.y + pa.h, pb.y + pb.h) - 7, ty0 = floor - idx * 6, y1 = ca.y + ca.h + 1, y2 = cb.y + cb.h + 1;
-    var col = LINKC[ty], hot = hoverLink === k, op = hot ? 1 : on ? 0.95 : 0.5, w = hot ? 4 : 2.5;
-    var d = 'M' + x1 + ',' + y1 + ' V' + ty0 + ' H' + x2 + ' V' + (y2 + 7);
-    h += '<path id="cab' + k + '" d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linejoin="miter" opacity="' + op + '"' + (ty === 2 ? ' stroke-dasharray="5 3"' : '') + '/>';
-    h += '<path d="M' + (x2 - 5) + ',' + (y2 + 9) + ' L' + x2 + ',' + (y2 + 1) + ' L' + (x2 + 5) + ',' + (y2 + 9) + 'Z" fill="' + col + '" opacity="' + op + '"/>';
-    h += '<rect x="' + (x1 - 3) + '" y="' + (y1 - 1) + '" width="6" height="4" fill="' + col + '" opacity="' + op + '"/>';
-    if (on || hot) { var lx = (x1 + x2) / 2, lab = LINKT[ty] + ' ' + Math.round(val('pt_amt' + k) * 100), lw = lab.length * 7 + 8;
-      h += '<rect x="' + (lx - lw / 2) + '" y="' + (ty0 - 7) + '" width="' + lw + '" height="13" fill="' + col + '" opacity="' + op + '"/><text x="' + lx + '" y="' + (ty0 + 4) + '" fill="#fff" font-family="VT323,monospace" font-size="14" text-anchor="middle" opacity="' + op + '">' + lab + '</text>'; }
+    // right-angled inside the cable channel of the voice cells: down from the source, along its track, down into the target
+    var ca = rel($('ch' + a)), cb = rel($('ch' + b)), off = (idx % 3 - 1) * 5, x1 = Math.round(ca.x + ca.w / 2 + off), x2 = Math.round(cb.x + cb.w / 2 - off);
+    var top = Math.min(ca.y, cb.y), tr = top + 5 + idx * 3, bot = cb.y + cb.h;
+    var col = LINKC[ty], hot = hoverLink === k || hoverVoice === a || hoverVoice === b, op = hot ? 1 : on ? 0.95 : 0.6, w = hot ? 3.5 : 2;
+    var d = 'M' + x1 + ',' + (ca.y + 1) + ' V' + tr + ' H' + x2 + ' V' + (bot - 5);
+    h += '<path id="cab' + k + '" d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" opacity="' + op + '"' + (ty === 2 ? ' stroke-dasharray="5 3"' : '') + '/>';
+    h += '<path d="M' + (x2 - 4) + ',' + (bot - 6) + ' L' + x2 + ',' + bot + ' L' + (x2 + 4) + ',' + (bot - 6) + 'Z" fill="' + col + '" opacity="' + op + '"/>';
+    h += '<rect x="' + (x1 - 3) + '" y="' + (ca.y - 1) + '" width="6" height="4" fill="' + col + '" opacity="' + op + '"/>';
+    if (hot) { var lx = (x1 + x2) / 2, lab = LINKT[ty] + ' ' + Math.round(val('pt_amt' + k) * 100), lw = lab.length * 6 + 8;
+      h += '<rect x="' + (lx - lw / 2) + '" y="' + (tr - 6) + '" width="' + lw + '" height="12" fill="' + col + '"/><text x="' + lx + '" y="' + (tr + 4) + '" fill="#fff" font-family="Inter,sans-serif" font-weight="600" font-size="9" text-anchor="middle">' + lab + '</text>'; }
     idx++;
   }
   h += '<g id="cdots"></g>'; svg.innerHTML = h;
@@ -1358,16 +1382,16 @@ function patchInit() {
 }
 // ---- TWIST per voice (EDIT page): on/off and strength for each voice ------------------------------------
 function twvRows() {
-  if (!RG.tw_v1_on) { $('twvbx').innerHTML = '<div class="chain">TWIST pro Stimme nur im Plugin.</div>'; return; }
+  if (!RG.tw_v1_on) { $('twvbx').innerHTML = '<div class="chain">TWIST per voice only in the plugin.</div>'; return; }
   var h = '<div class="twv">';
   for (var i = 0; i < 16; i++) { var on = val('tw_v' + (i + 1) + '_on') > 0.5, a = val('tw_v' + (i + 1) + '_amt');
-    h += '<div class="tv' + (on ? '' : ' off') + '"><i style="background:' + BANKCOL[bankOf(i)] + '"></i><span data-v="' + (i + 1) + '" data-f="on">' + (on ? 'AN' : 'AUS') + '</span><b>' + (i < 9 ? '0' : '') + (i + 1) + ' ' + voiceName(i) + '</b><span class="pa" data-v="' + (i + 1) + '" data-f="amt"><i style="width:' + Math.round(a * 100) + '%"></i></span><em>' + Math.round(a * 100) + '</em></div>'; }
+    h += '<div class="tv' + (on ? '' : ' off') + '"><i style="background:' + BANKCOL[bankOf(i)] + '"></i><span data-v="' + (i + 1) + '" data-f="on">' + (on ? 'ON' : 'OFF') + '</span><b>' + (i < 9 ? '0' : '') + (i + 1) + ' ' + voiceName(i) + '</b><span class="pa" data-v="' + (i + 1) + '" data-f="amt"><i style="width:' + Math.round(a * 100) + '%"></i></span><em>' + Math.round(a * 100) + '</em></div>'; }
   $('twvbx').innerHTML = h + '</div>';
 }
 function twvInit() {
   var bx = $('twvbx');
   bx.onpointerdown = function (ev) { var e = ev.target; if (!e.dataset || !e.dataset.f) e = e.parentNode; if (!e || !e.dataset || !e.dataset.f) return; ev.preventDefault(); var id = 'tw_v' + e.dataset.v + '_' + e.dataset.f; if (e.dataset.f === 'amt') grab(ev, id, 120); else setVal(id, val(id) > 0.5 ? 0 : 1, true); };
-  bx.dataset.tip = 'TWIST PRO STIMME: AN/AUS schaltet TWIST f\u00fcr diese Stimme, der Balken ist die St\u00e4rke.';
+  bx.dataset.tip = 'TWIST PER VOICE: ON/OFF switches TWIST for this voice, the bar is the strength.';
 }
 function modOverlay() { var d = CV.modc; if (!d) return; var g = modGeom(d.w, d.h), info = mInfo(sel), html = ''; for (var r = 0; r < 9; r++) html += '<span class="modl" style="top:' + ((g.top + r * g.rh + g.rh / 2) * 2 - 8) + 'px">' + (r < 8 ? (info.params[r] || '') : 'RATCH') + '</span>'; html += '<span class="modl" style="top:1px;left:' + (g.lx * 2) + 'px;font-size:12px">RND</span>'; $('modov').innerHTML = html; }
 function modPointer(ev, first) {
@@ -1419,17 +1443,17 @@ function refresh() {
   var sl = slots2(), hot = page === 0 ? info.modify : -1, fs = sl[focus] || sl[0];
   UI.tiles.forEach(function (tl, k) { var s = sl[k]; tl.classList.toggle('dis', !!s.dis); tl.classList.toggle('on', k === focus && !s.dis); tl.classList.toggle('hot', k === hot); tl.children[0].children[0].textContent = 'ABCDEFGH'[k] + ' ' + s.label; tl.children[0].children[1].textContent = s.id && !s.dis ? slotText(s) : '--'; tl.children[2].firstChild.style.width = (s.id && !s.dis ? norm(s.id) * 100 : 0) + '%'; });
   $('bigv').textContent = fs.id && !fs.dis ? String(slotText(fs)) : '--'; $('bigl').textContent = fs.label;
-  $('playov').textContent = [roll && roll.idx >= 0 ? 'WIRBEL ' + DIVN[roll.idx] + ' im Takt' : 'hoch = laut \u00b7 quer = ' + (HITX[MKEY[machineOf(sel)]] || '') + ' \u00b7 ziehen = Wirbel', 'vier Zust\u00e4nde dieser Stimme', 'halten = abw\u00fcrgen'][playMode];
+  $('playov').textContent = [roll && roll.idx >= 0 ? 'ROLL ' + DIVN[roll.idx] : '', '', ''][playMode];
   $('mSound').classList.toggle('on', morphMode === 'sound'); $('mPlay').classList.toggle('on', morphMode === 'play');
   Array.prototype.forEach.call($('scenes').children, function (s, k) { s.textContent = morphMode === 'sound' ? 'ABCD'[k] : ['FIL', 'SHA', 'RAT', 'MAD'][k]; });
-  $('rec').classList.toggle('on', rec.on); $('recLen').textContent = rec.len + (rec.len === 1 ? ' TAKT' : ' TAKTE');
-  $('joybx').dataset.tip = morphMode === 'sound' ? 'MORPH SOUND: Ecken = vier Kit-Szenen. Ziehen mischt alle Stimmen.' : 'MORPH PLAY: Mitte = normal, Ecken = FILL, SHATTER, RATCHET, MADNESS.';
+  $('rec').classList.toggle('on', rec.on); $('recLen').textContent = rec.len + (rec.len === 1 ? ' BAR' : ' BARS');
+  $('joybx').dataset.tip = morphMode === 'sound' ? 'MORPH SOUND: centre = current sound, corners = four kit scenes. Double-click = back to the centre.' : 'MORPH PLAY: centre = normal, corners = FILL, SHATTER, RATCHET, MADNESS.';
   TW.forEach(function (n, k) { var m = tw[k], e = m.el; e.classList.toggle('on', m.on); e.classList.toggle('sel', k === twSel); e.classList.toggle('held', m.held); e.classList.toggle('fire', t - (m.fire || -9) < 0.18); e.querySelector('.dn').textContent = m.d; e.querySelector('.b').firstChild.style.width = (eff(k) * 10) + '%'; var gv = RG['tw_g' + (k + 1)] ? Math.round(val('tw_g' + (k + 1))) : 15; Array.prototype.forEach.call(e.querySelector('.gd').children, function (dot, b) { dot.classList.toggle('on', ((gv >> b) & 1) === 1); }); });
   $('alle').style.setProperty('--r', (alle / 2 * 270 - 135) + 'deg'); $('alleV').textContent = Math.round(alle * 100) + '%';
   $('twV').textContent = tw[twSel].d; $('twN').textContent = TW[twSel];
   if (page === 1) { var v = vobj(sel), f1 = D.fxTypes[pick(D.fxTypes, v.fx[0])], f2 = D.fxTypes[pick(D.fxTypes, v.fx[4])], bk = function (n, on) { return '<span class="bk' + (on ? ' on' : ' off') + '">' + n + '</span>'; };
     $('artov').innerHTML = '<div class="chain"><div class="r">' + bk('FX1 ' + f1, f1 !== 'OFF') + '&#8250;' + bk('AMD', val(vid(sel, 'amd')) > 0) + '&#8250;' + bk('EQ', Math.abs(val(vid(sel, 'eqg')) - 64) > 0.5) + '&#8250;' + bk('FILT', val(vid(sel, 'fltf')) > 0 || val(vid(sel, 'fltw')) < 127) + '</div><div class="r">&#8250;' + bk('FX2 ' + f2, f2 !== 'OFF') + '&#8250;' + bk('SRR', val(vid(sel, 'srr')) > 0) + '&#8250;' + bk('DIST', val(vid(sel, 'dist')) > 0) + '&#8250;' + bk('OUT', true) + '</div></div>'; }
-  else if (page === 4) $('artov').innerHTML = '<div class="chain"><div>ANALOG-WEG</div><div style="font-size:15px">Quelle + Rauschfarbe &#8250; Filter &#8250; VCA. Kommt sp&auml;ter.</div></div>';
+  else if (page === 4) $('artov').innerHTML = '<div class="chain"><div>ANALOG PATH</div><div style="font-size:15px">source + noise colour &#8250; filter &#8250; VCA. Coming later.</div></div>';
   else $('artov').innerHTML = '';
   if (page === 3) modOverlay();
   if (page === 5) patchRows();
@@ -1481,27 +1505,27 @@ function applyTick(tk) {
 }
 // ---- tooltip bar: every element with data-tip explains itself at the bottom ---------------------------
 var TIPS = [
-  ['#kitPrev', 'KIT: vorheriges Kit laden (Stimmen, PATCH-Kabel und TWIST).'], ['#kitNext', 'KIT: n\u00e4chstes Kit laden (Stimmen, PATCH-Kabel und TWIST).'],
-  ['#mPrev', 'MASCHINE: vorherige Maschine f\u00fcr die gew\u00e4hlte Stimme (l\u00e4dt ihre Grundeinstellung).'], ['#mNext', 'MASCHINE: n\u00e4chste Maschine f\u00fcr die gew\u00e4hlte Stimme.'],
-  ['#bType', 'TYPE: n\u00e4chste Variante der Maschine, z. B. SKIN: TOM, SNARE, CONGA, SYNTH.'], ['#bInit', 'INIT: Grundeinstellung der Maschine laden.'], ['#bDice', 'DICE: Zufallswerte f\u00fcr die Stimme.'],
-  ['#ribbx', 'RIBBON: zieht die eingeschalteten TWIST-Modi hoch, solange du h\u00e4ltst; ist keiner an, alle.'], ['#twbar', 'TWIST: Klick \u00f6ffnet links die Einstellung pro Stimme.'], ['#alle', 'ALLE: Gesamtst\u00e4rke aller eingeschalteten TWIST-Modi (0\u2013200 %).'],
-  ['#joybx', 'MORPH: ziehen = vier Zust\u00e4nde um die Mitte. Doppelklick = zur\u00fcck in die Mitte (aktueller Klang).'], ['#mSound', 'SOUND: die Ecken sind vier Klang-Szenen des Kits.'], ['#mPlay', 'PLAY: die Ecken drehen FILL, SHATTER, RATCHET und MADNESS auf.'],
-  ['#rec', 'REC: Joystick-Bewegung aufnehmen und als Schleife abspielen.'], ['#recLen', 'L\u00e4nge der Aufnahme in Takten.'],
-  ['#patbx', 'PATCH: Pad auf Pad ziehen = Kabel. Klick auf ein Feld: weiter, Rechtsklick: zur\u00fcck, Balken ziehen: St\u00e4rke.'],
-  ['#fw', 'FEUERWERK: jede Stimme zeichnet in ihr Feld unter sich; nur laute Schl\u00e4ge brechen aus (invertiert). Unter MASTER mischen sich alle.'], ['#outc', 'OUT: Ausgangspegel.']
+  ['#kitPrev', 'KIT: load the previous kit (voices, PATCH cables and TWIST).'], ['#kitNext', 'KIT: load the next kit (voices, PATCH cables and TWIST).'],
+  ['#mPrev', 'MACHINE: previous machine for the selected voice (loads its defaults).'], ['#mNext', 'MACHINE: next machine for the selected voice.'],
+  ['#bType', 'TYPE: next variant of the machine, e.g. SKIN: TOM, SNARE, CONGA, SYNTH.'], ['#bInit', 'INIT: load the machine defaults.'], ['#bDice', 'DICE: random values for the voice.'],
+  ['#ribbx', 'RIBBON: pushes the active TWIST modes up while you hold it; with none active, all of them.'], ['#twbar', 'TWIST: click opens the per-voice settings in EDIT.'], ['#alle', 'ALL: overall strength of the active TWIST modes (0-200 %).'],
+  ['#joybx', 'MORPH: drag = four states around the centre. Double-click = back to the centre (current sound).'], ['#mSound', 'SOUND: the corners are four sound scenes of the kit.'], ['#mPlay', 'PLAY: the corners turn up FILL, SHATTER, RATCHET and MADNESS.'],
+  ['#rec', 'REC: record the joystick movement and play it as a loop.'], ['#recLen', 'Length of the recording in bars.'],
+  ['#patbx', 'PATCH: drag pad onto pad = cable. Click a field: next, right-click: back, drag the bar: amount.'],
+  ['#fw', 'FIREWORKS: every voice draws into its field below; only loud hits break out (inverted). Under MASTER everything mixes.'], ['#outc', 'OUT: Ausgangspegel.']
 ];
 var TIPLIST = [
-  ['#pages', ['VOICE: die acht Klangparameter der Maschine.', 'FX: zwei Effekt-Slots pro Stimme.', 'CHAIN: die Kanalkette (AM, EQ, Filter, SRR, Drive, Volume, Pan).', 'MOD: pro Step (Sechzehntel) weicht jeder Parameter ab; links Zufall pro Parameter, unten Ratchet pro Step.', 'ANALOG', 'PATCH: Stimmen verkabeln (TRIG, CHOKE, DUCK, LFO, XMOD, FM, SYNC, STEAL).', 'TWIST: pro Stimme an/aus und St\u00e4rke.']],
-  ['#playtabs', ['HIT: tippen spielt die Stimme, H\u00f6he = Lautst\u00e4rke. Halten und ziehen = Wirbel im Takt, weiter ziehen = schneller (1/4 bis 1/32T).', 'MORPH: Mitte = aktueller Klang, Ecken = vier Varianten. Doppelklick = zur\u00fcck in die Mitte.', 'GRAB: halten friert den Klang ein.']],
-  ['#twtiles', ['FILL: Zusatzschl\u00e4ge zum Taktende, lauter werdend.', 'SHATTER: ein Schlag zerf\u00e4llt in schneller werdende, fallende Wiederholungen.', 'RATCHET: Schl\u00e4ge wiederholen sich innerhalb einer Sechzehntel.', 'GHOST: leise Zwischenschl\u00e4ge auf Fellen und Hats.', 'DROP: nimmt B\u00e4nke weg, Bank A bleibt.', 'MADNESS: Schl\u00e4ge springen auf andere Stimmen der Bank.']],
+  ['#pages', ['VOICE: the eight sound parameters of the machine.', 'FX: two effect slots per voice.', 'CHAIN: the channel chain (AM, EQ, filter, SRR, drive, volume, pan).', 'MOD: every parameter varies per step (sixteenth); left: random per parameter, bottom: ratchet per step.', 'ANALOG', 'PATCH: wire voices together (TRIG, CHOKE, DUCK, LFO, XMOD, FM, SYNC, STEAL).', 'TWIST: on/off and strength per voice.']],
+  ['#playtabs', ['HIT: tap plays the voice, height = velocity, sideways = the machine\'s main move. Hold and drag = tempo-synced roll, drag further = faster (1/4 to 1/32T).', 'MORPH: centre = current sound, corners = four variants. Double-click = back to the centre.', 'GRAB: hold to choke the voice.']],
+  ['#twtiles', ['FILL: extra hits towards the end of the bar, getting louder.', 'SHATTER: a hit breaks into faster, falling repeats.', 'RATCHET: hits repeat inside a sixteenth.', 'GHOST: quiet in-between hits on skins and hats.', 'DROP: takes banks away, bank A stays.', 'MADNESS: hits jump to other voices of the bank.']],
   ['#scenes', ['Ecke A', 'Ecke B', 'Ecke C', 'Ecke D']]
 ];
 function initTips() {
   TIPS.forEach(function (t) { var e = document.querySelector(t[0]); if (e) e.dataset.tip = t[1]; });
   TIPLIST.forEach(function (t) { var e = document.querySelector(t[0]); if (e) Array.prototype.forEach.call(e.children, function (c, k) { if (t[1][k]) c.dataset.tip = t[1][k]; }); });
-  for (var i = 0; i < 16; i++) { var v = $('v' + i); if (v) v.dataset.tip = 'STIMME ' + (i + 1) + ': klicken w\u00e4hlt und spielt. Werte ziehen: Pitch, Decay, Modify, Volume.'; }
-  Array.prototype.forEach.call($('pads').children, function (p, k) { p.dataset.tip = 'PAD ' + (k + 1) + ': spielt die Stimme, H\u00f6he = Lautst\u00e4rke. Auf der PATCH-Seite: auf ein anderes Pad ziehen = Kabel.'; });
-  var def = 'Fahr \u00fcber ein Element, hier steht dann, was es macht.';
+  for (var i = 0; i < 16; i++) { var v = $('v' + i); if (v) v.dataset.tip = 'VOICE ' + (i + 1) + ': click selects and plays. Drag the bars: pitch, decay, volume.'; }
+  Array.prototype.forEach.call($('pads').children, function (p, k) { p.dataset.tip = 'PAD ' + (k + 1) + ': plays the voice, height = velocity. On the PATCH page: drag onto another pad = cable.'; });
+  var def = 'Hover over anything to see what it does.';
   $('tip').textContent = def;
   document.addEventListener('pointerover', function (ev) { var e = ev.target.closest ? ev.target.closest('[data-tip]') : null; var t = e ? e.dataset.tip : def, i = t.indexOf(':'); $('tip').innerHTML = i > 0 && i < 14 ? '<b>' + t.slice(0, i) + '</b>' + t.slice(i + 1) : t; });
 }

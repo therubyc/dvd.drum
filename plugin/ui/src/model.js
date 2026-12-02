@@ -24,7 +24,7 @@ var KINDS = [
   ['tone', 'decay', 'gap', 'count', 'spread', 'decay', 'noise', 'drive'],
   ['pitch', 'decay', 'width', 'width', 'arp', 'time', 'ratio', 'tone'],
   ['pitch', 'decay', 'index', 'sweep', 'time', 'noise', 'drive', 'tone']];
-var HINT = { OFF: 'OFF: leer. ◂ ▸ wählt eine Maschine.', DEEP: 'DEEP: analoger Kick. Druckwellen, rot = Start des Sweeps.', PULSE: 'PULSE: harter Kick. Eine scharfe Welle.', BOOM: 'BOOM: Sub. Eine Scheibe, die langsam ausatmet.', SKIN: 'SKIN: Membran. Jeder Typ schwingt anders, rot = Schlagpunkt.', CLAP: 'CLAP: Schläge als Platten, danach Staub.', SIX: 'SIX: sechs Rechtecke, das Zittern ist das Metall.', CYM: 'CYM: Becken. Ride mit Glocke, Crash sprüht, China zackt.', METAL: 'METAL: zwei Ringsysteme schlagen gegeneinander.', CHIP: 'CHIP: Blockplatten, das Arpeggio läuft durch.', CIRC: 'CIRCUIT: der Filter selbst klingt. Ein Stoß, die Leiter schwingt aus.', PING: 'GND: Grundformen. Ein Tropfen, Ringe laufen aus.' };
+var HINT = { OFF: 'OFF: empty. ◂ ▸ picks a machine.', DEEP: 'DEEP: analog kick. Pressure waves, red = start of the sweep.', PULSE: 'PULSE: hard kick. One sharp wave.', BOOM: 'BOOM: sub. A disc that slowly breathes out.', SKIN: 'SKIN: membrane. Every type rings differently, red = strike point.', CLAP: 'CLAP: hits as plates, then dust.', SIX: 'SIX: six squares, the shimmer is the metal.', CYM: 'CYM: cymbals. Ride with bell, crash sprays, china jags.', METAL: 'METAL: FM metal. Rings within rings.', CHIP: 'CHIP: block plates, the arpeggio runs through.', PING: 'PING: one click into the filter.', CIRCUIT: 'CIRCUIT: the filter itself sounds. One push, the ladder rings out.' };
 // machine order for ◂ ▸
 var CYCLE = [5, 13, 4, 8, 7, 11, 9, 10, 6, 12, 3, 1, 2, 0];
 var NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -34,11 +34,11 @@ var PAGES = ['VOICE', 'FX', 'CHAIN', 'MASTER'];
 var FXP = [['FX1', 'fxtype', 'fx1t', 'fx'], ['FX1 A', 'fxa1', 'fx1a'], ['FX1 B', 'fxb1', 'fx1b'], ['FX2', 'fxtype', 'fx2t', 'fx'], ['FX2 A', 'fxa2', 'fx2a'], ['FX2 B', 'fxb2', 'fx2b'], ['DIST', 'drive', 'dist'], ['SRR', 'srr', 'srr']];
 var CHP = [['AMD', 'amd', 'amd'], ['AMF', 'pitch', 'amf'], ['EQF', 'eqf', 'eqf'], ['EQG', 'eq', 'eqg'], ['FLTF', 'hp', 'fltf'], ['FLTW', 'spread', 'fltw'], ['FLTQ', 'index', 'fltq'], ['PAN', 'pan', 'pan']];
 var MSP = [['MODE', 'mmode', 'master_mode', 'modes'], ['POLISH', 'sweep', 'master_polish'], ['DRIVE', 'drive', 'master_drive'], ['GLUE', 'hold', 'master_glue'], ['AIR', 'tone', 'master_air'], ['WIDTH', 'spread', 'master_width'], ['VOL', 'level', 'master_volume'], ['OSC', 'onoff', 'osc_enabled', 'onoff']];
-var MASTER_TEXT = ['durchsichtig', 'Band: weich, Sättigung, Wow', 'Pult: Druck, Kleben, Analog', '12-Bit-Sampler-Körnung', 'Raum um alles', 'brachial: Clip, Pumpen, Schmutz'];
-var PAGE_HINT = ['VOICE: die acht Parameter der Maschine. Kasten ziehen, Doppelklick = zurück.', 'FX: zwei Effekt-Slots, Distortion und Sample-Rate in der Kette der Stimme.', 'CHAIN: Amplitudenmodulation, EQ, Filter und Pan der Stimme.', 'MASTER: sechs Charaktere. POLISH macht in einem Zug analog und fertig.'];
+var MASTER_TEXT = ['transparent', 'tape: soft, saturation, wow', 'console: punch, glue, analog', '12-bit sampler grit', 'a room around everything', 'brutal: clip, pump, dirt'];
+var PAGE_HINT = ['VOICE: the eight parameters of the machine. Drag a box, double-click = reset.', 'FX: two effect slots, distortion and sample rate in the voice chain.', 'CHAIN: amplitude modulation, EQ, filter and pan of the voice.', 'MASTER: character modes. POLISH makes it analog and finished in one move.'];
 
 var D = null, PV = {}, RG = {}, sel = 0, page = 0, t = 0, last = 0, drag = null, dirty = true, scale = 1;
-var ages = [], ledT = [], found = {}, pats = [], status = 'Spalte = Stimme · Kästen ziehen · Pads spielen · Doppelklick = Standard';
+var ages = [], ledT = [], found = {}, pats = [], status = 'column = voice · drag boxes · play pads · double-click = default';
 for (var i0 = 0; i0 < 16; i0++) { ages.push(9); ledT.push(0); pats.push('................'.split('')); }
 
 function vid(i, key) { return 'v' + (i + 1) + '_' + key; }
@@ -101,15 +101,15 @@ function build() {
   hover(UI.btnMaster, PAGE_HINT[3]);
   root.querySelector('#mPrev').onclick = function () { cycleMachine(-1); };
   root.querySelector('#mNext').onclick = function () { cycleMachine(1); };
-  hover(root.querySelector('#mPrev'), 'Maschine der gewählten Stimme wechseln (lädt ihre Grundeinstellung).');
-  hover(root.querySelector('#mNext'), 'Maschine der gewählten Stimme wechseln (lädt ihre Grundeinstellung).');
+  hover(root.querySelector('#mPrev'), 'Change the machine of the selected voice (loads its defaults).');
+  hover(root.querySelector('#mNext'), 'Change the machine of the selected voice (loads its defaults).');
   root.querySelector('#bInit').onclick = function () { loadMachine(sel, machineOf(sel)); };
-  hover(root.querySelector('#bInit'), 'INIT: die Stimme zurück auf die Grundeinstellung ihrer Maschine.');
+  hover(root.querySelector('#bInit'), 'INIT: the voice back to the defaults of its machine.');
   root.querySelector('#bDice').onclick = dice;
-  hover(root.querySelector('#bDice'), 'DICE: würfelt die Stimme in der Nähe ihres Klangs neu.');
+  hover(root.querySelector('#bDice'), 'DICE: rolls new values close to the current sound.');
   UI.art.onpointerdown = function () { if (page === 0) trig(sel); };
   hover(UI.art, function () { return HINT[MKEY[machineOf(sel)]] || ''; });
-  hover(UI.joy, 'MORPH: kommt mit dem nächsten Engine-Update (vier Szenen, ein Joystick).');
+  hover(UI.joy, 'MORPH: four scenes, one joystick.');
 
   // eight parameter cells
   UI.cells = [];
@@ -122,7 +122,7 @@ function build() {
     c._l = c.querySelector('.cl'); c._v = c.querySelector('.cv'); c._c = canvas; c._b = bar.firstChild; c._buf = mkbuf(52, 26);
     c.onpointerdown = function (ev) { var s = slots()[k]; if (s.dis) return; grab(ev, s.id, s.opts ? 60 : 160); };
     c.ondblclick = function () { var s = slots()[k]; if (!s.dis) setDefault(s.id); };
-    hover(c, function () { var s = slots()[k]; return s.dis ? '' : LETTERS[k] + ' ' + s.label + ' · Kasten ziehen (hoch/rechts = mehr, Shift = fein). Die Zeichnung zeigt, was passiert.'; });
+    hover(c, function () { var s = slots()[k]; return s.dis ? '' : LETTERS[k] + ' ' + s.label + ' · drag the box (up/right = more, shift = fine). The drawing shows what happens.'; });
     grid.appendChild(c); UI.cells.push(c);
   })(k);
 
@@ -142,8 +142,8 @@ function build() {
     fl.onpointerdown = function (ev) { ev.stopPropagation(); sel = i; page = 2; dirty = true; };
     col.onpointerdown = function () { sel = i; if (page === 3) page = 0; trig(i); dirty = true; };
     hover(col, function () { return noteName(i) + ' · ' + voiceName(i) + ' · ' + (HINT[MKEY[machineOf(i)]] || ''); });
-    hover(fx, 'FX der Stimme: rot = FX1, schwarz = FX2, unten = Distortion. Klick öffnet oben.');
-    hover(fl, 'Kette der Stimme: Filter und EQ als Kurve, unten = Lautstärke. Klick öffnet oben.');
+    hover(fx, 'Voice FX: red = FX1, black = FX2, bottom = distortion. Click opens it above.');
+    hover(fl, 'Voice chain: filter and EQ as a curve, bottom = volume. Click opens it above.');
     strips.appendChild(col);
     UI.cols.push({ col: col, kc: kc, kb: mkbuf(32, 48), tag: tag, led: led, mach: mach, boxes: boxes, fc: fc, fb: mkbuf(31, 24), fxt: fxt, lc: lc, lb: mkbuf(31, 24), flt: flt });
 

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <title>dvd.drum</title>
@@ -11,7 +11,7 @@
 /* layout B, reduced: a quiet light body; screens are 1-bit paper with ink; hierarchy = inversion, size, repetition.
    Accent: bank colours (A brown, B magenta, C cyan, D green), red = what moves. */
 :root{--page:#1730e6;--body:#d2d2cf;--paper:#e8e8e5;--ink:#111111;--mut:#6a6963;--red:#c41e12;
-  --A:#aa5500;--B:#aa00aa;--C:#00aaaa;--D:#00aa00;--f-ui:Inter,system-ui,sans-serif;--f-px:VT323,ui-monospace,monospace;color-scheme:light}
+  --A:#aa5500;--B:#aa00aa;--C:#00aaaa;--D:#00aa00;--f-ui:Inter,system-ui,sans-serif;--f-px:Inter,system-ui,sans-serif;color-scheme:light}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:var(--page)}
 #fit{position:absolute;left:0;top:0;transform-origin:0 0}
 .dev{width:1360px;height:886px;position:relative;background:linear-gradient(#1b35f0,#1428d2);font-family:var(--f-ui);color:var(--ink);user-select:none;-webkit-user-select:none}
@@ -81,6 +81,19 @@ canvas{image-rendering:pixelated;display:block}
 #kitlist{position:absolute;left:206px;top:42px;width:600px;z-index:20;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px;background:var(--paper);border:3px solid var(--ink);box-shadow:6px 6px 0 rgba(0,0,0,.45);font:400 18px/1 var(--f-px)}
 #kitlist span{border:2px solid var(--ink);padding:4px 6px;cursor:pointer;white-space:nowrap;overflow:hidden}
 #kitlist span:hover{background:#fff}#kitlist span.on{background:var(--ink);color:var(--paper)}
+/* Inter at the sizes tuned for the old pixel font */
+.dev *{font-size-adjust:0.4}
+.bar,.tabs span,.vc .nm,.huge,#kitName,.tbar .nm{font-weight:600}
+/* banks: black, the selected voice white */
+#banks>.scr:not(:last-child){background:#141414;color:#f2f2ee;border-color:#141414}
+#banks .vc{border-left:1px dotted #5a5a57}#banks .vc:first-child{border-left:0}
+#banks .vc.sel{background:#f2f2ee;color:#141414}
+#banks .vc .cchan{height:30px;flex-shrink:0}
+#banks .cr{height:13px}#banks .cr .b{height:7px}
+/* EDIT: the whole window in the accent colour of the voice, inside white and black */
+#edit{background:var(--acc,#aa5500)}
+#edit .tl,#edit .box,#edit #eg .tabs,#edit .twv,#edit .pat{background:#ffffff}
+#edit #eg>.tabs{padding:2px 2px}#edit #eg>.tabs span{padding:2px 5px}
 /* chassis */
 .badge{border:2px solid #e62b25;padding:6px 12px 5px 10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:rgba(255,255,255,.25)}
 .badge .silk{color:var(--ink);font:400 16px/1 var(--f-px);letter-spacing:3px;text-transform:uppercase}
@@ -102,11 +115,12 @@ canvas{image-rendering:pixelated;display:block}
 /* twist */
 .twp{display:grid;grid-template-columns:minmax(0,1fr) 46px 100px;gap:8px;padding:8px;flex-grow:1;min-height:0}
 .twlist{display:flex;flex-direction:column;gap:4px;min-height:0}
-.tw{display:flex;align-items:center;gap:7px;padding:0 4px 0 0;cursor:ns-resize;touch-action:none;position:relative;box-sizing:border-box;flex:1;min-height:0}
+/* twist rows: aligned columns */
+.tw{display:grid;grid-template-columns:18px minmax(0,1fr) 44px 22px 46px;align-items:center;gap:8px;padding:0 4px 0 0;cursor:ns-resize;touch-action:none;position:relative;box-sizing:border-box;flex:1;min-height:0}
 .tw .ck{width:18px;height:18px;border:2px solid var(--ink);background:#fff;box-sizing:border-box;flex-shrink:0;position:relative}
-.tw.on .ck{background:var(--red);border-color:var(--ink)}.tw.on .ck::after{content:"";position:absolute;left:4px;top:0;width:5px;height:10px;border:solid #fff;border-width:0 3px 3px 0;transform:rotate(40deg)}
-.tw .top{display:flex;align-items:center;flex:1;min-width:0;font-size:19px;line-height:1;gap:6px}.tw .top>span:first-child{flex:1;white-space:nowrap;overflow:hidden}
-.tw .dn{width:14px;text-align:right}
+.tw.on .ck{border-color:var(--ink)}.tw.on .ck::after{content:"";position:absolute;inset:3px;background:var(--red)}
+.tw .top{display:contents;font-size:19px;line-height:1}.tw .top>span:first-child{white-space:nowrap;overflow:hidden;font-size:19px}
+.tw .dn{text-align:right;font-size:20px;font-weight:600}
 .tw .g{width:46px;height:100%;max-height:28px;border:2px solid var(--ink);background:#fff;position:relative;flex-shrink:0;box-sizing:border-box}.tw .g canvas{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .tw .b{position:absolute;left:26px;right:56px;bottom:-1px;height:2px}
 .tw .b i{position:absolute;left:0;top:0;bottom:0;background:var(--red)}
@@ -199,13 +213,13 @@ canvas{image-rendering:pixelated;display:block}
           <div class="box" id="joybx" style="cursor:crosshair;touch-action:none"><canvas id="joy"></canvas></div>
           <div style="display:flex;flex-direction:column;gap:6px;font-size:16px;line-height:1.05">
             <div class="tabs" id="scenes" style="justify-content:space-between"></div>
-            <div class="tabs"><span id="rec">&#9679; REC</span><span id="recLen">2 TAKTE</span></div>
+            <div class="tabs"><span id="rec">&#9679; REC</span><span id="recLen">2 BARS</span></div>
             <div class="hatch"></div>
           </div>
         </div>
       </div>
       <div class="scr">
-        <div class="bar" id="twbar" style="cursor:pointer"><span>TWIST</span><span class="sp"></span><span style="font-size:15px" id="twistNote">klick = pro Stimme</span></div>
+        <div class="bar" id="twbar" style="cursor:pointer"><span>TWIST</span><span class="sp"></span><span style="font-size:15px" id="twistNote">click = per voice</span></div>
         <div class="twp">
           <div id="twtiles" class="twlist"></div>
           <div class="ribcol"><span>RIBBON</span><div class="box" id="ribbx" style="cursor:ns-resize;touch-action:none;flex-grow:1"><canvas id="rib"></canvas></div></div>
