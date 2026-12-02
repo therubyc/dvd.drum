@@ -74,9 +74,19 @@ canvas{image-rendering:pixelated;display:block}
 .box canvas{position:absolute;left:0;top:0}
 .tip{position:absolute;left:24px;right:24px;bottom:4px;height:22px;color:#fff;font:400 18px/22px var(--f-px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tip b{font-weight:400;background:#fff;color:#1730e6;padding:0 5px;margin-right:8px}
+#kitlist{position:absolute;left:206px;top:42px;width:600px;z-index:20;display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:8px;background:var(--paper);border:3px solid var(--ink);box-shadow:6px 6px 0 rgba(0,0,0,.45);font:400 18px/1 var(--f-px)}
+#kitlist span{border:2px solid var(--ink);padding:4px 6px;cursor:pointer;white-space:nowrap;overflow:hidden}
+#kitlist span:hover{background:#fff}#kitlist span.on{background:var(--ink);color:var(--paper)}
 /* chassis */
 .badge{border:2px solid #e62b25;padding:3px 8px 3px;display:flex;flex-direction:column;gap:2px;align-items:flex-start}
 .badge .silk{color:#e62b25;font-size:7px}
+/* twist gate dots + per-voice page */
+.tw .gd{display:flex;gap:3px;align-items:center;margin-left:auto;margin-right:6px}.tw .gd i{width:8px;height:8px;border:2px solid currentColor;box-sizing:border-box;cursor:pointer}.tw .gd i.on{background:currentColor}
+.twv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 14px;padding:8px;font-size:18px;line-height:1}
+.tv{display:flex;align-items:center;gap:7px}.tv.off{opacity:.45}.tv>i{width:6px;height:18px;flex-shrink:0}
+.tv span{border:2px solid var(--ink);padding:2px 4px;min-width:34px;text-align:center;cursor:pointer}
+.tv b{font-weight:400;width:92px;white-space:nowrap;overflow:hidden}.tv .pa{flex-grow:1;min-width:20px;padding:0;height:16px;position:relative;cursor:ew-resize}.tv .pa i{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.tv em{width:28px;font-style:normal;text-align:right}
 /* patch */
 .pat{display:flex;flex-direction:column;gap:4px;padding:6px;font-size:19px;line-height:1}
 .pat .ph{font-size:14px;opacity:.7;padding-bottom:2px}
@@ -128,12 +138,13 @@ canvas{image-rendering:pixelated;display:block}
 <path id="glyph-m" fill-rule="evenodd" d="M.5 0H16.4Q20.5 0 20.5 4.1V11.6H17.3V4.3Q17.3 3 16 3H12.1V11.6H8.9V3H3.7V11.6H.5Z"/></defs></svg>
   <!-- blue top bar: name, kit, demo, out (like the host strip of the family look) -->
   <div class="tbar"><span class="nm">dvd.drum</span><span class="ver">v0.1</span>
-    <div class="scr" style="flex-direction:row;align-items:center;width:280px;margin-left:16px"><span class="tabs"><span id="kitPrev">&#9666;</span></span><span style="flex-grow:1;font-size:20px;padding-left:4px" id="kitName">01 CLASSIC</span><span class="tabs"><span id="kitNext">&#9656;</span></span></div>
+    <div class="scr" style="flex-direction:row;align-items:center;width:280px;margin-left:16px"><span class="tabs"><span id="kitPrev">&#9666;</span></span><span style="flex-grow:1;font-size:20px;padding-left:4px;cursor:pointer" id="kitName">01 CLASSIC &#9662;</span><span class="tabs"><span id="kitNext">&#9656;</span></span></div>
     <span class="sp"></span>
     <div class="scr" id="demoBox" style="flex-direction:row;align-items:center"><span class="tabs"><span id="demo" class="on">&#9654; DEMO</span></span><span style="font-size:24px;padding:0 8px">122</span><span style="font-size:14px;padding-right:6px">BPM</span></div>
     <span style="display:flex;align-items:center;gap:6px"><span class="silk">out</span><div class="box" style="width:140px;height:20px;background:#e8e8e5"><canvas id="outc"></canvas></div></span>
   </div>
   <div class="ch"><div class="in"></div></div>
+  <div id="kitlist" style="display:none"></div>
   <div class="tip" id="tip"></div>
   <div class="cx" style="inset:auto;position:absolute;left:20px;right:20px;top:46px;bottom:30px">
   <!-- header -->
@@ -162,6 +173,7 @@ canvas{image-rendering:pixelated;display:block}
         </div>
         <div id="tiles" style="display:contents"></div>
         <div class="box" id="modbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;cursor:crosshair;touch-action:none"><canvas id="modc"></canvas><div id="modov"></div></div>
+        <div class="box" id="twvbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;overflow:hidden;touch-action:none"></div>
         <div class="box" id="patbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;overflow:hidden;touch-action:none"></div>
         <div class="tabs" id="pages" style="grid-column:1;grid-row:3;align-self:center"></div>
         <div class="tabs" style="grid-column:4;grid-row:3;align-self:center;justify-content:center"><span id="mPrev">&#9666;</span><span id="mName" style="flex-grow:1;text-align:center">MACH</span><span id="mNext">&#9656;</span></div>
@@ -181,7 +193,7 @@ canvas{image-rendering:pixelated;display:block}
         </div>
       </div>
       <div class="scr">
-        <div class="bar"><span>TWIST</span><span class="sp"></span><span style="font-size:15px" id="twistNote">modi stapeln sich</span></div>
+        <div class="bar" id="twbar" style="cursor:pointer"><span>TWIST</span><span class="sp"></span><span style="font-size:15px" id="twistNote">klick = pro Stimme</span></div>
         <div style="display:flex;flex-direction:column;gap:8px;padding:8px;flex-grow:1;min-height:0">
           <div style="display:flex;align-items:center;gap:14px;height:44px;flex-shrink:0;padding-left:6px" id="allebar">
             <div class="dial" id="alle"></div>
@@ -921,7 +933,8 @@ LOOKS.inv = ['#111111', '#3a3a3a', '#777777', '#efeee6', '#ff5a4e'];
 var BANKCOL = ['#aa5500', '#aa00aa', '#00aaaa', '#00aa00'], BANKNAME = ['bottom', 'skin', 'hats + cym', 'metal + bits'];
 var FXN = { OFF: ['A', 'B'], DRIVE: ['GAIN', 'TONE'], FUZZ: ['GAIN', 'MIX'], FOLD: ['FOLD', 'BIAS'], CRUSH: ['BITS', 'MIX'], COMB: ['FREQ', 'FDBK'], RING: ['FREQ', 'MIX'], ECHO: ['TIME', 'FDBK'], XMOD: ['SRC', 'MIX'] };
 var TW = ['FILL', 'SHATTER', 'RATCHET', 'GHOST', 'DROP', 'MADNESS'];
-var PAGES5 = ['VOICE', 'FX', 'CHAIN', 'MOD', 'ANALOG', 'PATCH'];
+var PAGES5 = ['VOICE', 'FX', 'CHAIN', 'MOD', 'ANALOG', 'PATCH', 'TWIST'];
+var DIVS = [4, 2, 4 / 3, 1, 2 / 3, 0.5, 1 / 3], DIVN = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32', '1/32T'];
 var KITS = ['CLASSIC', 'MODULAR SWAMP'], kitIx = 0;
 var LINKT = ['OFF', 'TRIG', 'CHOKE', 'DUCK', 'XMOD', 'FM', 'SYNC', 'LFO', 'STEAL'], LINKON = 9, patchFrom = -1;
 var HITX = { DEEP: 'Sweep', PULSE: 'Sweep', BOOM: 'Tonh\u00f6he', SKIN: 'Schlagpunkt', CLAP: 'Breite', SIX: 'zu\u2192offen', CYM: 'Rand\u2192Glocke', METAL: 'Ratio', CHIP: 'Arp-Note', PING: 'Tonh\u00f6he', OFF: '' };
@@ -1015,28 +1028,37 @@ function build() {
   // playfield
   $('playbx').onpointerdown = function (ev) {
     ev.preventDefault(); var r = $('play').getBoundingClientRect(), x = cl((ev.clientX - r.left) / r.width), y = cl((ev.clientY - r.top) / r.height);
-    if (playMode === 0) { trig2(sel, 0.3 + 0.7 * (1 - y)); hitMarks.push({ x: x, y: y, t: t }); roll = { x0: ev.clientX, y0: ev.clientY, x: x, y: y, next: t + 0.25, rate: 0 }; drag = { kind: 'hit' }; }
-    else if (playMode === 1) { drag = { kind: 'vmorph' }; voiceMorph(x, y); }
+    if (playMode === 0) { trig2(sel, 0.3 + 0.7 * (1 - y)); hitMarks.push({ x: x, y: y, t: t }); roll = { x0: ev.clientX, y0: ev.clientY, x: x, y: y, next: 0, rate: 0, div: 0, idx: -1 }; drag = { kind: 'hit' }; }
+    else if (playMode === 1) { drag = { kind: 'vmorph' }; voiceMorph(x, y, true); }
     else { grabbing = true; drag = { kind: 'grab' }; ages[sel] = 99; }
   };
   // morph
-  $('joybx').onpointerdown = function (ev) { ev.preventDefault(); drag = { kind: 'joy' }; joyAt(ev); if (rec.on) { rec.data = []; rec.t0 = t; rec.playing = false; } };
+  $('joybx').onpointerdown = function (ev) { ev.preventDefault(); if (morphMode === 'sound') morphCapture(); drag = { kind: 'joy' }; joyAt(ev); if (rec.on) { rec.data = []; rec.t0 = t; rec.playing = false; } };
   $('mSound').onclick = function () { morphMode = 'sound'; dirty = true; }; $('mPlay').onclick = function () { morphMode = 'play'; dirty = true; };
-  ['A', 'B', 'C', 'D'].forEach(function (n, k) { var s = mk('span', '', n); s.onclick = function () { jx = k % 2; jy = k >> 1; applyMorph(); }; $('scenes').appendChild(s); });
+  ['A', 'B', 'C', 'D'].forEach(function (n, k) { var s = mk('span', '', n); s.onclick = function () { if (morphMode === 'sound') morphCapture(); jx = k % 2; jy = k >> 1; applyMorph(); }; $('scenes').appendChild(s); });
   $('rec').onclick = function () { rec.on = !rec.on; if (!rec.on && rec.data.length) rec.playing = true; dirty = true; };
   $('recLen').onclick = function () { rec.len = rec.len === 1 ? 2 : rec.len === 2 ? 4 : 1; dirty = true; };
   // twist
   TW.forEach(function (n, k) {
-    var e = mk('div', 'tw'); e.innerHTML = '<div class="top"><span>' + n + '</span><span></span></div><div class="g"><canvas id="twg' + k + '"></canvas></div><div class="b"><i></i></div>';
+    var e = mk('div', 'tw'); e.innerHTML = '<div class="top"><span>' + n + '</span><span class="gd"><i></i><i></i><i></i><i></i></span><span class="dn"></span></div><div class="g"><canvas id="twg' + k + '"></canvas></div><div class="b"><i></i></div>';
+    Array.prototype.forEach.call(e.querySelector('.gd').children, function (dot, b) { dot.onpointerdown = function (ev) { ev.stopPropagation(); ev.preventDefault(); var id = 'tw_g' + (k + 1); if (RG[id]) setVal(id, Math.round(val(id)) ^ (1 << b), true); }; dot.dataset.tip = 'TAKT ' + (b + 1) + ': ' + n + ' wirkt in Takt ' + (b + 1) + ' von 4 (Punkt an) oder nicht. Alle an = jeder Takt.'; });
     e.onpointerdown = function (ev) { ev.preventDefault(); twSel = k; drag = { kind: 'tw', k: k, x: ev.clientX, y: ev.clientY, start: tw[k].d, moved: false, t0: t }; tw[k].held = false; dirty = true; };
     $('twtiles').appendChild(e); tw[k].el = e;
   });
   $('alle').onpointerdown = function (ev) { ev.preventDefault(); drag = { kind: 'alle', x: ev.clientX, y: ev.clientY, start: alle }; };
   $('ribbx').onpointerdown = function (ev) { ev.preventDefault(); ribbonHeld = true; drag = { kind: 'ribbon', r: $('ribbx').getBoundingClientRect() }; ribbonAt(ev); };
   $('modbx').onpointerdown = function (ev) { ev.preventDefault(); drag = { kind: 'mod' }; modPointer(ev, true); };
-  patchInit();
-  function kitGo(d) { if (!JB) return; kitIx = (kitIx + d + KITS.length) % KITS.length; $('kitName').textContent = ('0' + (kitIx + 1)).slice(-2) + ' ' + KITS[kitIx]; send({ op: 'kit', k: kitIx }); dirty = true; }
-  $('kitPrev').onclick = function () { kitGo(-1); }; $('kitNext').onclick = function () { kitGo(1); };
+  patchInit(); twvInit();
+  $('twbar').onclick = function () { page = 6; dirty = true; layoutPage(); };
+  if (D.kits && D.kits.length) KITS = D.kits;
+  function kitLoad(k) { kitIx = (k + KITS.length) % KITS.length; $('kitName').textContent = ('0' + (kitIx + 1)).slice(-2) + ' ' + KITS[kitIx] + ' \u25be'; if (JB) send({ op: 'kit', k: kitIx }); kitOpen(false); dirty = true; }
+  function kitOpen(on) {
+    var l = $('kitlist'); l.style.display = on ? '' : 'none'; if (!on) return;
+    l.innerHTML = ''; KITS.forEach(function (n, k) { var b = mk('span', k === kitIx ? 'on' : '', ('0' + (k + 1)).slice(-2) + ' ' + n); b.onclick = function () { kitLoad(k); }; b.dataset.tip = 'KIT ' + n + ': laden (Stimmen, Kabel, TWIST, Master).'; l.appendChild(b); });
+  }
+  $('kitPrev').onclick = function () { kitLoad(kitIx - 1); }; $('kitNext').onclick = function () { kitLoad(kitIx + 1); };
+  $('kitName').onclick = function () { kitOpen($('kitlist').style.display === 'none'); };
+  $('kitName').dataset.tip = 'KIT: klick klappt die Liste aller Kits auf.';
   // pads
   for (var i = 0; i < 16; i++) (function (i) {
     var pd = mk('button', 'pad', '<span class="led"></span><span>' + (i + 1) + '</span><span style="font-size:14px;opacity:.7">' + noteName(i) + '</span><span class="s" style="background:' + BANKCOL[bankOf(i)] + '"></span>');
@@ -1057,7 +1079,11 @@ function move(ev) {
   else if (drag.kind === 'tw') { var nd = Math.max(1, Math.min(10, Math.round(drag.start + ((ev.clientX - drag.x) - (ev.clientY - drag.y)) / (14 * scale)))); if (nd !== tw[drag.k].d) { tw[drag.k].d = nd; drag.moved = true; pushTw(drag.k); dirty = true; } }
   else if (drag.kind === 'alle') { alle = Math.max(0, Math.min(2, drag.start + ((ev.clientX - drag.x) - (ev.clientY - drag.y)) / (120 * scale))); setQuiet('tw_alle', Math.round(alle * 100) / 100); dirty = true; }
   else if (drag.kind === 'ribbon') ribbonAt(ev);
-  else if (drag.kind === 'hit') { var dd = Math.hypot(ev.clientX - roll.x0, ev.clientY - roll.y0) / scale; roll.rate = dd < 6 ? 0 : Math.min(1, (dd - 6) / 120); }
+  else if (drag.kind === 'hit') {
+    // drag distance picks a tempo-synced division; the processor plays it on the host grid
+    var dd = Math.hypot(ev.clientX - roll.x0, ev.clientY - roll.y0) / scale, idx = dd < 8 ? -1 : Math.min(DIVS.length - 1, Math.floor((dd - 8) / 18));
+    if (idx !== roll.idx) { roll.idx = idx; roll.div = idx < 0 ? 0 : DIVS[idx]; roll.rate = idx < 0 ? 0 : (idx + 1) / DIVS.length; roll.next = t; if (JB) send({ op: 'roll', voice: idx < 0 ? -1 : sel, div: roll.div, vel: 0.3 + 0.7 * (1 - roll.y) }); dirty = true; }
+  }
   else if (drag.kind === 'vmorph') { var r = $('play').getBoundingClientRect(); voiceMorph(cl((ev.clientX - r.left) / r.width), cl((ev.clientY - r.top) / r.height)); }
   else if (drag.kind === 'mod') modPointer(ev, false);
 }
@@ -1066,7 +1092,7 @@ function up() {
   if (drag.kind === 'val') send({ op: 'end', id: drag.id });
   if (drag.kind === 'grab') grabbing = false;
   if (drag.kind === 'ribbon') ribbonHeld = false;
-  if (drag.kind === 'hit') roll = null;
+  if (drag.kind === 'hit') { if (JB && roll && roll.idx >= 0) send({ op: 'roll', voice: -1 }); roll = null; dirty = true; }
   if (drag.kind === 'tw') { if (!drag.moved && t - drag.t0 < 0.3) tw[drag.k].on = !tw[drag.k].on; tw[drag.k].held = false; pushTw(drag.k); dirty = true; }
   drag = null;
 }
@@ -1077,25 +1103,40 @@ var scenes = null, vscenes = {};
 function setQuiet(id, v) { if (PV[id] === v) return; PV[id] = v; send({ op: 'set', id: id, v: v }); }
 function synOf(i) { var a = []; for (var k = 0; k < 8; k++) a.push(val(vid(i, 'syn' + (k + 1)))); return a; }
 function varied(a, amt, seed) { return a.map(function (x, k) { return Math.max(0, Math.min(127, Math.round(x + nz(seed * 97 + k * 13) * 127 * amt))); }); }
+// The centre of every morph field is the current setting; the four corners are four states to morph into.
+// The base is re-taken whenever the sound was changed elsewhere since the last morph.
+var morphBase = null, morphOut = null, vbase = {}, vout = {};
+function moved(a, b) { if (!a || !b) return true; for (var i = 0; i < a.length; i++) for (var k = 0; k < a[i].length; k++) if (Math.abs(a[i][k] - b[i][k]) > 0.5) return true; return false; }
+function morphDist(x, y) { return Math.min(1, Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) * 2); }
+function morphCapture() {
+  var cur = []; for (var i = 0; i < 16; i++) cur.push(synOf(i));
+  if (!morphBase || moved(cur, morphOut)) { morphBase = cur; scenes = [0, 1, 2, 3].map(function (c) { return cur.map(function (b, i) { return varied(b, 0.35, c * 31 + i + 1); }); }); }
+}
 function applyMorph() {
   if (morphMode !== 'sound') { dirty = true; return; }
-  if (!scenes) scenes = [0, 1, 2, 3].map(function (c) { var s = []; for (var i = 0; i < 16; i++) s.push(c === 0 ? synOf(i) : varied(synOf(i), 0.35, c * 31 + i)); return s; });
-  var w = [(1 - jx) * (1 - jy), jx * (1 - jy), (1 - jx) * jy, jx * jy];
-  for (var i = 0; i < 16; i++) for (var k = 0; k < 8; k++) { var v = 0; for (var c = 0; c < 4; c++) v += scenes[c][i][k] * w[c]; setQuiet(vid(i, 'syn' + (k + 1)), Math.round(v)); }
+  if (!morphBase) morphCapture();
+  var w = [(1 - jx) * (1 - jy), jx * (1 - jy), (1 - jx) * jy, jx * jy], d = morphDist(jx, jy); morphOut = [];
+  for (var i = 0; i < 16; i++) { var o = []; for (var k = 0; k < 8; k++) { var m = 0; for (var c = 0; c < 4; c++) m += scenes[c][i][k] * w[c]; var v = Math.round(morphBase[i][k] + (m - morphBase[i][k]) * d); o.push(v); setQuiet(vid(i, 'syn' + (k + 1)), v); } morphOut.push(o); }
   dirty = true;
 }
-function voiceMorph(x, y) {
-  if (!vscenes[sel]) { var b = synOf(sel); vscenes[sel] = [b, varied(b, 0.45, 7), varied(b, 0.45, 13), varied(b, 0.45, 29)]; }
-  var s = vscenes[sel], w = [(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y];
-  for (var k = 0; k < 8; k++) { var v = 0; for (var c = 0; c < 4; c++) v += s[c][k] * w[c]; setQuiet(vid(sel, 'syn' + (k + 1)), Math.round(v)); }
-  lastPt = { x: x, y: y }; dirty = true;
+function voiceMorph(x, y, first) {
+  var cur = synOf(sel);
+  if (first && (!vbase[sel] || moved([cur], [vout[sel]]))) { vbase[sel] = cur; vscenes[sel] = [7, 13, 29, 41].map(function (sd) { return varied(cur, 0.45, sd); }); }
+  if (!vbase[sel]) return;
+  var s = vscenes[sel], b = vbase[sel], w = [(1 - x) * (1 - y), x * (1 - y), (1 - x) * y, x * y], d = morphDist(x, y), o = [];
+  for (var k = 0; k < 8; k++) { var m = 0; for (var c = 0; c < 4; c++) m += s[c][k] * w[c]; var v = Math.round(b[k] + (m - b[k]) * d); o.push(v); setQuiet(vid(sel, 'syn' + (k + 1)), v); }
+  vout[sel] = o; lastPt = { x: x, y: y }; dirty = true;
 }
 
 // ---- twist -------------------------------------------------------------------------------------------
 function pushTw(k) { if (!JB) return; setQuiet('tw_on' + (k + 1), (tw[k].on || tw[k].held) ? 1 : 0); setQuiet('tw_d' + (k + 1), tw[k].d); }
 function pullTw() { if (!JB || PV.tw_alle === undefined) return; for (var k = 0; k < 6; k++) { if (!tw[k].held) tw[k].on = PV['tw_on' + (k + 1)] > 0.5; tw[k].d = Math.round(PV['tw_d' + (k + 1)]); } if (!(drag && drag.kind === 'alle')) alle = PV.tw_alle; }
 function cornerDepth(k) { if (morphMode !== 'play') return 0; var idx = [0, 1, 2, 5].indexOf(k); if (idx < 0) return 0; var w = [(1 - jx) * (1 - jy), jx * (1 - jy), (1 - jx) * jy, jx * jy][idx]; return Math.max(0, (w - 0.25) / 0.75) * 10; }
-function eff(k) { var m = tw[k], base = (m.on || m.held) ? Math.min(10, m.d * alle + ribbon * 6) : 0; return Math.min(10, base + cornerDepth(k)); }
+// RIBBON and the MORPH corners push TWIST: the switched-on modes, or all of them when none is on
+function twTargets() { var any = tw.some(function (m) { return m.on || m.held; }); return tw.map(function (m) { return !any || m.on || m.held; }); }
+function extra(k) { var tg = twTargets()[k], soundPush = morphMode === 'sound' ? morphDist(jx, jy) * 4 : 0; return Math.min(10, (tg ? ribbon * 6 + soundPush : 0) + cornerDepth(k)); }
+function pushExtras() { if (!RG.tw_x1) return; for (var k = 0; k < 6; k++) setQuiet('tw_x' + (k + 1), Math.round(extra(k) * 10) / 10); }
+function eff(k) { var m = tw[k], base = (m.on || m.held) ? m.d * alle : 0; return Math.min(10, base + extra(k)); }
 function chaos() { var s = 0; for (var k = 0; k < 6; k++) s += eff(k); return s / 25; }
 
 // ---- sound stand-in + demo groove -----------------------------------------------------------------------
@@ -1167,13 +1208,13 @@ function drawFW(p, w, h) {
 // ---- edit pages ----------------------------------------------------------------------------------------
 function slots2() {
   var i = sel, info = mInfo(i), mk2 = function (defs) { return defs.map(function (d) { return { label: d[0], kind: d[1], id: vid(i, d[2]), opts: d[3] === 'fx' ? D.fxTypes : null, dis: false }; }); };
-  if (page === 0) { var ks = KINDS[machineOf(i)] || []; return info.params.map(function (name, k) { return { label: name || '--', kind: ks[k] || 'none', id: vid(i, 'syn' + (k + 1)), opts: null, dis: !name }; }); }
+  if (page === 0 || page >= 5) { var ks = KINDS[machineOf(i)] || []; return info.params.map(function (name, k) { return { label: name || '--', kind: ks[k] || 'none', id: vid(i, 'syn' + (k + 1)), opts: null, dis: !name }; }); }
   if (page === 1) { var t1 = D.fxTypes[pick(D.fxTypes, (val(vid(i, 'fx1t')) + 0.5) / 128)], t2 = D.fxTypes[pick(D.fxTypes, (val(vid(i, 'fx2t')) + 0.5) / 128)];
     return mk2([['FX1', 'fxtype', 'fx1t', 'fx'], ['FX1 ' + FXN[t1][0], 'fxa1', 'fx1a'], ['FX1 ' + FXN[t1][1], 'fxb1', 'fx1b'], ['DIST', 'drive', 'dist'], ['FX2', 'fxtype', 'fx2t', 'fx'], ['FX2 ' + FXN[t2][0], 'fxa2', 'fx2a'], ['FX2 ' + FXN[t2][1], 'fxb2', 'fx2b'], ['SRR', 'srr', 'srr']]); }
   if (page === 2) return mk2(CHP);
   return ['ROUT', 'ACUT', 'ARES', 'AENV', 'MTNZ', 'MTLV', 'FDEC', 'VDEC'].map(function (n) { return { label: n, kind: 'none', id: null, opts: null, dis: true }; });
 }
-function layoutPage() { var isMod = page === 3, isPat = page === 5; UI.tiles.forEach(function (tl) { tl.style.display = (isMod || isPat) ? 'none' : ''; }); $('modbx').style.display = isMod ? '' : 'none'; $('patbx').style.display = isPat ? '' : 'none'; if (isMod) requestAnimationFrame(function () { cvs('modc'); dirty = true; }); }
+function layoutPage() { var isMod = page === 3, isPat = page === 5, isTw = page === 6; UI.tiles.forEach(function (tl) { tl.style.display = (isMod || isPat || isTw) ? 'none' : ''; }); $('twvbx').style.display = isTw ? '' : 'none'; $('modbx').style.display = isMod ? '' : 'none'; $('patbx').style.display = isPat ? '' : 'none'; if (isMod) requestAnimationFrame(function () { cvs('modc'); dirty = true; }); }
 function modGeom(w, h) { var rows = 9, top = 6, rh = Math.floor((h - top - 2) / rows), lx = 26, rx = lx + 20, cw = (w - rx - 2) / 16; return { rows: rows, top: top, rh: rh, lx: lx, rx: rx, cw: cw }; }
 function drawMod(p, w, h) {
   var g = modGeom(w, h), mo = mods[sel], info = mInfo(sel), r, s, x, y;
@@ -1224,6 +1265,19 @@ function patchInit() {
     patchFrom = -1;
   });
 }
+// ---- TWIST per voice (EDIT page): on/off and strength for each voice ------------------------------------
+function twvRows() {
+  if (!RG.tw_v1_on) { $('twvbx').innerHTML = '<div class="chain">TWIST pro Stimme nur im Plugin.</div>'; return; }
+  var h = '<div class="twv">';
+  for (var i = 0; i < 16; i++) { var on = val('tw_v' + (i + 1) + '_on') > 0.5, a = val('tw_v' + (i + 1) + '_amt');
+    h += '<div class="tv' + (on ? '' : ' off') + '"><i style="background:' + BANKCOL[bankOf(i)] + '"></i><span data-v="' + (i + 1) + '" data-f="on">' + (on ? 'AN' : 'AUS') + '</span><b>' + (i < 9 ? '0' : '') + (i + 1) + ' ' + voiceName(i) + '</b><span class="pa" data-v="' + (i + 1) + '" data-f="amt"><i style="width:' + Math.round(a * 100) + '%"></i></span><em>' + Math.round(a * 100) + '</em></div>'; }
+  $('twvbx').innerHTML = h + '</div>';
+}
+function twvInit() {
+  var bx = $('twvbx');
+  bx.onpointerdown = function (ev) { var e = ev.target; if (!e.dataset || !e.dataset.f) e = e.parentNode; if (!e || !e.dataset || !e.dataset.f) return; ev.preventDefault(); var id = 'tw_v' + e.dataset.v + '_' + e.dataset.f; if (e.dataset.f === 'amt') grab(ev, id, 120); else setVal(id, val(id) > 0.5 ? 0 : 1, true); };
+  bx.dataset.tip = 'TWIST PRO STIMME: AN/AUS schaltet TWIST f\u00fcr diese Stimme, der Balken ist die St\u00e4rke.';
+}
 function modOverlay() { var d = CV.modc; if (!d) return; var g = modGeom(d.w, d.h), info = mInfo(sel), html = ''; for (var r = 0; r < 9; r++) html += '<span class="modl" style="top:' + ((g.top + r * g.rh + g.rh / 2) * 2 - 8) + 'px">' + (r < 8 ? (info.params[r] || '') : 'RATCH') + '</span>'; html += '<span class="modl" style="top:1px;left:' + (g.lx * 2) + 'px;font-size:12px">RND</span>'; $('modov').innerHTML = html; }
 function modPointer(ev, first) {
   var d = CV.modc, r = $('modc').getBoundingClientRect(), x = (ev.clientX - r.left) / scale / 2, y = (ev.clientY - r.top) / scale / 2, g = modGeom(d.w, d.h);
@@ -1273,12 +1327,12 @@ function refresh() {
   var sl = slots2(), hot = page === 0 ? info.modify : -1, fs = sl[focus] || sl[0];
   UI.tiles.forEach(function (tl, k) { var s = sl[k]; tl.classList.toggle('dis', !!s.dis); tl.classList.toggle('on', k === focus && !s.dis); tl.classList.toggle('hot', k === hot); tl.children[0].children[0].textContent = 'ABCDEFGH'[k] + ' ' + s.label; tl.children[0].children[1].textContent = s.id && !s.dis ? slotText(s) : '--'; tl.children[2].firstChild.style.width = (s.id && !s.dis ? norm(s.id) * 100 : 0) + '%'; });
   $('bigv').textContent = fs.id && !fs.dis ? String(slotText(fs)) : '--'; $('bigl').textContent = fs.label;
-  $('playov').textContent = ['hoch = laut \u00b7 quer = ' + (HITX[MKEY[machineOf(sel)]] || '') + ' \u00b7 ziehen = Wirbel', 'vier Zust\u00e4nde dieser Stimme', 'halten = abw\u00fcrgen'][playMode];
+  $('playov').textContent = [roll && roll.idx >= 0 ? 'WIRBEL ' + DIVN[roll.idx] + ' im Takt' : 'hoch = laut \u00b7 quer = ' + (HITX[MKEY[machineOf(sel)]] || '') + ' \u00b7 ziehen = Wirbel', 'vier Zust\u00e4nde dieser Stimme', 'halten = abw\u00fcrgen'][playMode];
   $('mSound').classList.toggle('on', morphMode === 'sound'); $('mPlay').classList.toggle('on', morphMode === 'play');
   Array.prototype.forEach.call($('scenes').children, function (s, k) { s.textContent = morphMode === 'sound' ? 'ABCD'[k] : ['FIL', 'SHA', 'RAT', 'MAD'][k]; });
   $('rec').classList.toggle('on', rec.on); $('recLen').textContent = rec.len + (rec.len === 1 ? ' TAKT' : ' TAKTE');
   $('joybx').dataset.tip = morphMode === 'sound' ? 'MORPH SOUND: Ecken = vier Kit-Szenen. Ziehen mischt alle Stimmen.' : 'MORPH PLAY: Mitte = normal, Ecken = FILL, SHATTER, RATCHET, MADNESS.';
-  TW.forEach(function (n, k) { var m = tw[k], e = m.el; e.classList.toggle('on', m.on); e.classList.toggle('sel', k === twSel); e.classList.toggle('held', m.held); e.children[0].children[1].textContent = m.d; e.children[2].firstChild.style.width = (eff(k) * 10) + '%'; });
+  TW.forEach(function (n, k) { var m = tw[k], e = m.el; e.classList.toggle('on', m.on); e.classList.toggle('sel', k === twSel); e.classList.toggle('held', m.held); e.querySelector('.dn').textContent = m.d; e.querySelector('.b').firstChild.style.width = (eff(k) * 10) + '%'; var gv = RG['tw_g' + (k + 1)] ? Math.round(val('tw_g' + (k + 1))) : 15; Array.prototype.forEach.call(e.querySelector('.gd').children, function (dot, b) { dot.classList.toggle('on', ((gv >> b) & 1) === 1); }); });
   $('alle').style.setProperty('--r', (alle / 2 * 270 - 135) + 'deg'); $('alleV').textContent = Math.round(alle * 100) + '%';
   $('twV').textContent = tw[twSel].d; $('twN').textContent = TW[twSel];
   if (page === 1) { var v = vobj(sel), f1 = D.fxTypes[pick(D.fxTypes, v.fx[0])], f2 = D.fxTypes[pick(D.fxTypes, v.fx[4])], bk = function (n, on) { return '<span class="bk' + (on ? ' on' : ' off') + '">' + n + '</span>'; };
@@ -1287,13 +1341,15 @@ function refresh() {
   else $('artov').innerHTML = '';
   if (page === 3) modOverlay();
   if (page === 5) patchRows();
+  if (page === 6) twvRows();
 }
 function frame(ts) {
   var now = ts / 1000, dt = last ? Math.max(0, Math.min(0.05, now - last)) : 0.016; last = now; t += dt;
   if (demoOn && !JB) demoTick(dt);
   if (drag && drag.kind === 'tw' && !drag.moved && t - drag.t0 > 0.3 && !tw[drag.k].held) { tw[drag.k].held = true; pushTw(drag.k); dirty = true; }
   if (!ribbonHeld && ribbon > 0) ribbon = Math.max(0, ribbon - dt * 3);
-  if (roll && roll.rate > 0 && t >= roll.next) { trig2(sel, 0.6); roll.next = t + (60 / 122) / (2 + roll.rate * 6); }
+  if (!JB && roll && roll.div > 0 && t >= roll.next) { trig2(sel, 0.6); roll.next = t + 60 / 122 / 4 * roll.div; }
+  if (JB) pushExtras();
   if (rec.on && drag && drag.kind === 'joy') rec.data.push([(t - rec.t0) % (rec.len * 4 * 60 / 122), jx, jy]);
   if (rec.playing && rec.data.length && !(drag && drag.kind === 'joy')) { var L = rec.len * 4 * 60 / 122, ph = (t - rec.t0) % L, best = rec.data[0]; rec.data.forEach(function (d) { if (Math.abs(d[0] - ph) < Math.abs(best[0] - ph)) best = d; }); jx = best[1]; jy = best[2]; applyMorph(); }
   outLvl = Math.max(0, outLvl - dt * 2.5);
@@ -1331,15 +1387,15 @@ var TIPS = [
   ['#kitPrev', 'KIT: vorheriges Kit laden (Stimmen, PATCH-Kabel und TWIST).'], ['#kitNext', 'KIT: n\u00e4chstes Kit laden (Stimmen, PATCH-Kabel und TWIST).'],
   ['#mPrev', 'MASCHINE: vorherige Maschine f\u00fcr die gew\u00e4hlte Stimme (l\u00e4dt ihre Grundeinstellung).'], ['#mNext', 'MASCHINE: n\u00e4chste Maschine f\u00fcr die gew\u00e4hlte Stimme.'],
   ['#bType', 'TYPE: n\u00e4chste Variante der Maschine, z. B. SKIN: TOM, SNARE, CONGA, SYNTH.'], ['#bInit', 'INIT: Grundeinstellung der Maschine laden.'], ['#bDice', 'DICE: Zufallswerte f\u00fcr die Stimme.'],
-  ['#ribbx', 'RIBBON: zieht alle eingeschalteten TWIST-Modi gemeinsam hoch, solange du h\u00e4ltst.'], ['#alle', 'ALLE: Gesamtst\u00e4rke aller eingeschalteten TWIST-Modi (0\u2013200 %).'],
+  ['#ribbx', 'RIBBON: zieht die eingeschalteten TWIST-Modi hoch, solange du h\u00e4ltst; ist keiner an, alle.'], ['#twbar', 'TWIST: Klick \u00f6ffnet links die Einstellung pro Stimme.'], ['#alle', 'ALLE: Gesamtst\u00e4rke aller eingeschalteten TWIST-Modi (0\u2013200 %).'],
   ['#mSound', 'SOUND: die Ecken sind vier Klang-Szenen des Kits.'], ['#mPlay', 'PLAY: die Ecken drehen FILL, SHATTER, RATCHET und MADNESS auf.'],
   ['#rec', 'REC: Joystick-Bewegung aufnehmen und als Schleife abspielen.'], ['#recLen', 'L\u00e4nge der Aufnahme in Takten.'],
   ['#patbx', 'PATCH: Pad auf Pad ziehen = Kabel. Klick auf ein Feld: weiter, Rechtsklick: zur\u00fcck, Balken ziehen: St\u00e4rke.'],
   ['#fw', 'FEUERWERK: jede Stimme zeichnet ihren Klang.'], ['#outc', 'OUT: Ausgangspegel.']
 ];
 var TIPLIST = [
-  ['#pages', ['VOICE: die acht Klangparameter der Maschine.', 'FX: zwei Effekt-Slots pro Stimme.', 'CHAIN: die Kanalkette (AM, EQ, Filter, SRR, Drive, Volume, Pan).', 'MOD', 'ANALOG', 'PATCH: Stimmen verkabeln (TRIG, CHOKE, DUCK, LFO, XMOD, FM, SYNC, STEAL).']],
-  ['#playtabs', ['HIT: tippen spielt die Stimme, H\u00f6he = Lautst\u00e4rke. Halten und ziehen = Wiederholung.', 'MORPH: Fl\u00e4che verformt den Klang der Stimme zwischen vier Varianten.', 'GRAB: halten friert den Klang ein.']],
+  ['#pages', ['VOICE: die acht Klangparameter der Maschine.', 'FX: zwei Effekt-Slots pro Stimme.', 'CHAIN: die Kanalkette (AM, EQ, Filter, SRR, Drive, Volume, Pan).', 'MOD', 'ANALOG', 'PATCH: Stimmen verkabeln (TRIG, CHOKE, DUCK, LFO, XMOD, FM, SYNC, STEAL).', 'TWIST: pro Stimme an/aus und St\u00e4rke.']],
+  ['#playtabs', ['HIT: tippen spielt die Stimme, H\u00f6he = Lautst\u00e4rke. Halten und ziehen = Wirbel im Takt, weiter ziehen = schneller (1/4 bis 1/32T).', 'MORPH: Fl\u00e4che verformt den Klang der Stimme zwischen vier Varianten.', 'GRAB: halten friert den Klang ein.']],
   ['#twtiles', ['FILL: Zusatzschl\u00e4ge zum Taktende, lauter werdend.', 'SHATTER: ein Schlag zerf\u00e4llt in schneller werdende, fallende Wiederholungen.', 'RATCHET: Schl\u00e4ge wiederholen sich innerhalb einer Sechzehntel.', 'GHOST: leise Zwischenschl\u00e4ge auf Fellen und Hats.', 'DROP: nimmt B\u00e4nke weg, Bank A bleibt.', 'MADNESS: Schl\u00e4ge springen auf andere Stimmen der Bank.']],
   ['#scenes', ['Ecke A', 'Ecke B', 'Ecke C', 'Ecke D']]
 ];

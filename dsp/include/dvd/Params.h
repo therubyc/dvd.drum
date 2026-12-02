@@ -139,8 +139,10 @@ struct Kit
     std::vector<KitLink> links;
     std::array<bool, 6> twistOn {};                    // FILL, SHATTER, RATCHET, GHOST, DROP, MADNESS
     std::array<int, 6> twistDepth { 4, 5, 3, 4, 3, 2 };
+    int masterMode = 0; // MasterMode index
+    int badKeys = 0;    // parameter names the kit uses that do not exist (kept at 0 by a test)
 };
-constexpr int kNumKits = 2;
+constexpr int kNumKits = 21;
 Kit makeKit (int index);
 
 } // namespace dvd

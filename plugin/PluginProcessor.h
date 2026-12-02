@@ -44,6 +44,8 @@ public:
     float uiLevel (int voice) const { return levels[static_cast<size_t> (voice)].load (std::memory_order_relaxed); }
     /** Switches a voice's machine: type back to 0, synth parameters to the machine's defaults. Message thread. */
     void loadMachine (int voice, int machine);
+    /** HIT roll from the editor: repeats `voice` on the host grid every `div` sixteenths; voice -1 stops. */
+    void setRoll (int voice, float div, float velocity) { rollDiv.store (div); rollVel.store (velocity); rollVoice.store (voice); }
     /** Loads a kit: all voices, PATCH links and TWIST settings. */
     void loadKit (int index);
 
@@ -70,8 +72,10 @@ private:
     struct Pending { int64_t time; int voice; float vel; float semis; };
     void triggerHit (int voice, float vel, int offset, bool primary, int numSamples, float semis = 0.0f);
     float twistAmount (int mode) const;
-    std::array<std::atomic<float>*, 6> twOn {}, twDepth {};
+    std::array<std::atomic<float>*, 6> twOn {}, twDepth {}, twGate {}, twExtra {};
+    std::array<std::atomic<float>*, dvd::kNumVoices> twVoiceOn {}, twVoiceAmt {};
     std::atomic<float>* twAlle = nullptr;
+    int twVoice = 0, twBar = 0; // voice and bar (0..3 of a 4-bar cycle) of the hit being processed
     std::array<Pending, 256> pending {};
     int numPending = 0;
     int64_t sampleClock = 0;
@@ -81,6 +85,8 @@ private:
     double barStart = 0.0; // sixteenths since song start at block start
     double sampleRateHz = 48000.0, sixteenth = 6000.0;
     juce::Random rng;
+    std::atomic<int> rollVoice { -1 };
+    std::atomic<float> rollDiv { 1.0f }, rollVel { 0.7f };
 
     std::array<std::atomic<int>, dvd::kNumVoices> uiTriggers {};  // pending velocity 1..127, 0 = none
     std::array<std::atomic<uint32_t>, dvd::kNumVoices> hits {};

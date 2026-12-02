@@ -240,34 +240,265 @@ std::array<VoiceParams, kNumVoices> defaultKit()
 
 Kit makeKit (int index)
 {
+    // Banks keep their roles in every kit: A low end, B skins/claps, C hats/cymbals, D metal and bits.
     Kit kit;
     kit.voices = defaultKit();
-    if (index != 1)
-    {
-        kit.name = "CLASSIC";
-        return kit;
-    }
-
-    // MODULAR SWAMP: analog-ish voices wired together. Kicks duck the low end, the snare pings the
-    // impulse, the closed hat chokes the open hat, clap -> metal -> chip is a trigger chain; TWIST is on.
-    kit.name = "MODULAR SWAMP";
     auto set = [&kit] (int v, MachineType m, int variant, std::initializer_list<std::pair<const char*, float>> values) {
         auto& p = kit.voices[static_cast<size_t> (v)];
         p.setMachine (m);
         p.variant = variant;
         for (const auto& kv : values)
-            setParamByName (p, kv.first, kv.second);
+            kit.badKeys += setParamByName (p, kv.first, kv.second) ? 0 : 1;
     };
-    set (0, MachineType::Circuit, 0, {});
-    set (1, MachineType::DeepKick, 0, { { "vol", 85 } });
-    set (2, MachineType::Boom, 0, { { "vol", 80 } });
-    set (5, MachineType::Circuit, 1, {});
-    set (6, MachineType::Metal, 0, { { "vol", 70 } });
-    set (7, MachineType::Chip, 0, { { "vol", 60 } });
-    kit.links = { { 0, 2, 3, 0.8f }, { 1, 2, 3, 0.7f }, { 0, 14, 3, 0.6f }, { 3, 15, 1, 0.8f },
-                  { 8, 9, 2, 1.0f }, { 4, 13, 1, 0.5f }, { 13, 14, 1, 0.6f } };
-    kit.twistOn = { true, true, true, true, false, true };
-    kit.twistDepth = { 4, 3, 3, 4, 3, 2 };
+    auto tweak = [&kit] (int v, std::initializer_list<std::pair<const char*, float>> values) {
+        for (const auto& kv : values)
+            kit.badKeys += setParamByName (kit.voices[static_cast<size_t> (v)], kv.first, kv.second) ? 0 : 1;
+    };
+    // FX slot (1 or 2) with a type and its A/B values
+    auto fx = [&kit] (int v, int slot, FxType type, float a, float b) {
+        auto& p = kit.voices[static_cast<size_t> (v)];
+        const float t = (static_cast<float> (type) + 0.5f) * 128.0f / static_cast<float> (kNumFxTypes);
+        setParamByName (p, slot == 1 ? "fx1t" : "fx2t", t);
+        setParamByName (p, slot == 1 ? "fx1a" : "fx2a", a);
+        setParamByName (p, slot == 1 ? "fx1b" : "fx2b", b);
+    };
+    auto twist = [&kit] (std::array<bool, 6> on, std::array<int, 6> depth) { kit.twistOn = on; kit.twistDepth = depth; };
+    constexpr int TRIG = 1, CHOKE = 2, DUCK = 3, XMOD = 4, FM = 5, SYNC = 6, LFO = 7, STEAL = 8;
+    using M = MachineType;
+
+    switch (index)
+    {
+        default:
+        case 0: // straight, classic drum machine kit: no links, nothing in the way
+            kit.name = "CLASSIC";
+            break;
+
+        case 1: // analog-ish voices wired together, TWIST on
+            kit.name = "MODULAR SWAMP";
+            set (0, M::Circuit, 0, {});
+            set (1, M::DeepKick, 0, { { "vol", 85 } });
+            set (2, M::Boom, 0, { { "vol", 80 } });
+            set (5, M::Circuit, 1, {});
+            set (6, M::Metal, 0, { { "vol", 70 } });
+            set (7, M::Chip, 0, { { "vol", 60 } });
+            kit.links = { { 0, 2, DUCK, 0.8f }, { 1, 2, DUCK, 0.7f }, { 0, 14, DUCK, 0.6f }, { 3, 15, TRIG, 0.8f },
+                          { 8, 9, CHOKE, 1.0f }, { 4, 13, TRIG, 0.5f }, { 13, 14, TRIG, 0.6f } };
+            twist ({ true, true, true, true, false, true }, { 4, 3, 3, 4, 3, 2 });
+            break;
+
+        case 2: // everything pinged through the ladder
+            kit.name = "CIRCUIT LAB";
+            set (0, M::Circuit, 0, { { "ptch", 34 }, { "dec", 70 }, { "res", 120 } });
+            set (1, M::Circuit, 0, { { "ptch", 50 }, { "dec", 45 }, { "driv", 80 } });
+            set (2, M::Circuit, 3, { { "ptch", 30 }, { "dec", 90 } });
+            set (5, M::Circuit, 1, { { "ptch", 44 } });
+            set (6, M::Circuit, 1, { { "ptch", 62 }, { "dec", 40 } });
+            set (7, M::Circuit, 2, { { "ptch", 70 } });
+            set (15, M::Circuit, 3, { { "ptch", 96 }, { "dec", 30 }, { "vol", 70 } });
+            kit.links = { { 0, 2, DUCK, 0.7f }, { 7, 15, SYNC, 1.0f }, { 5, 6, FM, 0.3f } };
+            kit.masterMode = 7; // IRON
+            break;
+
+        case 3: // long kicks, rumble, tight hats
+            kit.name = "DEEP TECHNO";
+            set (0, M::DeepKick, 4, { { "ptch", 30 }, { "dec", 80 }, { "driv", 70 } });
+            set (1, M::DeepKick, 0, { { "ptch", 36 }, { "dec", 50 } });
+            set (2, M::Boom, 1, { { "ptch", 26 }, { "dec", 110 }, { "vol", 75 } });
+            fx (2, 2, FxType::Echo, 70, 90);
+            set (3, M::Skin, 7, { { "ptch", 60 }, { "dec", 30 }, { "buzz", 70 } });
+            tweak (8, { { "dec", 25 }, { "vol", 70 } });
+            kit.links = { { 0, 2, DUCK, 1.0f }, { 0, 9, DUCK, 0.5f }, { 8, 9, CHOKE, 1.0f } };
+            twist ({ false, false, true, true, false, false }, { 3, 3, 2, 5, 3, 2 });
+            kit.masterMode = 2; // CONSOLE
+            break;
+
+        case 4: // punchy synthetic kit with a zap and a cowbell
+            kit.name = "ELECTRO 82";
+            set (0, M::PulseKick, 0, { { "ptch", 42 }, { "dec", 70 }, { "clip", 50 } });
+            set (3, M::Skin, 7, { { "ptch", 70 }, { "buzz", 100 }, { "damp", 50 } });
+            set (4, M::Clap, 0, { { "room", 80 } });
+            set (7, M::Chip, 1, { { "vol", 70 } });
+            set (13, M::Metal, 1, { { "ptch", 80 }, { "vol", 75 } });
+            kit.links = { { 3, 4, TRIG, 0.6f }, { 8, 9, CHOKE, 1.0f } };
+            twist ({ true, false, false, false, false, false }, { 5, 3, 3, 3, 3, 2 });
+            kit.masterMode = 1; // TAPE
+            break;
+
+        case 5: // chip voices through crushers
+            kit.name = "BIT CRUSH";
+            set (0, M::Chip, 2, { { "ptch", 30 }, { "dec", 60 } });
+            set (3, M::Chip, 1, { { "ptch", 70 } });
+            set (6, M::Chip, 0, { { "arp", 90 } });
+            set (12, M::Chip, 0, { { "ptch", 90 }, { "wave", 100 } });
+            for (int v : { 3, 4, 8, 9 })
+                fx (v, 1, FxType::Crush, 90, 60);
+            kit.links = { { 0, 3, SYNC, 1.0f }, { 8, 9, CHOKE, 1.0f } };
+            twist ({ false, false, true, false, false, true }, { 3, 3, 5, 3, 3, 4 });
+            kit.masterMode = 3; // BIT
+            break;
+
+        case 6: // FM metal and plates in a room
+            kit.name = "METAL WORKS";
+            set (6, M::Metal, 2, { { "ptch", 60 } });
+            set (7, M::Metal, 3, { { "ptch", 90 } });
+            set (12, M::Metal, 0, { { "ptch", 50 }, { "fdbk", 70 } });
+            set (13, M::Metal, 1, {});
+            set (14, M::Metal, 2, { { "ptch", 75 }, { "swep", 100 } });
+            fx (14, 2, FxType::Comb, 60, 90);
+            fx (12, 1, FxType::Ring, 50, 70);
+            kit.links = { { 13, 14, FM, 0.5f }, { 6, 7, XMOD, 0.4f }, { 8, 9, CHOKE, 1.0f } };
+            twist ({ false, true, false, false, false, false }, { 3, 4, 3, 3, 3, 2 });
+            kit.masterMode = 4; // SPACE
+            break;
+
+        case 7: // hand drums that talk
+            kit.name = "TALKING SKINS";
+            set (4, M::Skin, 2, { { "ptch", 64 }, { "bend", 50 } });
+            set (5, M::Skin, 3, { { "ptch", 72 } });
+            set (6, M::Skin, 4, { { "ptch", 50 }, { "bend", 110 } });
+            set (7, M::Skin, 6, { { "ptch", 48 } });
+            set (2, M::Skin, 5, { { "ptch", 30 }, { "dec", 80 } });
+            kit.links = { { 6, 4, FM, 0.25f }, { 5, 7, TRIG, 0.4f } };
+            twist ({ false, false, false, true, false, false }, { 3, 3, 3, 6, 3, 2 });
+            kit.masterMode = 1;
+            break;
+
+        case 8: // broken beats, voices jump around
+            kit.name = "GLITCH HOP";
+            set (3, M::Skin, 1, { { "ptch", 66 }, { "buzz", 90 } });
+            fx (3, 2, FxType::Crush, 70, 40);
+            fx (4, 1, FxType::Ring, 70, 60);
+            set (15, M::GndImpulse, 0, { { "fltq", 120 } });
+            kit.links = { { 4, 15, TRIG, 0.7f }, { 0, 4, DUCK, 0.5f } };
+            twist ({ false, true, true, false, false, true }, { 3, 6, 4, 3, 3, 5 });
+            kit.masterMode = 2;
+            break;
+
+        case 9: // echoes and space, wobbling hats
+            kit.name = "DUB SPACE";
+            fx (3, 2, FxType::Echo, 90, 100);
+            fx (4, 2, FxType::Echo, 60, 80);
+            set (7, M::Skin, 0, { { "ptch", 40 }, { "dec", 70 } });
+            fx (7, 2, FxType::Echo, 100, 110);
+            kit.links = { { 0, 8, LFO, 0.6f }, { 0, 9, LFO, 0.5f }, { 3, 7, STEAL, 0.5f } };
+            twist ({ false, false, false, true, false, false }, { 3, 3, 3, 4, 3, 2 });
+            kit.masterMode = 4;
+            break;
+
+        case 10: // folded, distorted, sagging
+            kit.name = "IRON FACTORY";
+            for (int v : { 0, 3, 4, 13 })
+                fx (v, 1, FxType::Fold, 80, 70);
+            set (14, M::Metal, 2, { { "ptch", 40 }, { "fdbk", 90 } });
+            set (15, M::GndImpulse, 0, { { "fltf", 40 }, { "fltq", 125 }, { "dist", 90 } });
+            kit.links = { { 0, 14, XMOD, 0.6f }, { 3, 15, TRIG, 1.0f } };
+            twist ({ false, false, true, false, true, false }, { 3, 3, 4, 3, 2, 2 });
+            kit.masterMode = 8; // FAULT
+            break;
+
+        case 11: // clicks and ticks, short decays
+            kit.name = "MINIMAL CLICK";
+            set (0, M::DeepKick, 1, { { "dec", 35 } });
+            set (3, M::GndImpulse, 0, { { "len", 4 }, { "fltf", 80 }, { "fltq", 100 } });
+            set (4, M::Metal, 3, { { "dec", 20 } });
+            tweak (8, { { "dec", 15 } });
+            set (12, M::GndImpulse, 0, { { "len", 1 }, { "fltf", 100 }, { "fltq", 90 } });
+            kit.links = { { 8, 9, CHOKE, 1.0f } };
+            twist ({ false, false, false, true, false, false }, { 3, 3, 3, 3, 3, 2 });
+            kit.masterMode = 6; // PURE
+            break;
+
+        case 12: // subs and booms
+            kit.name = "BOOM ROOM";
+            set (0, M::DeepKick, 2, { { "ptch", 32 } });
+            set (1, M::Boom, 0, { { "ptch", 28 }, { "dec", 100 } });
+            set (2, M::Boom, 1, { { "ptch", 22 }, { "slid", 80 } });
+            set (3, M::Skin, 1, {});
+            kit.links = { { 0, 1, DUCK, 0.8f }, { 0, 2, DUCK, 0.8f }, { 1, 2, CHOKE, 1.0f } };
+            kit.masterMode = 2;
+            break;
+
+        case 13: // soft kit, lots of ghost notes and fills
+            kit.name = "GHOST GROOVE";
+            set (3, M::Skin, 1, { { "strk", 60 }, { "buzz", 60 } });
+            set (4, M::Clap, 1, {});
+            tweak (8, { { "vol", 60 } });
+            twist ({ true, false, false, true, false, false }, { 5, 3, 3, 7, 3, 2 });
+            kit.masterMode = 1;
+            break;
+
+        case 14: // everything too loud
+            kit.name = "RIOT";
+            for (int v : { 0, 1, 3, 4, 8 })
+                tweak (v, { { "dist", 80 } });
+            fx (3, 1, FxType::Fuzz, 90, 80);
+            kit.links = { { 0, 8, DUCK, 0.8f } };
+            twist ({ false, false, true, false, false, true }, { 3, 3, 5, 3, 3, 4 });
+            kit.masterMode = 5; // RIOT
+            break;
+
+        case 15: // a showcase for event links
+            kit.name = "CHOKE CHAIN";
+            kit.links = { { 8, 9, CHOKE, 1.0f }, { 9, 10, CHOKE, 1.0f }, { 10, 11, CHOKE, 1.0f }, { 11, 12, CHOKE, 1.0f },
+                          { 0, 13, TRIG, 0.5f }, { 3, 4, TRIG, 0.7f }, { 4, 15, TRIG, 0.5f } };
+            break;
+
+        case 16: // voices modulating each other
+            kit.name = "FM FOREST";
+            set (6, M::Metal, 0, { { "ptch", 55 } });
+            set (12, M::GndSine, 0, { { "ptch", 70 }, { "dec", 70 } });
+            set (13, M::GndSine, 0, { { "ptch", 82 }, { "dec", 60 } });
+            kit.links = { { 0, 12, FM, 0.6f }, { 12, 13, FM, 0.5f }, { 4, 6, FM, 0.4f }, { 13, 14, XMOD, 0.5f } };
+            twist ({ false, true, false, false, false, false }, { 3, 3, 3, 3, 3, 2 });
+            kit.masterMode = 4;
+            break;
+
+        case 17: // hard sync and ring mod everywhere
+            kit.name = "SYNC STORM";
+            set (12, M::Chip, 2, {});
+            set (13, M::Circuit, 2, {});
+            set (14, M::Chip, 1, {});
+            kit.links = { { 0, 12, SYNC, 1.0f }, { 3, 13, SYNC, 1.0f }, { 8, 14, XMOD, 0.7f }, { 0, 14, SYNC, 1.0f } };
+            twist ({ false, false, true, false, false, true }, { 3, 3, 4, 3, 3, 3 });
+            kit.masterMode = 2;
+            break;
+
+        case 18: // warm toms, crowd clap, tape
+            kit.name = "TAPE SOUL";
+            set (0, M::DeepKick, 1, { { "dec", 55 } });
+            set (3, M::Skin, 1, { { "ptch", 58 }, { "buzz", 60 }, { "strk", 80 } });
+            set (4, M::Clap, 2, { { "room", 90 } });
+            set (5, M::Skin, 0, { { "ptch", 28 }, { "dec", 70 } });
+            set (6, M::Skin, 0, { { "ptch", 40 }, { "dec", 60 } });
+            set (7, M::Skin, 0, { { "ptch", 52 }, { "dec", 55 } });
+            twist ({ true, false, false, true, false, false }, { 4, 3, 3, 4, 3, 2 });
+            kit.masterMode = 1;
+            break;
+
+        case 19: // arcade zaps and arps
+            kit.name = "ZAP ARCADE";
+            set (2, M::Chip, 1, { { "ptch", 50 } });
+            set (6, M::Circuit, 2, { { "ptch", 80 } });
+            set (7, M::Chip, 0, { { "arp", 110 } });
+            set (12, M::Chip, 1, { { "ptch", 100 } });
+            set (13, M::Chip, 0, { { "wave", 60 } });
+            set (15, M::Circuit, 3, { { "ptch", 110 } });
+            kit.links = { { 4, 7, TRIG, 0.5f }, { 12, 15, TRIG, 0.6f } };
+            twist ({ false, true, true, false, false, false }, { 3, 4, 3, 3, 3, 2 });
+            kit.masterMode = 3;
+            break;
+
+        case 20: // ring mod, crushed, overloaded
+            kit.name = "BROKEN RADIO";
+            for (int v : { 3, 8, 13 })
+                tweak (v, { { "srr", 70 } });
+            fx (4, 1, FxType::Ring, 90, 80);
+            fx (9, 1, FxType::XMod, 20, 90);
+            kit.links = { { 0, 3, XMOD, 0.5f }, { 3, 8, STEAL, 0.6f }, { 8, 13, XMOD, 0.6f } };
+            twist ({ false, true, false, false, true, true }, { 3, 4, 3, 3, 2, 3 });
+            kit.masterMode = 8;
+            break;
+    }
     return kit;
 }
 

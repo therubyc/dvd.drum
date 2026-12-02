@@ -158,6 +158,12 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         processor.queueTrigger (static_cast<int> (payload["voice"]), payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.85f);
         return;
     }
+    if (op == "roll")
+    {
+        processor.setRoll (static_cast<int> (payload["voice"]), payload.hasProperty ("div") ? static_cast<float> (payload["div"]) : 1.0f,
+                           payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.7f);
+        return;
+    }
     if (op == "kit")
     {
         processor.loadKit (static_cast<int> (payload["k"]));
@@ -217,6 +223,12 @@ void DvdEditor::sendFull()
     }
     o->setProperty ("params", list);
     o->setProperty ("voices", dvd::kNumVoices);
+    {
+        juce::Array<juce::var> kits;
+        for (int k = 0; k < dvd::kNumKits; ++k)
+            kits.add (juce::String (dvd::makeKit (k).name));
+        o->setProperty ("kits", kits);
+    }
     browser.emitEventIfBrowserIsVisible ("full", juce::var (o));
 }
 

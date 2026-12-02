@@ -22,13 +22,13 @@ Each step: engine + test, then a plain UI, then commit + push. Mouse-playable. C
 
 ## Backlog from the test round (December 2026), in this order
 Functions:
-- [ ] HIT: repeats synced to the host tempo; the drag distance picks the division (1/4 ... 1/32, triplets).
-- [ ] MORPH everywhere: the centre is always the current setting, the four corners are four states to morph into.
-- [ ] RIBBON: if all TWIST modes are off / at 0, the ribbon pulls all of them up.
-- [ ] TWIST per voice: in EDIT, per voice on/off and strength.
-- [ ] FILL (and the other modes): only every N bars (1/2/4/8), plus an optional 16-step gate sequencer.
-- [ ] MORPH corners raise TWIST automatically (option).
-- [ ] At least 20 kits, kit bar that folds out.
+- [x] HIT: repeats synced to the host tempo; the drag distance picks the division (1/4 ... 1/32, triplets).
+- [x] MORPH everywhere: the centre is always the current setting, the four corners are four states to morph into.
+- [x] RIBBON: if all TWIST modes are off / at 0, the ribbon pulls all of them up.
+- [x] TWIST per voice: in EDIT, per voice on/off and strength.
+- [x] Bar gate: per TWIST mode four dots = bars 1-4 of a 4-bar cycle (all on = every bar). Per-sixteenth gate: later.
+- [x] MORPH corners raise TWIST automatically (option).
+- [x] At least 20 kits, kit bar that folds out.
 - [ ] CLASSIC character mode for all machine types, hi-hats first: the sound of classic drum machines in the
       spirit of 909- and Jomox-style hats/cymbals (square-bank metal through band-pass, short sample-like
       attack, open/closed choke). Own implementation, our own names in the UI. Could live as a per-voice switch

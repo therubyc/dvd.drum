@@ -38,8 +38,15 @@ DvdDrumProcessor::DvdDrumProcessor()
     {
         twOn[static_cast<size_t> (k)] = state.getRawParameterValue ("tw_on" + juce::String (k + 1));
         twDepth[static_cast<size_t> (k)] = state.getRawParameterValue ("tw_d" + juce::String (k + 1));
+        twGate[static_cast<size_t> (k)] = state.getRawParameterValue ("tw_g" + juce::String (k + 1));
+        twExtra[static_cast<size_t> (k)] = state.getRawParameterValue ("tw_x" + juce::String (k + 1));
     }
     twAlle = state.getRawParameterValue ("tw_alle");
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        twVoiceOn[static_cast<size_t> (v)] = state.getRawParameterValue ("tw_v" + juce::String (v + 1) + "_on");
+        twVoiceAmt[static_cast<size_t> (v)] = state.getRawParameterValue ("tw_v" + juce::String (v + 1) + "_amt");
+    }
     for (int k = 0; k < dvd::kNumLinks; ++k)
     {
         const auto n = juce::String (k + 1);
@@ -124,7 +131,16 @@ juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayo
             twist->addChild (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "tw_on" + juce::String (k + 1), 1 }, juce::String ("Twist ") + names[k], false));
             twist->addChild (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "tw_d" + juce::String (k + 1), 1 }, juce::String ("Twist ") + names[k] + " Depth", 1, 10, depths[k]));
         }
+        for (int k = 0; k < 6; ++k) // bar gate: bit b = the mode may act in bar b of a 4-bar cycle
+            twist->addChild (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "tw_g" + juce::String (k + 1), 1 }, juce::String ("Twist ") + names[k] + " Bars", 0, 15, 15));
         twist->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "tw_alle", 1 }, "Twist All", juce::NormalisableRange<float> (0.0f, 2.0f), 1.0f));
+        for (int k = 0; k < 6; ++k) // extra depth from the performance controls (RIBBON, MORPH corners), 0..10
+            twist->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "tw_x" + juce::String (k + 1), 1 }, juce::String ("Twist ") + names[k] + " Push", juce::NormalisableRange<float> (0.0f, 10.0f), 0.0f));
+        for (int v = 1; v <= dvd::kNumVoices; ++v)
+        {
+            twist->addChild (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "tw_v" + juce::String (v) + "_on", 1 }, "Twist Voice " + juce::String (v), true));
+            twist->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "tw_v" + juce::String (v) + "_amt", 1 }, "Twist Voice " + juce::String (v) + " Amount", juce::NormalisableRange<float> (0.0f, 1.0f), 1.0f));
+        }
         layout.add (std::move (twist));
     }
 
@@ -255,6 +271,19 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         else
             ++i;
     }
+    // HIT roll: hits on the host grid (multiples of `div` sixteenths since song start)
+    if (const int rv = rollVoice.load(); rv >= 0 && rv < dvd::kNumVoices)
+    {
+        const double grid = juce::jmax (0.25, static_cast<double> (rollDiv.load())); // in sixteenths
+        double k = std::ceil (barStart / grid - 1.0e-9);
+        for (double at = k * grid; numEvs < static_cast<int> (evs.size()); at += grid)
+        {
+            const int pos = static_cast<int> ((at - barStart) * sixteenth);
+            if (pos >= numSamples)
+                break;
+            evs[static_cast<size_t> (numEvs++)] = { juce::jmax (0, pos), rv, rollVel.load(), false, 0.0f };
+        }
+    }
     for (const auto metadata : midi)
     {
         const auto message = metadata.getMessage();
@@ -292,15 +321,21 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 float DvdDrumProcessor::twistAmount (int mode) const
 {
     const auto k = static_cast<size_t> (mode);
-    if (twOn[k]->load() < 0.5f)
+    const auto v = static_cast<size_t> (twVoice);
+    const bool on = twOn[k]->load() > 0.5f;
+    const float extra = twExtra[k]->load();
+    if ((! on && extra <= 0.0f) || twVoiceOn[v]->load() < 0.5f || ((static_cast<int> (twGate[k]->load()) >> twBar) & 1) == 0)
         return 0.0f;
-    return juce::jlimit (0.0f, 1.0f, twDepth[k]->load() * twAlle->load() / 10.0f);
+    const float depth = (on ? twDepth[k]->load() * twAlle->load() : 0.0f) + extra;
+    return juce::jlimit (0.0f, 1.0f, depth / 10.0f * twVoiceAmt[v]->load());
 }
 
 void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primary, int numSamples, float semis)
 {
     juce::ignoreUnused (numSamples);
     const int bank = voice / 4;
+    twVoice = juce::jlimit (0, dvd::kNumVoices - 1, voice);
+    twBar = static_cast<int> (std::floor ((barStart + static_cast<double> (offset) / sixteenth) / 16.0)) & 3;
     if (primary)
     {
         // DROP: takes banks away from the top (D first), bank A always stays
@@ -455,7 +490,14 @@ void DvdDrumProcessor::loadKit (int index)
     {
         set ("tw_on" + juce::String (k + 1), kit.twistOn[static_cast<size_t> (k)] ? 1.0f : 0.0f);
         set ("tw_d" + juce::String (k + 1), static_cast<float> (kit.twistDepth[static_cast<size_t> (k)]));
+        set ("tw_g" + juce::String (k + 1), 15.0f);
     }
+    for (int v = 1; v <= dvd::kNumVoices; ++v)
+    {
+        set ("tw_v" + juce::String (v) + "_on", 1.0f);
+        set ("tw_v" + juce::String (v) + "_amt", 1.0f);
+    }
+    set ("master_mode", static_cast<float> (kit.masterMode));
 }
 
 juce::AudioProcessorEditor* DvdDrumProcessor::createEditor()

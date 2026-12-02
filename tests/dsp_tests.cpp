@@ -465,6 +465,12 @@ int main()
         }
     }
 
+    {
+        int bad = 0;
+        for (int k = 0; k < dvd::kNumKits; ++k) bad += dvd::makeKit (k).badKeys;
+        check (bad == 0, "kits use only existing parameter names (" + std::to_string (bad) + " unknown)");
+    }
+
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

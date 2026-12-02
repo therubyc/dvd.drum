@@ -2,7 +2,9 @@
 
 #include "../plugin/PluginProcessor.h"
 
+#include <cmath>
 #include <cstdio>
+#include <string>
 
 namespace
 {
@@ -60,6 +62,12 @@ void writePreview (DvdDrumProcessor& p, const char* path)
         }
     o->setProperty ("machines", machines); o->setProperty ("fxTypes", fx); o->setProperty ("masterModes", modes);
     o->setProperty ("params", list); o->setProperty ("voices", dvd::kNumVoices);
+    {
+        juce::Array<juce::var> kits;
+        for (int k = 0; k < dvd::kNumKits; ++k)
+            kits.add (juce::String (dvd::makeKit (k).name));
+        o->setProperty ("kits", kits);
+    }
     juce::File (juce::File::getCurrentWorkingDirectory().getChildFile (path)).replaceWithText (juce::JSON::toString (juce::var (o)));
 }
 } // namespace
@@ -79,7 +87,7 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 10 + 13 + 2 + 4 * dvd::kNumLinks,
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 10 + 13 + 6 + 6 + 2 * dvd::kNumVoices + 2 + 4 * dvd::kNumLinks,
            "parameter count matches 16 voices + master + twist + patch + OSC settings");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
@@ -139,6 +147,22 @@ int main (int argc, char** argv)
     for (int k = 0; k < 160; ++k) renderPeak (p, 50, 20);
     check (p.hitCount (14) > beforeFill + 190, "FILL adds extra hits towards the bar end");
     setP ("tw_on1", 0.0f);
+    // bar gate: RATCHET only in bar 1 of 4 -> far fewer repeats than in every bar
+    setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
+    auto ratchetHits = [&] { const auto b0 = p.hitCount (14); for (int k = 0; k < 64; ++k) renderPeak (p, 50, 8); return p.hitCount (14) - b0; };
+    const auto everyBar = ratchetHits();
+    setP ("tw_g3", 1.0f);
+    const auto firstBar = ratchetHits();
+    check (firstBar < everyBar - 20, "TWIST bar gate: a mode acts only in the bars whose dot is on");
+    setP ("tw_g3", 15.0f);
+    // per voice: TWIST off for voice 15 -> no repeats at all
+    setP ("tw_v15_on", 0.0f);
+    check (ratchetHits() == 64, "TWIST per voice: switched off, the voice plays only its own hits");
+    setP ("tw_v15_on", 1.0f); setP ("tw_on3", 0.0f);
+    // push (RIBBON / MORPH): a mode that is off still acts while it is pushed
+    setP ("tw_x3", 10.0f);
+    check (ratchetHits() > 64 + 20, "TWIST push: RIBBON/MORPH drive a mode that is switched off");
+    setP ("tw_x3", 0.0f);
     setP ("tw_on5", 1.0f); setP ("tw_d5", 10.0f);
     renderPeak (p, -1, 300);
     const auto beforeDrop = p.hitCount (14);
@@ -174,11 +198,26 @@ int main (int argc, char** argv)
     const float ducked = duckPeak (true);
     check (ducked < plain * 0.9f, "PATCH DUCK: the source pulls the target down");
     setP ("pt_type2", 0.0f);
+    // HIT roll: 1/16 at 120 bpm (6000 samples) over 48000 samples = 8 hits, on the grid
+    {
+        const auto r0 = p.hitCount (14);
+        p.setRoll (14, 1.0f, 0.7f);
+        renderPeak (p, -1, 94); // 94 * 512 = 48128 samples
+        p.setRoll (-1, 1.0f, 0.7f);
+        const auto n = p.hitCount (14) - r0;
+        check (n >= 8 && n <= 9, "HIT roll repeats on the 1/16 grid");
+    }
+
     // KIT: MODULAR SWAMP wires PATCH links and switches TWIST on; CLASSIC takes them off again
     p.loadKit (1);
     check (p.getState().getRawParameterValue ("pt_type1")->load() == 3.0f && p.getState().getRawParameterValue ("tw_on3")->load() > 0.5f
                && p.getState().getRawParameterValue ("v1_machine")->load() == static_cast<float> (dvd::MachineType::Circuit),
            "kit MODULAR SWAMP loads voices, PATCH links and TWIST");
+    {
+        bool allOk = true;
+        for (int k = 0; k < dvd::kNumKits; ++k) { p.loadKit (k); const float pk = renderPeak (p, 36, 20); allOk = allOk && std::isfinite (pk) && std::string (dvd::makeKit (k).name).size() > 0; }
+        check (allOk && dvd::kNumKits >= 20, "every kit loads and plays (at least 20 kits)");
+    }
     p.loadKit (0);
     check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_on3")->load() < 0.5f,
            "kit CLASSIC clears links and TWIST");
