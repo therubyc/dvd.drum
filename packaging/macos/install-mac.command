@@ -39,4 +39,5 @@ killall -9 AudioComponentRegistrar 2>/dev/null || true
 
 echo
 echo "Done. Rescan plug-ins in Ableton (Settings > Plug-Ins > Rescan)."
+echo "Manual steps and help: LIES-MICH-MAC.txt"
 read -r -p "Press Enter to close." _ || true

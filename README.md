@@ -87,7 +87,8 @@ Für Ableton:
   **`install-mac.command` doppelklicken**. Das Skript verschiebt das VST3 nach `/Library/Audio/Plug-Ins/VST3`
   (oder `~/Library/...`, falls der Systemordner nicht beschreibbar ist) und die AU nach
   `~/Library/Audio/Plug-Ins/Components`, entfernt die Quarantäne (`xattr`) und signiert ad hoc (`codesign`).
-  Falls macOS den Doppelklick blockiert: Rechtsklick → Öffnen, oder im Terminal:
+  Die Anleitung für Hand-Installation (Ordner finden, Terminal, `xattr`, `codesign`) liegt als
+  `LIES-MICH-MAC.txt` im Zip. Falls macOS den Doppelklick blockiert: Rechtsklick → Öffnen, oder im Terminal:
 
 ```bash
 bash install-mac.command

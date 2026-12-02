@@ -147,6 +147,7 @@ jobs:
             mkdir -p "pkg/dvd.drum"
             mv dist/* "pkg/dvd.drum/"
             cp packaging/macos/install-mac.command "pkg/dvd.drum/"
+            cp packaging/macos/LIES-MICH-MAC.txt "pkg/dvd.drum/"
             chmod +x "pkg/dvd.drum/install-mac.command"
             ditto -c -k --keepParent "pkg/dvd.drum" "dist/dvd-drum-macos.zip"
           fi

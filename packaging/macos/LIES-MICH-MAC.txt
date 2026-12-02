@@ -1,0 +1,97 @@
+dvd.drum auf dem Mac installieren
+==================================
+
+Im Ordner liegen:
+  dvd.drum.vst3        das VST3-Plugin (Ableton, Bitwig, Reaper ...)
+  dvd.drum.component   das Audio-Unit-Plugin (Logic, GarageBand, Ableton)
+  install-mac.command  Installationsskript (macht alles unten automatisch)
+
+
+1. Am einfachsten: das Skript
+-----------------------------
+Doppelklick auf "install-mac.command".
+
+Blockiert macOS das ("kann nicht geöffnet werden, da es von einem nicht
+verifizierten Entwickler stammt"):
+  Rechtsklick (oder ctrl-Klick) auf install-mac.command > Öffnen > Öffnen.
+
+Oder im Terminal (siehe Schritt 4), im Ordner mit den Dateien:
+  bash install-mac.command
+
+Danach in Ableton: Einstellungen > Plug-Ins > Neu scannen.
+
+
+2. Von Hand: wohin gehören die Dateien?
+---------------------------------------
+VST3 für alle Benutzer:      /Library/Audio/Plug-Ins/VST3
+VST3 nur für dich:           ~/Library/Audio/Plug-Ins/VST3
+Audio Unit (AU):             ~/Library/Audio/Plug-Ins/Components
+
+"~" steht für deinen Benutzerordner (/Users/DEINNAME).
+
+
+3. So findest du die Ordner am schnellsten
+------------------------------------------
+Im Finder:  cmd + shift + G   ("Gehe zu Ordner")
+Pfad einfügen, z. B.  ~/Library/Audio/Plug-Ins/VST3  und Enter drücken.
+
+Den Library-Ordner zeigt der Finder sonst nicht an. Weitere Wege:
+  - Menü "Gehe zu" öffnen und die alt-Taste (option) halten:
+    dann erscheint "Library".
+  - cmd + shift + .   blendet versteckte Ordner im Finder ein und aus.
+
+Existiert der Ordner VST3 oder Components noch nicht, einfach anlegen
+(Rechtsklick > Neuer Ordner, Name genau wie oben).
+
+Dann "dvd.drum.vst3" in den VST3-Ordner ziehen (und "dvd.drum.component"
+in Components). Mit gehaltener alt-Taste wird kopiert statt verschoben.
+Eine ältere Version vorher löschen bzw. ersetzen.
+
+
+4. Terminal öffnen
+------------------
+cmd + Leertaste, "Terminal" tippen, Enter.
+Oder: Programme > Dienstprogramme > Terminal.
+
+Tipp: Statt Pfade zu tippen, kannst du eine Datei aus dem Finder ins
+Terminal-Fenster ziehen, dann steht ihr Pfad dort.
+
+
+5. Sperre entfernen und signieren (xattr und codesign)
+------------------------------------------------------
+Aus dem Internet geladene Plugins hat macOS markiert ("Quarantäne").
+Ohne diesen Schritt meldet Ableton z. B. "beschädigt" oder lädt das
+Plugin nicht. Diese Befehle ins Terminal kopieren, jede Zeile mit Enter:
+
+VST3 (Benutzer-Ordner):
+  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/dvd.drum.vst3
+  codesign --force --deep --sign - ~/Library/Audio/Plug-Ins/VST3/dvd.drum.vst3
+
+VST3 (System-Ordner, fragt nach deinem Mac-Passwort; beim Tippen
+erscheinen keine Zeichen, das ist normal):
+  sudo xattr -dr com.apple.quarantine /Library/Audio/Plug-Ins/VST3/dvd.drum.vst3
+  sudo codesign --force --deep --sign - /Library/Audio/Plug-Ins/VST3/dvd.drum.vst3
+
+Audio Unit:
+  xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/Components/dvd.drum.component
+  codesign --force --deep --sign - ~/Library/Audio/Plug-Ins/Components/dvd.drum.component
+  killall -9 AudioComponentRegistrar
+
+Was das macht:
+  xattr -dr ...     entfernt die Download-Markierung (Quarantäne)
+  codesign ... -    signiert das Plugin lokal ("ad hoc"), damit Apple
+                    Silicon und Gatekeeper es laden
+  killall ...       lässt macOS die Audio Units neu einlesen
+
+"No such file or directory" heißt: Pfad oder Name stimmt nicht.
+Prüfe den Ordner aus Schritt 2 und den genauen Dateinamen.
+
+
+6. Im Host neu scannen
+----------------------
+Ableton: Einstellungen > Plug-Ins > Neu scannen
+         (VST3-Ordner verwenden: an)
+Logic:   wird beim Start geprüft; sonst Logic Pro > Einstellungen >
+         Plug-In-Manager > Zurücksetzen & neu scannen
+
+dvd.drum erscheint unter dem Hersteller "DVD".
