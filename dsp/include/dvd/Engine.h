@@ -41,6 +41,7 @@ public:
     void sleep() { follower_ = 0.0f; }
     void setFm (float mul) { machine_.setFm (mul); }
     void syncPhase() { machine_.syncPhase(); }
+    void setSample (const SampleData* s) { machine_.setSample (s); }
     /** Ends the voice at once (the engine fades it out first). */
     void kill() { silentSamples_ = silentLimit_; pendingDeclick_ = false; follower_ = 0.0f; }
 
@@ -82,6 +83,8 @@ public:
     void triggerVoice (int voice, float velocity, float semitones = 0.0f);
     /** CHOKE: fades the voice out in a few milliseconds. */
     void chokeVoice (int voice);
+    /** SAMPLE machine: the audio for one voice; the caller keeps it alive while it may still be playing. */
+    void setSample (int voice, const SampleData* s) { if (voice >= 0 && voice < kNumVoices) voices_[static_cast<size_t> (voice)].setSample (s); }
     void setLinks (const PatchLinks& links) { links_ = links; }
 
     /** Overwrites left/right with the mix of all voices. */

@@ -27,6 +27,7 @@ enum class MachineType : int
     Chip,       // CHIP: SID-ish pulse/tri/saw/noise with PWM, chord arp, ring mod, low-pass
     Circuit,    // CIRCUIT: an excitation pings the nonlinear four-pole ladder from dvd.bass (analog kicks, toms, zaps)
     Tin,        // TIN: hi-hats from a 6-bit, 32 kHz metal ROM through an analog-style VCA (closed / open)
+    Sample,     // SAMPLE: plays a loaded audio file (forward / reverse), with start, length, tone, bits
     Count
 };
 
@@ -104,6 +105,13 @@ struct ChainParamInfo
 const ChainParamInfo& chainParamInfo (ChainParam p);
 
 /** Everything that defines one voice. All values are 0..127. */
+/** Audio data for the SAMPLE machine (mono). Owned by the host, shared read-only with the voice. */
+struct SampleData
+{
+    std::vector<float> data;
+    double rate = 44100.0;
+};
+
 struct VoiceParams
 {
     MachineType machine = MachineType::PulseKick;

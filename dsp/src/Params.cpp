@@ -26,6 +26,7 @@ namespace
         { "chip", "CHIP", { "PTCH", "DEC", "PWM", "WAVE", "ARP", "SPD", "RING", "FILT" }, { 64, 50, 40, 0, 60, 64, 0, 110 }, 0, 1, 2 },
         { "circuit", "CIRCUIT", { "PTCH", "DEC", "RES", "PENV", "PDEC", "EXC", "DRIV", "PROF" }, { 40, 60, 118, 70, 40, 30, 40, 64 }, 0, 1, 3 },
         { "tin", "TIN", { "PTCH", "DEC", "TONE", "BPF", "", "BITS", "CHOK", "DRIV" }, { 64, 40, 90, 80, 0, 90, 0, 0 }, 0, 1, 5 },
+        { "sample", "SAMPLE", { "PTCH", "DEC", "STRT", "LEN", "TONE", "BITS", "", "DRIV" }, { 64, 127, 0, 127, 127, 127, 0, 0 }, 0, 1, 2 },
     } };
 
     // Variants per machine, in MachineType order. Empty strings end the list.
@@ -41,6 +42,7 @@ namespace
         { "ARP", "ZAP", "BASS" },
         { "KICK", "TOM", "ZAP", "PING" },
         { "CLOSED", "OPEN" },
+        { "FORWARD", "REVERSE" },
     } };
 
     const std::array<ChainParamInfo, kNumChainParams> kChain { {

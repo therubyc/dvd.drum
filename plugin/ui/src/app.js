@@ -582,10 +582,24 @@ var TIPLIST = [
   ['#twtiles', ['FILL: extra hits towards the end of the bar, getting louder.', 'SHATTER: a hit breaks into faster, falling repeats.', 'RATCHET: hits repeat inside a sixteenth.', 'GHOST: quiet in-between hits on skins and hats.', 'DROP: takes banks away, bank A stays.', 'MADNESS: hits jump to other voices of the bank.']],
   ['#scenes', ['Ecke A', 'Ecke B', 'Ecke C', 'Ecke D']]
 ];
+// ---- SAMPLE: drop an audio file onto a voice cell or pad ---------------------------------------------------
+function sendSampleFile(i, file) {
+  if (!file) return;
+  if (!JB) { $('tip').textContent = 'SAMPLE: drop works inside the plugin.'; return; }
+  if (file.size > 48 * 1024 * 1024) { $('tip').textContent = 'SAMPLE: file too big (max 48 MB).'; return; }
+  var r = new FileReader();
+  r.onload = function () { send({ op: 'sample', voice: i, name: file.name, data: String(r.result).split(',')[1] }); $('tip').textContent = 'SAMPLE: ' + file.name + ' -> voice ' + (i + 1); };
+  r.readAsDataURL(file);
+}
+function dropTarget(el, i) {
+  el.addEventListener('dragover', function (ev) { ev.preventDefault(); el.classList.add('drop'); });
+  el.addEventListener('dragleave', function () { el.classList.remove('drop'); });
+  el.addEventListener('drop', function (ev) { ev.preventDefault(); el.classList.remove('drop'); if (ev.dataTransfer && ev.dataTransfer.files.length) { sel = i; sendSampleFile(i, ev.dataTransfer.files[0]); dirty = true; } });
+}
 function initTips() {
   TIPS.forEach(function (t) { var e = document.querySelector(t[0]); if (e) e.dataset.tip = t[1]; });
   TIPLIST.forEach(function (t) { var e = document.querySelector(t[0]); if (e) Array.prototype.forEach.call(e.children, function (c, k) { if (t[1][k]) c.dataset.tip = t[1][k]; }); });
-  for (var i = 0; i < 16; i++) { var v = $('v' + i); if (v) v.dataset.tip = 'VOICE ' + (i + 1) + ': click selects and plays. Drag the bars: pitch, decay, volume.'; }
+  for (var i = 0; i < 16; i++) { var v = $('v' + i); if (v) v.dataset.tip = 'VOICE ' + (i + 1) + ': click selects and plays. Drag the bars: pitch, decay, volume. Drop an audio file here = SAMPLE.'; }
   Array.prototype.forEach.call($('pads').children, function (p, k) { p.dataset.tip = 'PAD ' + (k + 1) + ': plays the voice, height = velocity. On the PATCH page: drag onto another pad = cable.'; });
   var def = 'Hover over anything to see what it does.';
   $('tip').textContent = def;
@@ -603,6 +617,8 @@ function setup() {
 function start() {
   build();
   initTips();
+  for (var di = 0; di < 16; di++) { dropTarget($('v' + di), di); dropTarget($('pads').children[di], di); }
+  document.addEventListener('dragover', function (ev) { ev.preventDefault(); }); document.addEventListener('drop', function (ev) { ev.preventDefault(); });
   if (JB) [4].forEach(function (k) { $('pages').children[k].style.display = 'none'; });
   requestAnimationFrame(function () {
     var te = UI.tiles[4].getBoundingClientRect(), pc = $('playcol').getBoundingClientRect();

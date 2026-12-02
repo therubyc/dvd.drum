@@ -94,6 +94,7 @@ canvas{image-rendering:pixelated;display:block}
 #edit{background:var(--acc,#aa5500)}
 #edit .tl,#edit .box,#edit #eg .tabs,#edit .twv,#edit .pat{background:#ffffff}
 #edit #eg>.tabs{padding:2px 2px}#edit #eg>.tabs span{padding:2px 5px}
+.drop{outline:3px dashed var(--red)!important;outline-offset:-3px}
 /* chassis */
 .badge{border:2px solid #e62b25;padding:6px 12px 5px 10px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:rgba(255,255,255,.25)}
 .badge .silk{color:var(--ink);font:400 16px/1 var(--f-px);letter-spacing:3px;text-transform:uppercase}
@@ -611,7 +612,15 @@ function snareStick(p, v, age, ox, oy, W, H, t, big) {
 }
 // which drawing each machine / variant uses (decided case by case)
 var ARTCHOICE = { DEEP: 'mix', PULSE: 'mix', BOOM: 'mix', SKIN: 'mix', 'SKIN SNARE': 'stick', CLAP: 'mix', SIX: 'abstract', CYM: 'mix', 'CYM RIDE': 'old', METAL: 'mix', CHIP: 'mix', PING: 'mix' };
+// SAMPLE: the waveform of the loaded file, mirrored around the middle; without a file a drop hint
+function smplArt(p, v, age, ox, oy, W, H, t) {
+  var s = D && D.samples && D.samples[v.i], pk = s && s.peaks, mid = oy + H / 2, x, y;
+  if (!pk || !pk.length) { for (x = ox + 2; x < ox + W - 2; x += 3) { p.set(x, oy + 2, C.dim); p.set(x, oy + H - 3, C.dim); } for (y = 0; y < H * 0.3; y++) { p.set(ox + W / 2, oy + H * 0.25 + y, C.ink); } for (x = -3; x <= 3; x++) p.set(ox + W / 2 + x, oy + H * 0.55 - Math.abs(x), C.ink); return; }
+  var head = Math.min(1, age * 1.5);
+  for (x = 0; x < W; x++) { var a = pk[Math.min(pk.length - 1, Math.floor(x / W * pk.length))] * (H / 2 - 2); for (y = -a; y <= a; y++) p.set(ox + x, mid + y, x / W < head ? C.acc : C.ink); }
+}
 function artFor(p, v, age, ox, oy, W, H, t, big) {
+  if (v.m === 'SMPL') { smplArt(p, v, age, ox, oy, W, H, t); return; }
   var c = ARTCHOICE[v.m + ' ' + v.type] || ARTCHOICE[v.m] || 'mix';
   if (c === 'stick') snareStick(p, v, age, ox + (W - Math.min(W, H * 1.6)) / 2, oy, Math.min(W, H * 1.6), H, t, big);
   else if (c === 'abstract') art2(p, v, age, ox, oy, W, H, t, big);
@@ -631,7 +640,7 @@ var JB = (window.__JUCE__ && window.__JUCE__.backend && window.__JUCE__.backend.
 function send(o) { if (JB) JB.emitEvent('dvd', o); }
 
 // plugin machine index -> drawing family (the GND machines share the drop)
-var MKEY = ['OFF', 'PING', 'PING', 'PING', 'PULSE', 'DEEP', 'METAL', 'SKIN', 'BOOM', 'SIX', 'CYM', 'CLAP', 'CHIP', 'CIRC', 'SIX'];
+var MKEY = ['OFF', 'PING', 'PING', 'PING', 'PULSE', 'DEEP', 'METAL', 'SKIN', 'BOOM', 'SIX', 'CYM', 'CLAP', 'CHIP', 'CIRC', 'SIX', 'SMPL'];
 IDCOL.OFF = '#555555';
 // what each synth parameter does, per machine: decides how its tile is drawn
 var KINDS = [
@@ -646,10 +655,11 @@ var KINDS = [
   ['tone', 'decay', 'gap', 'count', 'spread', 'decay', 'noise', 'drive'],
   ['pitch', 'decay', 'width', 'width', 'arp', 'time', 'ratio', 'tone'],
   ['pitch', 'decay', 'index', 'sweep', 'time', 'noise', 'drive', 'tone'],
-  ['pitch', 'decay', 'tone', 'tone', 'none', 'index', 'time', 'drive']];
-var HINT = { OFF: 'OFF: empty. \u25c2 \u25b8 picks a machine.', DEEP: 'DEEP: analog kick. Pressure waves, red = start of the sweep.', PULSE: 'PULSE: hard kick. One sharp wave.', BOOM: 'BOOM: sub. A disc that slowly breathes out.', SKIN: 'SKIN: membrane. Every type rings differently, red = strike point.', CLAP: 'CLAP: hits as plates, then dust.', SIX: 'SIX: six squares, the shimmer is the metal.', CYM: 'CYM: cymbals. Ride with bell, crash sprays, china jags.', METAL: 'METAL: FM metal. Rings within rings.', CHIP: 'CHIP: block plates, the arpeggio runs through.', PING: 'PING: one click into the filter.', CIRCUIT: 'CIRCUIT: the filter itself sounds. One push, the ladder rings out.' };
+  ['pitch', 'decay', 'tone', 'tone', 'none', 'index', 'time', 'drive'],
+  ['pitch', 'decay', 'time', 'time', 'tone', 'index', 'none', 'drive']];
+var HINT = { SMPL: 'SAMPLE: drop an audio file (WAV, AIFF, FLAC) onto a voice. The waveform is the sample.', OFF: 'OFF: empty. \u25c2 \u25b8 picks a machine.', DEEP: 'DEEP: analog kick. Pressure waves, red = start of the sweep.', PULSE: 'PULSE: hard kick. One sharp wave.', BOOM: 'BOOM: sub. A disc that slowly breathes out.', SKIN: 'SKIN: membrane. Every type rings differently, red = strike point.', CLAP: 'CLAP: hits as plates, then dust.', SIX: 'SIX: six squares, the shimmer is the metal.', CYM: 'CYM: cymbals. Ride with bell, crash sprays, china jags.', METAL: 'METAL: FM metal. Rings within rings.', CHIP: 'CHIP: block plates, the arpeggio runs through.', PING: 'PING: one click into the filter.', CIRCUIT: 'CIRCUIT: the filter itself sounds. One push, the ladder rings out.' };
 // machine order for \u25c2 \u25b8
-var CYCLE = [5, 13, 4, 8, 7, 11, 9, 14, 10, 6, 12, 3, 1, 2, 0];
+var CYCLE = [5, 13, 4, 8, 7, 11, 9, 14, 10, 6, 12, 15, 3, 1, 2, 0];
 var NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 function noteName(i) { var n = 36 + i; return NOTE[n % 12] + (Math.floor(n / 12) - 2); }
 var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -674,6 +684,7 @@ function mInfo(i) { return D.machines[machineOf(i)] || D.machines[0]; }
 function variantOf(i) { var info = mInfo(i); return info.variants[Math.max(0, Math.min(info.variants.length - 1, Math.round(val(vid(i, 'type')))))]; }
 function voiceName(i) {
   var m = MKEY[machineOf(i)], ty = variantOf(i), id = mInfo(i).id;
+  if (m === 'SMPL') { var sn = D && D.samples && D.samples[i] && D.samples[i].name; return sn ? sn.replace(/\.[^.]+$/, '').toUpperCase().slice(0, 8) : 'SAMPLE'; }
   if (m === 'DEEP' || m === 'PULSE') return 'KICK'; if (m === 'CIRC') return { KICK: 'KICK', TOM: 'TOM', ZAP: 'ZAP', PING: 'PING' }[ty] || 'CIRC'; if (m === 'BOOM') return 'SUB';
   if (m === 'SIX') return { CLOSED: 'HAT', PEDAL: 'PEDAL', OPEN: 'OPEN' }[ty] || 'HAT';
   if (m === 'METAL') return { COWBELL: 'BELL' }[ty] || ty;
@@ -684,7 +695,7 @@ function voiceName(i) {
 function vobj(i) {
   var q = []; for (var k = 0; k < 8; k++) q.push(val(vid(i, 'syn' + (k + 1))) / 127);
   var fx = [(val(vid(i, 'fx1t')) + 0.5) / 128, val(vid(i, 'fx1a')) / 127, val(vid(i, 'fx1b')) / 127, val(vid(i, 'fltw')) / 127, (val(vid(i, 'fx2t')) + 0.5) / 128, val(vid(i, 'fx2a')) / 127, val(vid(i, 'fx2b')) / 127, val(vid(i, 'dist')) / 127];
-  return { m: MKEY[machineOf(i)], type: variantOf(i), q: q, pat: pats[i], fx: fx, mi: mInfo(i).modify };
+  return { i: i, m: MKEY[machineOf(i)], type: variantOf(i), q: q, pat: pats[i], fx: fx, mi: mInfo(i).modify };
 }
 function isSecret(i, v) { return v.mi >= 0 && v.q[v.mi] >= 0.85; }
 
@@ -1526,10 +1537,24 @@ var TIPLIST = [
   ['#twtiles', ['FILL: extra hits towards the end of the bar, getting louder.', 'SHATTER: a hit breaks into faster, falling repeats.', 'RATCHET: hits repeat inside a sixteenth.', 'GHOST: quiet in-between hits on skins and hats.', 'DROP: takes banks away, bank A stays.', 'MADNESS: hits jump to other voices of the bank.']],
   ['#scenes', ['Ecke A', 'Ecke B', 'Ecke C', 'Ecke D']]
 ];
+// ---- SAMPLE: drop an audio file onto a voice cell or pad ---------------------------------------------------
+function sendSampleFile(i, file) {
+  if (!file) return;
+  if (!JB) { $('tip').textContent = 'SAMPLE: drop works inside the plugin.'; return; }
+  if (file.size > 48 * 1024 * 1024) { $('tip').textContent = 'SAMPLE: file too big (max 48 MB).'; return; }
+  var r = new FileReader();
+  r.onload = function () { send({ op: 'sample', voice: i, name: file.name, data: String(r.result).split(',')[1] }); $('tip').textContent = 'SAMPLE: ' + file.name + ' -> voice ' + (i + 1); };
+  r.readAsDataURL(file);
+}
+function dropTarget(el, i) {
+  el.addEventListener('dragover', function (ev) { ev.preventDefault(); el.classList.add('drop'); });
+  el.addEventListener('dragleave', function () { el.classList.remove('drop'); });
+  el.addEventListener('drop', function (ev) { ev.preventDefault(); el.classList.remove('drop'); if (ev.dataTransfer && ev.dataTransfer.files.length) { sel = i; sendSampleFile(i, ev.dataTransfer.files[0]); dirty = true; } });
+}
 function initTips() {
   TIPS.forEach(function (t) { var e = document.querySelector(t[0]); if (e) e.dataset.tip = t[1]; });
   TIPLIST.forEach(function (t) { var e = document.querySelector(t[0]); if (e) Array.prototype.forEach.call(e.children, function (c, k) { if (t[1][k]) c.dataset.tip = t[1][k]; }); });
-  for (var i = 0; i < 16; i++) { var v = $('v' + i); if (v) v.dataset.tip = 'VOICE ' + (i + 1) + ': click selects and plays. Drag the bars: pitch, decay, volume.'; }
+  for (var i = 0; i < 16; i++) { var v = $('v' + i); if (v) v.dataset.tip = 'VOICE ' + (i + 1) + ': click selects and plays. Drag the bars: pitch, decay, volume. Drop an audio file here = SAMPLE.'; }
   Array.prototype.forEach.call($('pads').children, function (p, k) { p.dataset.tip = 'PAD ' + (k + 1) + ': plays the voice, height = velocity. On the PATCH page: drag onto another pad = cable.'; });
   var def = 'Hover over anything to see what it does.';
   $('tip').textContent = def;
@@ -1547,6 +1572,8 @@ function setup() {
 function start() {
   build();
   initTips();
+  for (var di = 0; di < 16; di++) { dropTarget($('v' + di), di); dropTarget($('pads').children[di], di); }
+  document.addEventListener('dragover', function (ev) { ev.preventDefault(); }); document.addEventListener('drop', function (ev) { ev.preventDefault(); });
   if (JB) [4].forEach(function (k) { $('pages').children[k].style.display = 'none'; });
   requestAnimationFrame(function () {
     var te = UI.tiles[4].getBoundingClientRect(), pc = $('playcol').getBoundingClientRect();

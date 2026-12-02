@@ -9,7 +9,7 @@ var JB = (window.__JUCE__ && window.__JUCE__.backend && window.__JUCE__.backend.
 function send(o) { if (JB) JB.emitEvent('dvd', o); }
 
 // plugin machine index -> drawing family (the GND machines share the drop)
-var MKEY = ['OFF', 'PING', 'PING', 'PING', 'PULSE', 'DEEP', 'METAL', 'SKIN', 'BOOM', 'SIX', 'CYM', 'CLAP', 'CHIP', 'CIRC', 'SIX'];
+var MKEY = ['OFF', 'PING', 'PING', 'PING', 'PULSE', 'DEEP', 'METAL', 'SKIN', 'BOOM', 'SIX', 'CYM', 'CLAP', 'CHIP', 'CIRC', 'SIX', 'SMPL'];
 IDCOL.OFF = '#555555';
 // what each synth parameter does, per machine: decides how its tile is drawn
 var KINDS = [
@@ -24,10 +24,11 @@ var KINDS = [
   ['tone', 'decay', 'gap', 'count', 'spread', 'decay', 'noise', 'drive'],
   ['pitch', 'decay', 'width', 'width', 'arp', 'time', 'ratio', 'tone'],
   ['pitch', 'decay', 'index', 'sweep', 'time', 'noise', 'drive', 'tone'],
-  ['pitch', 'decay', 'tone', 'tone', 'none', 'index', 'time', 'drive']];
-var HINT = { OFF: 'OFF: empty. ◂ ▸ picks a machine.', DEEP: 'DEEP: analog kick. Pressure waves, red = start of the sweep.', PULSE: 'PULSE: hard kick. One sharp wave.', BOOM: 'BOOM: sub. A disc that slowly breathes out.', SKIN: 'SKIN: membrane. Every type rings differently, red = strike point.', CLAP: 'CLAP: hits as plates, then dust.', SIX: 'SIX: six squares, the shimmer is the metal.', CYM: 'CYM: cymbals. Ride with bell, crash sprays, china jags.', METAL: 'METAL: FM metal. Rings within rings.', CHIP: 'CHIP: block plates, the arpeggio runs through.', PING: 'PING: one click into the filter.', CIRCUIT: 'CIRCUIT: the filter itself sounds. One push, the ladder rings out.' };
+  ['pitch', 'decay', 'tone', 'tone', 'none', 'index', 'time', 'drive'],
+  ['pitch', 'decay', 'time', 'time', 'tone', 'index', 'none', 'drive']];
+var HINT = { SMPL: 'SAMPLE: drop an audio file (WAV, AIFF, FLAC) onto a voice. The waveform is the sample.', OFF: 'OFF: empty. ◂ ▸ picks a machine.', DEEP: 'DEEP: analog kick. Pressure waves, red = start of the sweep.', PULSE: 'PULSE: hard kick. One sharp wave.', BOOM: 'BOOM: sub. A disc that slowly breathes out.', SKIN: 'SKIN: membrane. Every type rings differently, red = strike point.', CLAP: 'CLAP: hits as plates, then dust.', SIX: 'SIX: six squares, the shimmer is the metal.', CYM: 'CYM: cymbals. Ride with bell, crash sprays, china jags.', METAL: 'METAL: FM metal. Rings within rings.', CHIP: 'CHIP: block plates, the arpeggio runs through.', PING: 'PING: one click into the filter.', CIRCUIT: 'CIRCUIT: the filter itself sounds. One push, the ladder rings out.' };
 // machine order for ◂ ▸
-var CYCLE = [5, 13, 4, 8, 7, 11, 9, 14, 10, 6, 12, 3, 1, 2, 0];
+var CYCLE = [5, 13, 4, 8, 7, 11, 9, 14, 10, 6, 12, 15, 3, 1, 2, 0];
 var NOTE = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 function noteName(i) { var n = 36 + i; return NOTE[n % 12] + (Math.floor(n / 12) - 2); }
 var LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
@@ -52,6 +53,7 @@ function mInfo(i) { return D.machines[machineOf(i)] || D.machines[0]; }
 function variantOf(i) { var info = mInfo(i); return info.variants[Math.max(0, Math.min(info.variants.length - 1, Math.round(val(vid(i, 'type')))))]; }
 function voiceName(i) {
   var m = MKEY[machineOf(i)], ty = variantOf(i), id = mInfo(i).id;
+  if (m === 'SMPL') { var sn = D && D.samples && D.samples[i] && D.samples[i].name; return sn ? sn.replace(/\.[^.]+$/, '').toUpperCase().slice(0, 8) : 'SAMPLE'; }
   if (m === 'DEEP' || m === 'PULSE') return 'KICK'; if (m === 'CIRC') return { KICK: 'KICK', TOM: 'TOM', ZAP: 'ZAP', PING: 'PING' }[ty] || 'CIRC'; if (m === 'BOOM') return 'SUB';
   if (m === 'SIX') return { CLOSED: 'HAT', PEDAL: 'PEDAL', OPEN: 'OPEN' }[ty] || 'HAT';
   if (m === 'METAL') return { COWBELL: 'BELL' }[ty] || ty;
@@ -62,7 +64,7 @@ function voiceName(i) {
 function vobj(i) {
   var q = []; for (var k = 0; k < 8; k++) q.push(val(vid(i, 'syn' + (k + 1))) / 127);
   var fx = [(val(vid(i, 'fx1t')) + 0.5) / 128, val(vid(i, 'fx1a')) / 127, val(vid(i, 'fx1b')) / 127, val(vid(i, 'fltw')) / 127, (val(vid(i, 'fx2t')) + 0.5) / 128, val(vid(i, 'fx2a')) / 127, val(vid(i, 'fx2b')) / 127, val(vid(i, 'dist')) / 127];
-  return { m: MKEY[machineOf(i)], type: variantOf(i), q: q, pat: pats[i], fx: fx, mi: mInfo(i).modify };
+  return { i: i, m: MKEY[machineOf(i)], type: variantOf(i), q: q, pat: pats[i], fx: fx, mi: mInfo(i).modify };
 }
 function isSecret(i, v) { return v.mi >= 0 && v.q[v.mi] >= 0.85; }
 

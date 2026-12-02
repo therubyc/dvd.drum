@@ -226,6 +226,21 @@ void MachineVoice::updateDerived()
             break;
         }
 
+        case MachineType::Sample:
+        {
+            smpPitch_ = std::exp2 ((p[0] - 64.0) / 64.0 * 24.0 / 12.0);
+            ampCoef_ = p[1] >= 127.0f ? 1.0f : decayCoef (decayTime (p[1]), sr);
+            smpStartFrac_ = norm127 (p[2]) * 0.95;
+            smpLenFrac_ = std::max (0.01f, norm127 (p[3]));
+            toneOpen_ = p[4] >= 127.0f;
+            toneCoef_ = toneOpen_ ? 1.0f : 1.0f - std::exp (-kTwoPi * expMap (p[4], 200.0f, 20000.0f) / static_cast<float> (sr));
+            smpSteps_ = p[5] >= 127.0f ? 0.0f : std::exp2 (1.0f + norm127 (p[5]) * 14.0f);
+            const float drive = norm127 (p[7]);
+            driveK_ = 1.0f + drive * drive * 10.0f;
+            driveNorm_ = 1.0f / std::tanh (driveK_);
+            break;
+        }
+
         case MachineType::Metal:
         {
             baseHz_ = expMap (p[0], 40.0f, 5000.0f);
@@ -471,6 +486,16 @@ void MachineVoice::trigger (float velocity, float semitones)
     sweep_ = 1.0f;
     holdRemaining_ = holdSamples_;
     clickEnv_ = 1.0f;
+    if (type_ == MachineType::Sample)
+    {
+        playing_ = sample_.load (std::memory_order_acquire);
+        const double n = playing_ != nullptr ? static_cast<double> (playing_->data.size()) : 0.0;
+        const double start = smpStartFrac_ * n, end = start + smpLenFrac_ * (n - start);
+        smpPos_ = variant_ == 1 ? end - 1.0 : start;   // REVERSE plays from the end back to the start
+        smpEnd_ = variant_ == 1 ? start : end;
+        if (n < 2.0)
+            active_ = false;
+    }
     if (type_ == MachineType::Circuit)
     {
         ladder_.reset();
@@ -607,6 +632,41 @@ float MachineVoice::process()
                 --holdRemaining_;
             else
                 amp_ *= ampCoef_;
+            if (amp_ < kSilence)
+                active_ = false;
+            break;
+        }
+
+        case MachineType::Sample:
+        {
+            if (playing_ == nullptr)
+            {
+                active_ = false;
+                break;
+            }
+            const auto& d = playing_->data;
+            const bool rev = variant_ == 1;
+            if (rev ? smpPos_ <= smpEnd_ : smpPos_ >= smpEnd_ - 1.0)
+            {
+                active_ = false;
+                break;
+            }
+            const auto i0 = static_cast<size_t> (smpPos_);
+            const float fr = static_cast<float> (smpPos_ - static_cast<double> (i0));
+            float s = d[i0] + fr * (d[std::min (i0 + 1, d.size() - 1)] - d[i0]);
+            const double inc = playing_->rate / sampleRate_ * smpPitch_ * static_cast<double> (pitchMul_ * fmMul_);
+            smpPos_ += rev ? -inc : inc;
+            if (! toneOpen_)
+            {
+                toneState_ += toneCoef_ * (s - toneState_);
+                s = toneState_;
+            }
+            if (smpSteps_ > 0.0f)
+                s = std::round (s * smpSteps_) / smpSteps_;
+            if (driveK_ > 1.0f)
+                s = std::tanh (driveK_ * s) * driveNorm_;
+            y = s * amp_;
+            amp_ *= ampCoef_;
             if (amp_ < kSilence)
                 active_ = false;
             break;

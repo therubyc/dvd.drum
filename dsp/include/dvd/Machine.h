@@ -5,6 +5,8 @@
 #include "dvd/Common.h"
 #include "dvd/Params.h"
 
+#include <atomic>
+
 namespace dvd
 {
 /** The sound source of one voice. Holds the state for every machine type and runs the selected one. */
@@ -30,6 +32,8 @@ public:
     /** PATCH FM: pitch multiplier applied on top of the per-hit pitch (1 = none). */
     void setFm (float mul) { fmMul_ = mul; }
     /** PATCH SYNC: restarts the oscillator phases without a new envelope. */
+    /** SAMPLE: the audio to play (may be swapped at any time; a ringing hit keeps its buffer). */
+    void setSample (const SampleData* s) { sample_.store (s, std::memory_order_release); }
     void syncPhase() { phase_ = modPhase_ = car2Phase_ = ringPhase_ = 0.0; sqPhase_.fill (0.0); bellPhase_.fill (0.0); }
 
 private:
@@ -97,6 +101,11 @@ private:
     bool classic_ = false; // SIX CL CLOSED / CL OPEN: two bands, click, 6-bit grit
     // TIN CLOSED / OPEN: a 6-bit, 32 kHz metal sample (made once, our own) through an analog VCA
     bool rom_ = false, romOpen_ = false;
+    // SAMPLE
+    std::atomic<const SampleData*> sample_ { nullptr };
+    const SampleData* playing_ = nullptr;
+    double smpPos_ = 0.0, smpEnd_ = 0.0, smpPitch_ = 1.0, smpStartFrac_ = 0.0, smpLenFrac_ = 1.0;
+    float smpSteps_ = 0.0f;
     double romPos_ = 0.0, romInc_ = 1.0;
     float romSteps_ = 31.0f, romGain_ = 1.0f;
     float metal_ = 1.0f, bellAmp_ = 0.0f, bellEnv_ = 0.0f, bellCoef_ = 0.0f, shimInc_ = 0.0f, shimDepth_ = 0.0f, shimPhase_ = 0.0f;

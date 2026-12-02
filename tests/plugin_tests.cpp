@@ -223,6 +223,27 @@ int main (int argc, char** argv)
         p.setMod (14, DvdDrumProcessor::VoiceMod {});
     }
 
+    // SAMPLE: a WAV in memory loads, plays and survives save/restore
+    {
+        juce::MemoryBlock wavOut;
+        {
+            juce::WavAudioFormat wav;
+            std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::MemoryOutputStream (wavOut, false), 44100.0, 1, 16, {}, 0));
+            juce::AudioBuffer<float> b (1, 22050);
+            for (int i = 0; i < 22050; ++i) b.setSample (0, i, 0.5f * std::sin (2.0f * 3.14159265f * 220.0f * static_cast<float> (i) / 44100.0f));
+            w->writeFromAudioSampleBuffer (b, 0, 22050);
+        }
+        const bool ok = p.loadSample (6, wavOut.getData(), wavOut.getSize(), "sine.wav");
+        p.loadMachine (6, static_cast<int> (dvd::MachineType::Sample));
+        check (ok && renderPeak (p, 42, 10) > 0.05f, "SAMPLE: a dropped WAV loads and plays");
+        juce::MemoryBlock blk; p.getStateInformation (blk);
+        DvdDrumProcessor p2; p2.setPlayConfigDetails (0, 2, 48000.0, 512); p2.prepareToPlay (48000.0, 512);
+        p2.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        check (p2.sampleName (6) == "sine.wav" && renderPeak (p2, 42, 10) > 0.05f, "SAMPLE: the file is saved with the project");
+        p2.releaseResources();
+        p.loadMachine (6, static_cast<int> (dvd::MachineType::Skin));
+    }
+
     // KIT: MODULAR SWAMP wires PATCH links and switches TWIST on; CLASSIC takes them off again
     p.loadKit (1);
     check (p.getState().getRawParameterValue ("pt_type1")->load() == 3.0f && p.getState().getRawParameterValue ("tw_on3")->load() > 0.5f

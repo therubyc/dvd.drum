@@ -481,6 +481,59 @@ void DvdDrumProcessor::loadMachine (int voice, int machine)
         set (synId (voice, i), info.defaults[static_cast<size_t> (i)]);
 }
 
+bool DvdDrumProcessor::loadSample (int voice, const void* data, size_t size, const juce::String& name)
+{
+    if (voice < 0 || voice >= dvd::kNumVoices || data == nullptr || size == 0 || size > 64u * 1024u * 1024u)
+        return false;
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (std::make_unique<juce::MemoryInputStream> (data, size, true)));
+    if (reader == nullptr || reader->lengthInSamples <= 1 || reader->sampleRate <= 0.0)
+        return false;
+    const auto frames = static_cast<int> (std::min<juce::int64> (reader->lengthInSamples, static_cast<juce::int64> (reader->sampleRate * 30.0))); // up to 30 s
+    juce::AudioBuffer<float> buf (static_cast<int> (reader->numChannels), frames);
+    reader->read (&buf, 0, frames, 0, true, true);
+    auto sd = std::make_shared<dvd::SampleData>();
+    sd->rate = reader->sampleRate;
+    sd->data.resize (static_cast<size_t> (frames));
+    for (int c = 0; c < buf.getNumChannels(); ++c) // mono mix
+        for (int i = 0; i < frames; ++i)
+            sd->data[static_cast<size_t> (i)] += buf.getSample (c, i) / static_cast<float> (buf.getNumChannels());
+
+    const auto v = static_cast<size_t> (voice);
+    const double now = juce::Time::getMillisecondCounterHiRes();
+    retiredSamples.erase (std::remove_if (retiredSamples.begin(), retiredSamples.end(), [now] (const auto& r) { return now - r.first > 30000.0; }), retiredSamples.end());
+    if (samples[v] != nullptr)
+        retiredSamples.push_back ({ now, samples[v] }); // a hit may still be playing the old buffer
+    samples[v] = sd;
+    engine.setSample (voice, sd.get());
+    sampleFiles[v].replaceAll (data, size);
+    sampleNames[v] = name;
+    return true;
+}
+
+std::vector<float> DvdDrumProcessor::samplePeaks (int voice, int n) const
+{
+    std::vector<float> out;
+    const auto& sd = samples[static_cast<size_t> (juce::jlimit (0, dvd::kNumVoices - 1, voice))];
+    if (sd == nullptr || sd->data.empty() || n <= 0)
+        return out;
+    out.resize (static_cast<size_t> (n));
+    const size_t len = sd->data.size();
+    float mx = 1.0e-6f;
+    for (int k = 0; k < n; ++k)
+    {
+        float pk = 0.0f;
+        for (size_t i = len * static_cast<size_t> (k) / static_cast<size_t> (n); i < len * static_cast<size_t> (k + 1) / static_cast<size_t> (n); ++i)
+            pk = std::max (pk, std::abs (sd->data[i]));
+        out[static_cast<size_t> (k)] = pk;
+        mx = std::max (mx, pk);
+    }
+    for (auto& x : out)
+        x /= mx;
+    return out;
+}
+
 void DvdDrumProcessor::setMod (int voice, const VoiceMod& m)
 {
     if (voice < 0 || voice >= dvd::kNumVoices)
@@ -574,6 +627,18 @@ void DvdDrumProcessor::getStateInformation (juce::MemoryBlock& destData)
     }
     tree.removeChild (tree.getChildWithName ("MODS"), nullptr);
     tree.appendChild (modTree, nullptr);
+    juce::ValueTree smpTree ("SAMPLES"); // SAMPLE machine: the original files travel with the project
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+        if (sampleFiles[static_cast<size_t> (v)].getSize() > 0)
+        {
+            juce::ValueTree e ("S");
+            e.setProperty ("voice", v, nullptr);
+            e.setProperty ("name", sampleNames[static_cast<size_t> (v)], nullptr);
+            e.setProperty ("data", sampleFiles[static_cast<size_t> (v)].toBase64Encoding(), nullptr);
+            smpTree.appendChild (e, nullptr);
+        }
+    tree.removeChild (tree.getChildWithName ("SAMPLES"), nullptr);
+    tree.appendChild (smpTree, nullptr);
     if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -601,6 +666,14 @@ void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
                 setMod (v, m);
             }
             tree.removeChild (modTree, nullptr);
+            const auto smpTree = tree.getChildWithName ("SAMPLES");
+            for (const auto& e : smpTree)
+            {
+                juce::MemoryBlock mb;
+                if (mb.fromBase64Encoding (e.getProperty ("data").toString()))
+                    loadSample (static_cast<int> (e.getProperty ("voice")), mb.getData(), mb.getSize(), e.getProperty ("name").toString());
+            }
+            tree.removeChild (smpTree, nullptr);
             state.replaceState (tree);
         }
 }

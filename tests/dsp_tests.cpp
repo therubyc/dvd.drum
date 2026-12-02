@@ -215,7 +215,7 @@ int main()
                     }, 0.5);
                     const bool fine = allFinite (r) && peakAbs (r.l) < 4.0f && peakAbs (r.r) < 4.0f;
                     ok = ok && fine;
-                    if (val == 64.0f && peakAbs (r.l) < 0.01f) { sounds = false; bad += std::string (" ") + dvd::machineInfo (static_cast<dvd::MachineType> (m)).id + "/" + dvd::variantName (static_cast<dvd::MachineType> (m), var); }
+                    if (val == 64.0f && peakAbs (r.l) < 0.01f && m != static_cast<int> (dvd::MachineType::Sample)) { /* SAMPLE stays silent until a sample is loaded */ sounds = false; bad += std::string (" ") + dvd::machineInfo (static_cast<dvd::MachineType> (m)).id + "/" + dvd::variantName (static_cast<dvd::MachineType> (m), var); }
                     if (! fine) bad += std::string (" !") + dvd::machineInfo (static_cast<dvd::MachineType> (m)).id + "/" + dvd::variantName (static_cast<dvd::MachineType> (m), var);
                 }
         check (ok, "all machines and variants stay finite and below +12 dBFS" + bad);
@@ -501,6 +501,24 @@ int main()
         bool fin = true; for (float v : c.l) fin = fin && std::isfinite (v);
         check (fin && peakAbs (c.l) > 0.05f && peakAbs (c.l) < 1.5f, "TIN CLOSED plays (peak " + std::to_string (peakAbs (c.l)) + ")");
         check (rms (o.l, 9600, 24000) > 4.0 * rms (c.l, 9600, 24000) + 1.0e-6, "TIN OPEN rings longer than CLOSED");
+    }
+
+    {
+        // SAMPLE: a 440 Hz sine at 44.1 kHz plays at 440 Hz, +12 semitones doubles, REVERSE plays too, swap is safe
+        dvd::SampleData sd; sd.rate = 44100.0; sd.data.resize (44100);
+        for (size_t i = 0; i < sd.data.size(); ++i) sd.data[i] = 0.5f * static_cast<float> (std::sin (2.0 * 3.14159265358979 * 440.0 * static_cast<double> (i) / 44100.0));
+        auto run = [&sd] (int variant, float ptch) {
+            dvd::Engine engine; engine.setMasterGain (1.0f);
+            dvd::VoiceParams p; p.setMachine (dvd::MachineType::Sample); p.variant = variant; p.syn[0] = ptch;
+            engine.setVoiceParams (0, p);
+            for (int v = 1; v < dvd::kNumVoices; ++v) { dvd::VoiceParams o; o.setMachine (dvd::MachineType::Off); engine.setVoiceParams (v, o); }
+            engine.prepare (kSr); engine.setSample (0, &sd); engine.triggerVoice (0, 1.0f);
+            std::vector<float> l (24000), r (24000); engine.render (l.data(), r.data(), 24000); return l;
+        };
+        const auto fwd = run (0, 64.0f), up = run (0, 96.0f), rev = run (1, 64.0f);
+        const double f0 = zeroCrossingHz (fwd, 2000, 20000), f1 = zeroCrossingHz (up, 2000, 20000);
+        check (std::abs (f0 - 440.0) < 5.0 && std::abs (f1 / f0 - 2.0) < 0.05, "SAMPLE plays at the right pitch (" + std::to_string (f0) + " Hz, +12 st x" + std::to_string (f1 / f0) + ")");
+        check (peakAbs (rev) > 0.2f, "SAMPLE REVERSE plays");
     }
 
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);

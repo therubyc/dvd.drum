@@ -158,6 +158,20 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         processor.queueTrigger (static_cast<int> (payload["voice"]), payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.85f);
         return;
     }
+    if (op == "sample")
+    {
+        // a file dropped onto a voice: decode it, switch the voice to SAMPLE, refresh the editor
+        const int v = static_cast<int> (payload["voice"]);
+        juce::MemoryBlock mb;
+        if (mb.fromBase64Encoding (payload["data"].toString()) && processor.loadSample (v, mb.getData(), mb.getSize(), payload["name"].toString()))
+        {
+            if (auto* p = processor.getState().getParameter ("v" + juce::String (v + 1) + "_machine"))
+                if (static_cast<int> (p->convertFrom0to1 (p->getValue())) != static_cast<int> (dvd::MachineType::Sample))
+                    processor.loadMachine (v, static_cast<int> (dvd::MachineType::Sample));
+            sendFull();
+        }
+        return;
+    }
     if (op == "mod")
     {
         DvdDrumProcessor::VoiceMod m;
@@ -238,6 +252,19 @@ void DvdEditor::sendFull()
     }
     o->setProperty ("params", list);
     o->setProperty ("voices", dvd::kNumVoices);
+    {
+        juce::Array<juce::var> smp;
+        for (int v = 0; v < dvd::kNumVoices; ++v)
+        {
+            auto* e = new juce::DynamicObject();
+            juce::Array<juce::var> pk;
+            for (float x : processor.samplePeaks (v, 48)) pk.add (std::round (x * 100.0f) / 100.0f);
+            e->setProperty ("name", processor.sampleName (v));
+            e->setProperty ("peaks", pk);
+            smp.add (juce::var (e));
+        }
+        o->setProperty ("samples", smp);
+    }
     {
         juce::Array<juce::var> mods;
         for (int v = 0; v < dvd::kNumVoices; ++v)

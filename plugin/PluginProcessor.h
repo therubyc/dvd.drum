@@ -3,6 +3,7 @@
 #include "OscBridge.h"
 #include "dvd/Engine.h"
 
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 
 class DvdDrumProcessor : public juce::AudioProcessor
@@ -52,6 +53,12 @@ public:
     struct VoiceMod { std::array<std::array<float, 16>, 8> steps {}; std::array<float, 8> rnd {}; std::array<int, 16> rat {}; };
     void setMod (int voice, const VoiceMod& m);
     VoiceMod getMod (int voice) const;
+    /** SAMPLE machine: decodes an audio file (WAV/AIFF/FLAC/...) for one voice; false if it cannot be read.
+        Message thread only. The file is kept and saved with the plugin state. */
+    bool loadSample (int voice, const void* data, size_t size, const juce::String& name);
+    juce::String sampleName (int voice) const { return sampleNames[static_cast<size_t> (juce::jlimit (0, dvd::kNumVoices - 1, voice))]; }
+    /** Peak outline of a voice's sample (n points, 0..1) for the editor; empty without a sample. */
+    std::vector<float> samplePeaks (int voice, int n) const;
     /** Loads a kit: all voices, PATCH links and TWIST settings. */
     void loadKit (int index);
 
@@ -91,6 +98,10 @@ private:
     double barStart = 0.0; // sixteenths since song start at block start
     double sampleRateHz = 48000.0, sixteenth = 6000.0;
     juce::Random rng;
+    std::array<std::shared_ptr<dvd::SampleData>, dvd::kNumVoices> samples {};
+    std::array<juce::MemoryBlock, dvd::kNumVoices> sampleFiles {};
+    std::array<juce::String, dvd::kNumVoices> sampleNames {};
+    std::vector<std::pair<double, std::shared_ptr<dvd::SampleData>>> retiredSamples; // kept alive a while after a swap
     std::array<VoiceMod, dvd::kNumVoices> mods {};
     std::array<bool, dvd::kNumVoices> modActive {};
     std::array<std::array<float, 8>, dvd::kNumVoices> modOffset {}; // current per-voice offsets, 0..127 units

@@ -53,3 +53,5 @@ Next:
 - [ ] Font: Inter instead of VT323? Preview: docs/design/font-inter-preview.png (a few tight spots to fix first).
 - [ ] Parameter icons everywhere (tiles, EDIT): the bank cells now use icons for pitch/decay/volume.
 Done in this round: ANALOG instead of ALPHA, tooltip bar, VOL per voice, unusable pages hidden, handles/screws removed.
+
+- SAMPLE machine (done): drop WAV/AIFF/FLAC onto a voice cell or pad; PTCH, DEC, STRT, LEN, TONE, BITS, DRIV; FORWARD/REVERSE; file saved in the project. Later: slices, loop, choke groups.

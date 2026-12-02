@@ -148,7 +148,15 @@ function snareStick(p, v, age, ox, oy, W, H, t, big) {
 }
 // which drawing each machine / variant uses (decided case by case)
 var ARTCHOICE = { DEEP: 'mix', PULSE: 'mix', BOOM: 'mix', SKIN: 'mix', 'SKIN SNARE': 'stick', CLAP: 'mix', SIX: 'abstract', CYM: 'mix', 'CYM RIDE': 'old', METAL: 'mix', CHIP: 'mix', PING: 'mix' };
+// SAMPLE: the waveform of the loaded file, mirrored around the middle; without a file a drop hint
+function smplArt(p, v, age, ox, oy, W, H, t) {
+  var s = D && D.samples && D.samples[v.i], pk = s && s.peaks, mid = oy + H / 2, x, y;
+  if (!pk || !pk.length) { for (x = ox + 2; x < ox + W - 2; x += 3) { p.set(x, oy + 2, C.dim); p.set(x, oy + H - 3, C.dim); } for (y = 0; y < H * 0.3; y++) { p.set(ox + W / 2, oy + H * 0.25 + y, C.ink); } for (x = -3; x <= 3; x++) p.set(ox + W / 2 + x, oy + H * 0.55 - Math.abs(x), C.ink); return; }
+  var head = Math.min(1, age * 1.5);
+  for (x = 0; x < W; x++) { var a = pk[Math.min(pk.length - 1, Math.floor(x / W * pk.length))] * (H / 2 - 2); for (y = -a; y <= a; y++) p.set(ox + x, mid + y, x / W < head ? C.acc : C.ink); }
+}
 function artFor(p, v, age, ox, oy, W, H, t, big) {
+  if (v.m === 'SMPL') { smplArt(p, v, age, ox, oy, W, H, t); return; }
   var c = ARTCHOICE[v.m + ' ' + v.type] || ARTCHOICE[v.m] || 'mix';
   if (c === 'stick') snareStick(p, v, age, ox + (W - Math.min(W, H * 1.6)) / 2, oy, Math.min(W, H * 1.6), H, t, big);
   else if (c === 'abstract') art2(p, v, age, ox, oy, W, H, t, big);
