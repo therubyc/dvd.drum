@@ -29,10 +29,15 @@ Functions:
 - [ ] FILL (and the other modes): only every N bars (1/2/4/8), plus an optional 16-step gate sequencer.
 - [ ] MORPH corners raise TWIST automatically (option).
 - [ ] At least 20 kits, kit bar that folds out.
+- [ ] CLASSIC character mode for all machine types, hi-hats first: the sound of classic drum machines in the
+      spirit of 909- and Jomox-style hats/cymbals (square-bank metal through band-pass, short sample-like
+      attack, open/closed choke). Own implementation, our own names in the UI. Could live as a per-voice switch
+      or as one more variant per machine; the ANALOG path (docs/ANALOG-PATH.md) can share the filters.
 Look (current UI, small steps):
 - [ ] FIREWORKS: one box per voice with connecting lines; only loud moments may leave the box, drawn with a
       difference (XOR) effect so it is clear they come from elsewhere. Rendering variety after dvd.layer
-      (polar patterns per type, Bayer-dithered fills, dashed strokes, accent highlights, per-parameter displays).
+      (polar patterns per type, Bayer-dithered fills, dashed strokes, accent highlights, per-parameter displays)
+      and dvd.vox (to check once it is pushed).
 - [ ] TYPE as icons instead of text; machine icon opens a picker window with all machines as icons, grouped.
 - [ ] Shape language of the dvd. plugins (dvd.layer / dvd.fx) for icons and displays.
 - [ ] ALLE and RIBBON visibly linked.
