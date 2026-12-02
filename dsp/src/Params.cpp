@@ -497,8 +497,8 @@ Kit makeKit (int index)
             set (5, M::Skin, 7, { { "ptch", 26 }, { "dec", 60 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
             set (6, M::Skin, 7, { { "ptch", 38 }, { "dec", 55 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
             set (7, M::Skin, 7, { { "ptch", 50 }, { "dec", 50 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
-            set (8, M::Six, 3, {});
-            set (9, M::Six, 4, {});
+            set (8, M::Six, 5, {});
+            set (9, M::Six, 6, {});
             set (10, M::Cym, 5, {});
             set (11, M::Cym, 6, {});
             set (12, M::Metal, 1, {});

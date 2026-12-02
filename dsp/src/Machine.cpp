@@ -15,15 +15,35 @@ namespace
     // The sample is our own: inharmonic square partials (cymbal-like ratios) plus resonant noise,
     // made once and deterministically.
     constexpr double kRomRate = 32000.0;
+    // RBJ biquad in double, only for building the ROM
+    struct Bq
+    {
+        double b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0, z1 = 0, z2 = 0;
+        static Bq make (int kind, double f, double q, double gainDb = 0.0) // 0 HP, 1 LP, 2 peak
+        {
+            const double w = 2.0 * 3.14159265358979 * f / kRomRate, c = std::cos (w), al = std::sin (w) / (2.0 * q), A = std::pow (10.0, gainDb / 40.0);
+            Bq r; double a0 = 1;
+            if (kind == 0) { r.b0 = (1 + c) / 2; r.b1 = -(1 + c); r.b2 = (1 + c) / 2; a0 = 1 + al; r.a1 = -2 * c; r.a2 = 1 - al; }
+            else if (kind == 1) { r.b0 = (1 - c) / 2; r.b1 = 1 - c; r.b2 = (1 - c) / 2; a0 = 1 + al; r.a1 = -2 * c; r.a2 = 1 - al; }
+            else { r.b0 = 1 + al * A; r.b1 = -2 * c; r.b2 = 1 - al * A; a0 = 1 + al / A; r.a1 = -2 * c; r.a2 = 1 - al / A; }
+            r.b0 /= a0; r.b1 /= a0; r.b2 /= a0; r.a1 /= a0; r.a2 /= a0; return r;
+        }
+        double tick (double x) { const double y = b0 * x + z1; z1 = b1 * x - a1 * y + z2; z2 = b2 * x - a2 * y; return y; }
+    };
+
+    // The ROM of the SIX ROM hats: like the classic drum machines, a short metal sample stored at
+    // 6 bits / 32 kHz and played back raw; the envelope comes later, from an analog-style VCA.
+    // The sample is our own: mostly noise plus many inharmonic square partials, shaped to the
+    // band profile measured on classic hats (broad 1-6 kHz body, falling above 8 kHz), soft 3 ms attack.
     const std::vector<float>& romHat()
     {
         static const std::vector<float> rom = [] {
             const int n = static_cast<int> (kRomRate); // 1 s
             std::vector<float> x (static_cast<size_t> (n));
-            static constexpr std::array<double, 10> f { 3150, 4320, 5810, 6730, 7990, 9180, 10430, 11870, 13100, 14600 };
+            static constexpr std::array<double, 16> f { 1210, 1630, 2050, 2470, 2910, 3390, 3870, 4420, 5010, 5630, 6290, 7040, 7810, 8690, 9620, 10700 };
+            Bq eq[] = { Bq::make (0, 850.0, 0.7), Bq::make (0, 850.0, 0.7), Bq::make (1, 10500.0, 0.6), Bq::make (2, 3150.0, 1.2, 2.0), Bq::make (2, 6300.0, 1.5, 1.5) };
             uint32_t seed = 0x9e3779b9u;
-            double n1 = 0.0, n2 = 0.0, hp = 0.0, prev = 0.0, peak = 0.0;
-            const double w = 2.0 * 3.14159265358979 * 8200.0 / kRomRate, r = 0.93;
+            double peak = 0.0;
             for (int i = 0; i < n; ++i)
             {
                 const double t = i / kRomRate;
@@ -31,16 +51,15 @@ namespace
                 for (size_t k = 0; k < f.size(); ++k)
                 {
                     const double ph = std::fmod (f[k] * t + 0.137 * static_cast<double> (k * k), 1.0);
-                    metal += (ph < 0.5 ? 1.0 : -1.0) * std::exp (-t / (0.45 - 0.03 * static_cast<double> (k))) / static_cast<double> (1 + k / 3);
+                    metal += (ph < 0.5 ? 1.0 : -1.0) * std::exp (-t / (0.6 - 0.025 * static_cast<double> (k)));
                 }
                 seed = seed * 1664525u + 1013904223u;
                 const double wn = static_cast<double> (seed >> 8) / 8388608.0 - 1.0;
-                const double res = wn + 2.0 * r * std::cos (w) * n1 - r * r * n2; // resonant noise around 8 kHz
-                n2 = n1; n1 = res;
-                double v = (0.12 * metal + 0.35 * res * 0.08) * std::exp (-t / 0.5) * std::min (1.0, t / 0.0008);
-                hp = 0.88 * (hp + v - prev); prev = v; // remove the low end
-                x[static_cast<size_t> (i)] = static_cast<float> (hp);
-                peak = std::max (peak, std::abs (hp));
+                double v = (0.035 * metal + 1.0 * wn) * std::exp (-t / 0.45) * std::min (1.0, t / 0.002);
+                for (auto& q : eq)
+                    v = q.tick (v);
+                x[static_cast<size_t> (i)] = static_cast<float> (v);
+                peak = std::max (peak, std::abs (v));
             }
             for (auto& v : x) // normalise and store at 6 bits
                 v = std::round (v / static_cast<float> (peak) * 31.0f) / 31.0f;
@@ -269,7 +288,7 @@ void MachineVoice::updateDerived()
             else if (classic_) // classic drum-machine hats: short closed, longer open
                 seconds = variant_ == 3 ? 0.025f + d * 0.09f : 0.18f + d * 0.9f;
             else if (rom_)
-                seconds = variant_ == 5 ? 0.03f + d * 0.12f : 0.25f + d * 1.0f;
+                seconds = variant_ == 5 ? 0.03f + d * 0.12f : 0.3f + d * 1.2f;
             else if (! cym)
                 seconds = variant_ == 0 ? 0.02f + d * 0.12f : variant_ == 1 ? 0.06f + d * 0.25f : 0.2f + d * 1.2f;
             else
@@ -286,8 +305,8 @@ void MachineVoice::updateDerived()
             {
                 // PTCH = playback rate, BPF = tone (low-pass), TONE = high-pass, METL = bits (3..6), DRIV = drive
                 romInc_ = kRomRate / sr * static_cast<double> (expMap (p[0], 0.7f, 1.4f));
-                bp_.setCutoff (sr, std::min (expMap (p[3], 4000.0f, 16000.0f), static_cast<float> (sr) * 0.45f), 0.7f);
-                hp_.setCutoff (sr, expMap (p[2], 1500.0f, 8000.0f), 0.7f);
+                bp_.setCutoff (sr, std::min (expMap (p[3], 5000.0f, 22000.0f) * (variant_ == 6 ? 1.6f : 1.0f), static_cast<float> (sr) * 0.45f), 0.7f); // the open hat is brighter
+                hp_.setCutoff (sr, expMap (p[2], 200.0f, 2500.0f), 0.7f);
                 romSteps_ = std::exp2 (std::round (3.0f + 3.0f * norm127 (p[5]))) * 0.5f - 1.0f;
                 romGain_ = 1.4f;
             }
