@@ -29,7 +29,7 @@ Functions:
 - [x] Bar gate: per TWIST mode four dots = bars 1-4 of a 4-bar cycle (all on = every bar). Per-sixteenth gate: later.
 - [x] MORPH corners raise TWIST automatically (option).
 - [x] At least 20 kits, kit bar that folds out.
-- [ ] CLASSIC character mode for all machine types, hi-hats first: the sound of classic drum machines in the
+- [~] CLASSIC character mode for all machine types, hi-hats first (done: SIX CL CLOSED / CL OPEN; next: cymbals, kick, snare, toms, clap): the sound of classic drum machines in the
       spirit of 909- and Jomox-style hats/cymbals (square-bank metal through band-pass, short sample-like
       attack, open/closed choke). Own implementation, our own names in the UI. Could live as a per-voice switch
       or as one more variant per machine; the ANALOG path (docs/ANALOG-PATH.md) can share the filters.
@@ -50,4 +50,6 @@ Next:
 - [x] PATCH made readable: cables drawn between the voices themselves (in the voice row and the fireworks), coloured
       and labelled by type, arrows source -> target; hovering a row highlights its cable.
 - [x] Per-step variation = the MOD page, now in the engine (per step per parameter, random spread, step ratchet; saved with the project).
+- [ ] Font: Inter instead of VT323? Preview: docs/design/font-inter-preview.png (a few tight spots to fix first).
+- [ ] Parameter icons everywhere (tiles, EDIT): the bank cells now use icons for pitch/decay/volume.
 Done in this round: ANALOG instead of ALPHA, tooltip bar, VOL per voice, unusable pages hidden, handles/screws removed.

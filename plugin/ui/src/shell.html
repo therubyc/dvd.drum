@@ -56,6 +56,10 @@ canvas{image-rendering:pixelated;display:block}
 .vc.sel .val .b i{background:var(--paper)}
 .vc .mach{font-size:13px;line-height:1;opacity:.7;white-space:nowrap;overflow:hidden}
 .vc .pic{border:2px solid currentColor}
+.cr{display:grid;grid-template-columns:12px 1fr;gap:5px;align-items:center;height:11px;cursor:ew-resize;touch-action:none}
+.cr svg{width:12px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;overflow:visible}
+.cr .b{height:5px;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px);position:relative;opacity:.9}
+.cr .b i{position:absolute;left:0;top:-1px;bottom:-1px;background:currentColor}.cr.dis{opacity:.25}
 /* edit tiles */
 .tl{border:2px solid var(--ink);display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:5px;cursor:ns-resize;position:relative;touch-action:none;min-width:0;min-height:0;box-sizing:border-box}
 .tl .top{display:flex;justify-content:space-between;font-size:17px;line-height:1}
@@ -165,7 +169,7 @@ canvas{image-rendering:pixelated;display:block}
   <!-- banks + master -->
   <div class="row" style="grid-template-columns:repeat(4,1fr) 262px" id="banks"></div>
   <!-- firework -->
-  <div class="scr" style="margin-top:-12px;border-top:0"><div class="box" style="flex-grow:1;border:0"><canvas id="fw"></canvas></div></div>
+  <div class="scr" style="margin-top:-12px;border:0;background:transparent"><div class="box" style="flex-grow:1;border:0"><canvas id="fw"></canvas></div></div>
   <!-- edit + play -->
   <div class="row" style="grid-template-columns:minmax(0,1fr) 452px">
     <div class="scr main" id="edit">

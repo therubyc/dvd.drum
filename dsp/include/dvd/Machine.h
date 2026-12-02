@@ -93,7 +93,8 @@ private:
     std::array<float, 6> sqInc_ {};
     std::array<double, 3> bellPhase_ {};
     std::array<float, 3> bellInc_ {};
-    Svf bp_, hp_;
+    Svf bp_, hp_, bp2_;
+    bool classic_ = false; // SIX CL CLOSED / CL OPEN: two bands, click, 6-bit grit
     float metal_ = 1.0f, bellAmp_ = 0.0f, bellEnv_ = 0.0f, bellCoef_ = 0.0f, shimInc_ = 0.0f, shimDepth_ = 0.0f, shimPhase_ = 0.0f;
     float attackEnv_ = 1.0f, attackCoef_ = 0.0f, metalGain_ = 1.0f;
     bool china_ = false;

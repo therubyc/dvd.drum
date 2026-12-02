@@ -56,6 +56,10 @@ canvas{image-rendering:pixelated;display:block}
 .vc.sel .val .b i{background:var(--paper)}
 .vc .mach{font-size:13px;line-height:1;opacity:.7;white-space:nowrap;overflow:hidden}
 .vc .pic{border:2px solid currentColor}
+.cr{display:grid;grid-template-columns:12px 1fr;gap:5px;align-items:center;height:11px;cursor:ew-resize;touch-action:none}
+.cr svg{width:12px;height:10px;stroke:currentColor;stroke-width:1.6;fill:none;overflow:visible}
+.cr .b{height:5px;background:repeating-linear-gradient(90deg,currentColor 0 1px,transparent 1px 3px);position:relative;opacity:.9}
+.cr .b i{position:absolute;left:0;top:-1px;bottom:-1px;background:currentColor}.cr.dis{opacity:.25}
 /* edit tiles */
 .tl{border:2px solid var(--ink);display:flex;flex-direction:column;align-items:stretch;gap:3px;padding:5px;cursor:ns-resize;position:relative;touch-action:none;min-width:0;min-height:0;box-sizing:border-box}
 .tl .top{display:flex;justify-content:space-between;font-size:17px;line-height:1}
@@ -165,7 +169,7 @@ canvas{image-rendering:pixelated;display:block}
   <!-- banks + master -->
   <div class="row" style="grid-template-columns:repeat(4,1fr) 262px" id="banks"></div>
   <!-- firework -->
-  <div class="scr" style="margin-top:-12px;border-top:0"><div class="box" style="flex-grow:1;border:0"><canvas id="fw"></canvas></div></div>
+  <div class="scr" style="margin-top:-12px;border:0;background:transparent"><div class="box" style="flex-grow:1;border:0"><canvas id="fw"></canvas></div></div>
   <!-- edit + play -->
   <div class="row" style="grid-template-columns:minmax(0,1fr) 452px">
     <div class="scr main" id="edit">
@@ -976,6 +980,15 @@ function valRow(parent, idFn, labFn, fmt, big) {
   r.ondblclick = function (ev) { ev.stopPropagation(); var id = idFn(); if (id) setDefault(id); };
   parent.appendChild(r); var o = { el: r, idFn: idFn, labFn: labFn, fmt: fmt }; VALS.push(o); return o;
 }
+var ICO = { pitch: '<path d="M0 6 Q2 0 4 5 T8 5 T12 3"/>', decay: '<path d="M1 1 V9 H12 Q4 8 1 1Z" fill="currentColor"/>', vol: '<path d="M0 3h3l4-3v10l-4-3H0z" fill="currentColor"/><path d="M9 2q3 3 0 6"/>' };
+var CRS = [];
+function compactRow(parent, idFn, icon, name) {
+  var r = mk('div', 'cr', '<svg viewBox="0 0 12 10">' + ICO[icon] + '</svg><div class="b"><i></i></div>');
+  r.onpointerdown = function (ev) { ev.stopPropagation(); var id = idFn(); if (id) grab(ev, id, 120); };
+  r.ondblclick = function (ev) { ev.stopPropagation(); var id = idFn(); if (id) setDefault(id); };
+  r.dataset.tip = name + ': ziehen \u00e4ndert, Doppelklick = Grundwert.';
+  parent.appendChild(r); CRS.push({ el: r, idFn: idFn, bar: r.querySelector('i') });
+}
 function drawVal(o) { var id = o.idFn(); o.el.classList.toggle('dis', !id); o.el.children[0].textContent = o.labFn(); o.el.children[1].textContent = id ? (o.fmt ? o.fmt(id) : Math.round(val(id))) : '--'; o.el.children[2].firstChild.style.width = (id ? norm(id) * 100 : 0) + '%'; }
 function grab(ev, id, sc) { ev.preventDefault(); send({ op: 'begin', id: id }); drag = { kind: 'val', id: id, x: ev.clientX, y: ev.clientY, start: norm(id), scale: sc, step: /_machine$|_type$|master_mode|osc_enabled/.test(id) || (RG[id] && RG[id].max === 127) }; }
 
@@ -984,14 +997,16 @@ function build() {
   var banks = $('banks');
   for (var b = 0; b < 4; b++) {
     var sc = mk('div', 'scr'); sc.innerHTML = '<div class="bar"><i style="background:' + BANKCOL[b] + '"></i><span>' + 'ABCD'[b] + ' ' + BANKNAME[b].toUpperCase() + '</span><span class="sp"></span><span style="font-size:15px">' + noteName(b * 4) + '-' + noteName(b * 4 + 3) + '</span></div>';
-    var body = mk('div'); body.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;flex-grow:1;min-height:0';
+    var body = mk('div'); body.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;flex-grow:1;min-height:0;align-items:start';
     for (var j = 0; j < 4; j++) (function (i) {
       var v = mk('div', 'vc'); v.id = 'v' + i;
       var nm = mk('span', 'nm'); nm.id = 'nm' + i; nm.style.background = BANKCOL[bankOf(i)]; v.appendChild(nm);
-      var pic = mk('div', 'box pic'); pic.style.height = '38px'; pic.style.flexShrink = '0'; var c = mk('canvas'); c.id = 'pic' + i; pic.appendChild(c); v.appendChild(pic);
-      var ms = mk('span', 'mach'); ms.id = 'mach' + i; v.appendChild(ms);
-      for (var k = 0; k < 3; k++) (function (k) { valRow(v, function () { return stripId2(i, k); }, function () { var info = mInfo(i), idx = [info.pitch, info.decay, info.modify][k]; return idx >= 0 ? info.params[idx] : '--'; }); })(k);
-      valRow(v, function () { return vid(i, 'vol'); }, function () { return 'VOL'; });
+      var pic = mk('div', 'box pic'); pic.style.height = '44px'; pic.style.flexShrink = '0'; var c = mk('canvas'); c.id = 'pic' + i; pic.appendChild(c); v.appendChild(pic);
+      var ms = mk('span', 'mach'); ms.id = 'mach' + i; ms.style.display = 'none'; v.appendChild(ms);
+      // three compact rows with icons instead of names: pitch, decay, volume (the rest lives in EDIT)
+      compactRow(v, function () { return stripId2(i, 0); }, 'pitch', 'TONH\u00d6HE');
+      compactRow(v, function () { return stripId2(i, 1); }, 'decay', 'L\u00c4NGE');
+      compactRow(v, function () { return vid(i, 'vol'); }, 'vol', 'LAUTST\u00c4RKE');
       v.onpointerdown = function () { sel = i; focus = mInfo(i).modify >= 0 ? mInfo(i).modify : 0; trig2(i, 0.85); dirty = true; };
       body.appendChild(v);
     })(b * 4 + j);
@@ -1189,6 +1204,10 @@ function fwLanes(w) {
   for (var i = 0; i < 16; i++) { var r = $('v' + i).getBoundingClientRect(); L.push([Math.round((r.left - fr.left) * f), Math.round((r.right - fr.left) * f)]); }
   var m = $('banks').lastElementChild.getBoundingClientRect(); FW.master = [Math.round((m.left - fr.left) * f), Math.round((m.right - fr.left) * f)];
   FW.lanes = L;
+  // field per column: 0..3 = bank, 4 = MASTER, -1 = gap
+  FW.field = new Int8Array(w).fill(-1);
+  for (var b = 0; b < 4; b++) for (var x = Math.max(0, L[b * 4][0]); x < Math.min(w, L[b * 4 + 3][1]); x++) FW.field[x] = b;
+  for (var x2 = Math.max(0, FW.master[0]); x2 < Math.min(w, FW.master[1]); x2++) FW.field[x2] = 4;
 }
 function ln(x0, y0, x1, y1, step) { var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (var k = 0; k <= n; k += (step || 1)) tg(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n); }
 function el2(cx, cy, rx, ry, step) { var n = Math.max(12, Math.round((rx + ry) * 2.2)); for (var k = 0; k < n; k += (step || 1)) { var a = k / n * TAU; tg(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); } }
@@ -1230,15 +1249,18 @@ function drawFW(p, w, h) {
   });
   FW.col = -1; FW.clip = null;
   for (var i = 0; i < 16; i++) FW.energy[i] *= 0.985;
-  var CC = BANKCOL.map(hx);
+  // fields in the bank colour (MASTER black), figures in white; what breaks out of its field inverts
+  var BG = BANKCOL.map(hx).concat([hx('#141414')]), WH = hx('#ffffff'), INK = hx('#141414');
   for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
-    var k = y * w + x, c = FW.cbits[k] ? (FW.bits[k] ? C.ink : CC[FW.cbits[k] - 1]) : FW.bits[k] ? C.ink : null;
-    if (FW.xbits[k]) c = c === null ? C.ink : C.bg; // difference: what comes from elsewhere inverts what is there
-    if (c !== null) p.set(x, y, c);
+    var f = FW.field[x], k = y * w + x;
+    if (f < 0) { p.set(x, y, 0); continue; }
+    var fig = FW.bits[k] || FW.cbits[k], c = fig ? WH : BG[f];
+    if (FW.xbits[k]) c = fig ? BG[f] : (f === 4 ? WH : INK);
+    if (y === h - 1 || x === 0 || FW.field[x - 1] !== f || x === w - 1 || FW.field[x + 1] !== f) c = INK; // field frame
+    p.set(x, y, c);
   }
-  // field borders: dotted inside a bank, solid between banks and around MASTER
-  FW.lanes.forEach(function (L, i) { if (i % 4) { for (var y = 0; y < h; y += 3) p.set(L[0] - 1, y, C.lg); } });
-  [FW.master[0] - 2, FW.master[1]].forEach(function (x) { for (var y = 0; y < h; y++) p.set(x, y, C.ink); });
+  // dotted lane dividers inside a bank
+  FW.lanes.forEach(function (L, i) { if (i % 4) for (var y = 1; y < h - 1; y += 3) p.set(L[0] - 1, y, WH); });
 }
 
 // ---- edit pages ----------------------------------------------------------------------------------------
@@ -1284,18 +1306,22 @@ var LINKC = ['#000000', '#141414', '#e62b25', '#1730e6', '#e0861b', '#c22fc2', '
 function rel(el) { var r = el.getBoundingClientRect(), f = $('fit').getBoundingClientRect(); return { x: (r.left - f.left) / scale, y: (r.top - f.top) / scale, w: r.width / scale, h: r.height / scale }; }
 function drawCables() {
   var svg = $('cables'); if (!svg || !RG.pt_type1 || !$('v0')) return;
-  var fw = rel($('fw')), h = '', on = page === 5, n = 0;
+  var h = '', on = page === 5, idx = 0;
   for (var k = 1; k <= 8; k++) {
     var ty = Math.round(val('pt_type' + k)); if (!ty) continue;
-    var a = Math.round(val('pt_src' + k)) - 1, b = Math.round(val('pt_dst' + k)) - 1; if (a === b) continue; n++;
-    var ra = rel($('v' + a)), rb = rel($('v' + b)), x1 = ra.x + ra.w / 2, x2 = rb.x + rb.w / 2, y0 = ra.y + ra.h - 6, y2 = rb.y + rb.h - 4;
-    var dip = fw.y + 18 + (k - 1) * 7, col = LINKC[ty], hot = hoverLink === k, op = hot ? 1 : on ? 0.9 : 0.35, w = hot ? 4 : 2.5;
-    var d = 'M' + x1 + ',' + y0 + ' C' + x1 + ',' + (dip + 10) + ' ' + x2 + ',' + (dip + 10) + ' ' + x2 + ',' + (y2 + 6);
-    h += '<path id="cab' + k + '" d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" opacity="' + op + '"' + (ty === 2 ? ' stroke-dasharray="6 4"' : '') + '/>';
-    h += '<path d="M' + (x2 - 6) + ',' + (y2 + 12) + ' L' + x2 + ',' + (y2 + 2) + ' L' + (x2 + 6) + ',' + (y2 + 12) + 'Z" fill="' + col + '" opacity="' + op + '"/>';
-    h += '<circle cx="' + x1 + '" cy="' + y0 + '" r="4" fill="#fff" stroke="' + col + '" stroke-width="2" opacity="' + op + '"/>';
-    if (on || hot) { var lx = (x1 + x2) / 2, ly = dip + 6, lab = LINKT[ty] + ' ' + Math.round(val('pt_amt' + k) * 100), lw = lab.length * 8 + 10;
-      h += '<rect x="' + (lx - lw / 2) + '" y="' + (ly - 9) + '" width="' + lw + '" height="17" fill="' + col + '" opacity="' + op + '"/><text x="' + lx + '" y="' + (ly + 4) + '" fill="#fff" font-family="VT323,monospace" font-size="16" text-anchor="middle" opacity="' + op + '">' + lab + '</text>'; }
+    var a = Math.round(val('pt_src' + k)) - 1, b = Math.round(val('pt_dst' + k)) - 1; if (a === b) continue;
+    // right-angled: down out of the source cell, along its own track in the free space under the voices, up into the target
+    var ca = rel($('v' + a)), cb = rel($('v' + b)), pa = rel($('v' + a).closest('.scr')), pb = rel($('v' + b).closest('.scr'));
+    var off = (idx % 3 - 1) * 5, x1 = Math.round(ca.x + ca.w / 2 + off), x2 = Math.round(cb.x + cb.w / 2 - off);
+    var floor = Math.min(pa.y + pa.h, pb.y + pb.h) - 7, ty0 = floor - idx * 6, y1 = ca.y + ca.h + 1, y2 = cb.y + cb.h + 1;
+    var col = LINKC[ty], hot = hoverLink === k, op = hot ? 1 : on ? 0.95 : 0.5, w = hot ? 4 : 2.5;
+    var d = 'M' + x1 + ',' + y1 + ' V' + ty0 + ' H' + x2 + ' V' + (y2 + 7);
+    h += '<path id="cab' + k + '" d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" stroke-linejoin="miter" opacity="' + op + '"' + (ty === 2 ? ' stroke-dasharray="5 3"' : '') + '/>';
+    h += '<path d="M' + (x2 - 5) + ',' + (y2 + 9) + ' L' + x2 + ',' + (y2 + 1) + ' L' + (x2 + 5) + ',' + (y2 + 9) + 'Z" fill="' + col + '" opacity="' + op + '"/>';
+    h += '<rect x="' + (x1 - 3) + '" y="' + (y1 - 1) + '" width="6" height="4" fill="' + col + '" opacity="' + op + '"/>';
+    if (on || hot) { var lx = (x1 + x2) / 2, lab = LINKT[ty] + ' ' + Math.round(val('pt_amt' + k) * 100), lw = lab.length * 7 + 8;
+      h += '<rect x="' + (lx - lw / 2) + '" y="' + (ty0 - 7) + '" width="' + lw + '" height="13" fill="' + col + '" opacity="' + op + '"/><text x="' + lx + '" y="' + (ty0 + 4) + '" fill="#fff" font-family="VT323,monospace" font-size="14" text-anchor="middle" opacity="' + op + '">' + lab + '</text>'; }
+    idx++;
   }
   h += '<g id="cdots"></g>'; svg.innerHTML = h;
 }
@@ -1384,6 +1410,7 @@ function refresh() {
   var info = mInfo(sel), name = voiceName(sel);
   for (var i = 0; i < 16; i++) { $('v' + i).classList.toggle('sel', i === sel); var nm = voiceName(i); if ($('nm' + i).textContent !== nm) $('nm' + i).textContent = nm; var mi = mInfo(i), vn = variantOf(i), mt = mi.name + (mi.variants.length > 1 && mi.name.indexOf(vn) < 0 ? ' ' + vn : ''); if ($('mach' + i).textContent !== mt) $('mach' + i).textContent = mt; }
   VALS.forEach(drawVal);
+  CRS.forEach(function (o) { var id = o.idFn(); o.el.classList.toggle('dis', !id); o.bar.style.width = (id ? norm(id) * 100 : 0) + '%'; });
   var mm = Math.round(val('master_mode')); Array.prototype.forEach.call(UI.mtabs, function (s, k) { s.classList.toggle('on', k === mm); }); $('mmode').textContent = D.masterModes[mm]; $('polV').textContent = Math.round(norm('master_polish') * 100);
   $('editTitle').textContent = (sel < 9 ? '0' : '') + (sel + 1) + ' ' + name; $('editDot').style.background = BANKCOL[bankOf(sel)]; $('edit').style.setProperty('--acc', BANKCOL[bankOf(sel)]); $('editMach').textContent = info.name + (info.variants.length > 1 ? ' \u00b7 ' + variantOf(sel) : '') + ' \u00b7 ' + PAGES5[page];
   Array.prototype.forEach.call($('pages').children, function (s, k) { s.classList.toggle('on', k === page); });

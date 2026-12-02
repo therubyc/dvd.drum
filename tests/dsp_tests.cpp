@@ -471,6 +471,16 @@ int main()
         check (bad == 0, "kits use only existing parameter names (" + std::to_string (bad) + " unknown)");
     }
 
+    {
+        // SIX classic hats: bright, short when closed, longer when open, stays in range
+        auto run = [] (int variant) { return renderVoice ([variant] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Six); p.variant = variant; }, 1.5); };
+        const auto c = run (3), o = run (4);
+        bool fin = true; for (float v : c.l) fin = fin && std::isfinite (v) && std::abs (v) <= 1.5f;
+        const double fc = zeroCrossingHz (c.l, 0, 1200);
+        check (fin && peakAbs (c.l) > 0.05f && fc > 3000.0, "SIX CL CLOSED is bright (" + std::to_string (fc) + " Hz, peak " + std::to_string (peakAbs (c.l)) + (fin ? "" : ", NOT FINITE") + ")");
+        check (rms (o.l, 9600, 24000) > 4.0 * rms (c.l, 9600, 24000) + 1.0e-6, "SIX CL OPEN rings longer than CL CLOSED");
+    }
+
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

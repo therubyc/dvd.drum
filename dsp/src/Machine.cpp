@@ -216,7 +216,10 @@ void MachineVoice::updateDerived()
                 sqInc_[static_cast<size_t> (k)] = (cym ? plates : hats)[static_cast<size_t> (k)] * scale * (1.0f + (static_cast<float> (k) - 2.5f) * spread * 0.05f) / static_cast<float> (sr);
             const float d = norm127 (p[1]), choke = norm127 (p[6]);
             float seconds;
-            if (! cym)
+            classic_ = ! cym && variant_ >= 3;
+            if (classic_) // classic drum-machine hats: short closed, longer open
+                seconds = variant_ == 3 ? 0.025f + d * 0.09f : 0.18f + d * 0.9f;
+            else if (! cym)
                 seconds = variant_ == 0 ? 0.02f + d * 0.12f : variant_ == 1 ? 0.06f + d * 0.25f : 0.2f + d * 1.2f;
             else
             {
@@ -228,6 +231,16 @@ void MachineVoice::updateDerived()
             hp_.setCutoff (sr, cym ? expMap (p[5], 1500.0f, 9000.0f) : expMap (p[2], 2000.0f, 12000.0f), 0.7f);
             bp_.setCutoff (sr, std::min (cym ? (variant_ == 1 ? 8000.0f : 6000.0f) : expMap (p[3], 3000.0f, 14000.0f), static_cast<float> (sr) * 0.45f), cym ? 0.7f : 1.5f);
             metal_ = cym ? 0.65f : norm127 (p[5]);
+            if (classic_)
+            {
+                // two bright bands instead of one, a steeper high-pass, a short noise click on the attack
+                const float centre = expMap (p[3], 0.7f, 1.4f);
+                bp_.setCutoff (sr, std::min (7200.0f * centre, static_cast<float> (sr) * 0.45f), 3.0f);
+                bp2_.setCutoff (sr, std::min (10400.0f * centre, static_cast<float> (sr) * 0.45f), 3.0f);
+                hp_.setCutoff (sr, expMap (p[2], 4000.0f, 9000.0f), 0.7f);
+                metal_ = 0.75f + 0.25f * norm127 (p[5]);
+                clickCoef_ = decayCoef (0.0025f, sr);
+            }
             bellAmp_ = cym ? norm127 (p[2]) * (variant_ == 4 ? 1.5f : variant_ == 0 ? 0.8f : 0.3f) : 0.0f;
             for (int k = 0; k < 3; ++k)
                 bellInc_[static_cast<size_t> (k)] = 700.0f * scale * std::array<float, 3> { 1.0f, 2.76f, 5.4f }[static_cast<size_t> (k)] / static_cast<float> (sr);
@@ -338,6 +351,7 @@ void MachineVoice::trigger (float velocity, float semitones)
     if (type_ == MachineType::Boom)
         amp_ = velocity_ * (1.0f + accent_ * 0.6f);
     bp_.reset();
+    bp2_.reset();
     hp_.reset();
     bellPhase_.fill (0.0);
     bellEnv_ = 1.0f;
@@ -613,7 +627,15 @@ float MachineVoice::process()
             }
             float l, b, h;
             bp_.tick (x, l, b, h);
-            x = hp_.highpass (b) * metalGain_;
+            if (classic_)
+            {
+                float l2, b2, h2;
+                bp2_.tick (x, l2, b2, h2);
+                x = hp_.highpass (b + 0.8f * b2) * metalGain_ + n * clickEnv_ * 0.4f;
+                clickEnv_ *= clickCoef_;
+            }
+            else
+                x = hp_.highpass (b) * metalGain_;
             if (bellAmp_ > 0.0f)
             {
                 float bell = 0.0f;
@@ -633,6 +655,8 @@ float MachineVoice::process()
                 x *= attackEnv_;
             }
             y = std::tanh (driveK_ * x * amp_) * driveNorm_;
+            if (classic_)
+                y = std::round (y * 0.55f * 32.0f) * (1.0f / 32.0f); // 6-bit grit, level like the other hats
             amp_ *= ampCoef_;
             if (amp_ < kSilence)
                 active_ = false;
