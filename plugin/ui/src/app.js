@@ -389,6 +389,11 @@ function rel(el) { var r = el.getBoundingClientRect(), f = $('fit').getBoundingC
 function drawCables() {
   var svg = $('cables'); if (!svg || !RG.pt_type1 || !$('ch0')) return;
   var h = '', on = page === 5, idx = 0;
+  // the cable display: one dark strip across all four banks, between the names and the parameters
+  var c0 = rel($('ch0')), b0 = rel($('banks').children[0]), b3 = rel($('banks').children[3]), dx0 = b0.x + 4, dx1 = b3.x + b3.w - 4, dy0 = c0.y, dy1 = c0.y + c0.h;
+  h += '<rect x="' + dx0 + '" y="' + dy0 + '" width="' + (dx1 - dx0) + '" height="' + (dy1 - dy0) + '" fill="#161616" stroke="#000" stroke-width="2"/>';
+  for (var gx = dx0 + 6; gx < dx1; gx += 8) for (var gy = dy0 + 5; gy < dy1 - 2; gy += 8) h += '<rect x="' + gx + '" y="' + gy + '" width="1" height="1" fill="#3c3c3a"/>';
+  for (var vi = 0; vi < 16; vi++) { var cv = rel($('ch' + vi)); h += '<rect x="' + (cv.x + cv.w / 2 - 3) + '" y="' + (dy1 - 3) + '" width="6" height="3" fill="' + BANKCOL[bankOf(vi)] + '"/>'; }
   for (var k = 1; k <= 8; k++) {
     var ty = Math.round(val('pt_type' + k)); if (!ty) continue;
     var a = Math.round(val('pt_src' + k)) - 1, b = Math.round(val('pt_dst' + k)) - 1; if (a === b) continue;
