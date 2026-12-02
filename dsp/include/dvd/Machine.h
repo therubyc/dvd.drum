@@ -98,7 +98,7 @@ private:
     // SIX ROM CLOSED / ROM OPEN: a 6-bit, 32 kHz metal sample (made once, our own) through an analog VCA
     bool rom_ = false;
     double romPos_ = 0.0, romInc_ = 1.0;
-    float romSteps_ = 31.0f, romGain_ = 1.0f;
+    float romSteps_ = 31.0f, romGain_ = 1.0f, romLpEnd_ = 0.7f, romLpCoef_ = 0.99f, romBright_ = 1.0f, romLp1_ = 0.0f, romLp2_ = 0.0f;
     float metal_ = 1.0f, bellAmp_ = 0.0f, bellEnv_ = 0.0f, bellCoef_ = 0.0f, shimInc_ = 0.0f, shimDepth_ = 0.0f, shimPhase_ = 0.0f;
     float attackEnv_ = 1.0f, attackCoef_ = 0.0f, metalGain_ = 1.0f;
     bool china_ = false;

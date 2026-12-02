@@ -35,13 +35,16 @@ namespace
     // 6 bits / 32 kHz and played back raw; the envelope comes later, from an analog-style VCA.
     // The sample is our own: mostly noise plus many inharmonic square partials, shaped to the
     // band profile measured on classic hats (broad 1-6 kHz body, falling above 8 kHz), soft 3 ms attack.
-    const std::vector<float>& romHat()
+    std::vector<float> makeRom (bool open)
     {
-        static const std::vector<float> rom = [] {
+        {
             const int n = static_cast<int> (kRomRate); // 1 s
             std::vector<float> x (static_cast<size_t> (n));
             static constexpr std::array<double, 16> f { 1210, 1630, 2050, 2470, 2910, 3390, 3870, 4420, 5010, 5630, 6290, 7040, 7810, 8690, 9620, 10700 };
-            Bq eq[] = { Bq::make (0, 850.0, 0.7), Bq::make (0, 850.0, 0.7), Bq::make (1, 10500.0, 0.6), Bq::make (2, 3150.0, 1.2, 2.0), Bq::make (2, 6300.0, 1.5, 1.5) };
+            // closed: broad 1-6 kHz body; open: brighter, with the open hat's colour (strong 1 and 3.15 kHz, dips at 2 and 4 kHz)
+            std::vector<Bq> eq = open ? std::vector<Bq> { Bq::make (0, 600.0, 0.7), Bq::make (0, 600.0, 0.7), Bq::make (1, 15000.0, 0.7), Bq::make (2, 3150.0, 2.0, 4.0),
+                                                           Bq::make (2, 2400.0, 1.4, -12.0), Bq::make (2, 4000.0, 3.0, -4.0), Bq::make (2, 1000.0, 1.5, 5.0), Bq::make (2, 10000.0, 1.0, 3.0) }
+                                     : std::vector<Bq> { Bq::make (0, 850.0, 0.7), Bq::make (0, 850.0, 0.7), Bq::make (1, 10500.0, 0.6), Bq::make (2, 3150.0, 1.2, 2.0), Bq::make (2, 6300.0, 1.5, 1.5) };
             uint32_t seed = 0x9e3779b9u;
             double peak = 0.0;
             for (int i = 0; i < n; ++i)
@@ -50,12 +53,16 @@ namespace
                 double metal = 0.0;
                 for (size_t k = 0; k < f.size(); ++k)
                 {
+                    if (open && f[k] > 1700.0 && f[k] < 2600.0)
+                        continue; // the open hat has a hole around 2 kHz
                     const double ph = std::fmod (f[k] * t + 0.137 * static_cast<double> (k * k), 1.0);
                     metal += (ph < 0.5 ? 1.0 : -1.0) * std::exp (-t / (0.6 - 0.025 * static_cast<double> (k)));
                 }
                 seed = seed * 1664525u + 1013904223u;
                 const double wn = static_cast<double> (seed >> 8) / 8388608.0 - 1.0;
-                double v = (0.035 * metal + 1.0 * wn) * std::exp (-t / 0.45) * std::min (1.0, t / 0.002);
+                // open: the metal rings on while the noise fades, so the tail turns more metallic
+                double v = (open ? 0.08 * metal * std::exp (-t / 1.0) + wn * std::exp (-t / 0.5)
+                                 : (0.035 * metal + 1.0 * wn) * std::exp (-t / 0.45)) * std::min (1.0, t / 0.002);
                 for (auto& q : eq)
                     v = q.tick (v);
                 x[static_cast<size_t> (i)] = static_cast<float> (v);
@@ -64,8 +71,12 @@ namespace
             for (auto& v : x) // normalise and store at 6 bits
                 v = std::round (v / static_cast<float> (peak) * 31.0f) / 31.0f;
             return x;
-        }();
-        return rom;
+        }
+    }
+    const std::vector<float>& romHat (bool open)
+    {
+        static const std::vector<float> closedRom = makeRom (false), openRom = makeRom (true);
+        return open ? openRom : closedRom;
     }
 } // namespace
 
@@ -288,7 +299,7 @@ void MachineVoice::updateDerived()
             else if (classic_) // classic drum-machine hats: short closed, longer open
                 seconds = variant_ == 3 ? 0.025f + d * 0.09f : 0.18f + d * 0.9f;
             else if (rom_)
-                seconds = variant_ == 5 ? 0.03f + d * 0.12f : 0.3f + d * 1.2f;
+                seconds = variant_ == 5 ? 0.03f + d * 0.12f : 0.4f + d * 0.9f; // open: shorter fall after a hold
             else if (! cym)
                 seconds = variant_ == 0 ? 0.02f + d * 0.12f : variant_ == 1 ? 0.06f + d * 0.25f : 0.2f + d * 1.2f;
             else
@@ -309,7 +320,13 @@ void MachineVoice::updateDerived()
                 hp_.setCutoff (sr, expMap (p[2], 200.0f, 2500.0f), 0.7f);
                 romSteps_ = std::exp2 (std::round (3.0f + 3.0f * norm127 (p[5]))) * 0.5f - 1.0f;
                 romGain_ = 1.4f;
+                // OPEN: holds ~40 ms before it falls, and starts bright, then the top closes down
+                holdSamples_ = variant_ == 6 ? static_cast<int> ((0.035f + d * 0.08f) * static_cast<float> (sr)) : 0;
+                romLpEnd_ = 1.0f - std::exp (-kTwoPi * std::min (expMap (p[3], 2500.0f, 10000.0f), static_cast<float> (sr) * 0.45f) / static_cast<float> (sr));
+                romLpCoef_ = decayCoef (0.22f, sr);
             }
+            else
+                holdSamples_ = 0;
             if (classic_)
             {
                 // two bright bands instead of one, a steeper high-pass, a short noise click on the attack
@@ -437,6 +454,8 @@ void MachineVoice::trigger (float velocity, float semitones)
     bp_.reset();
     bp2_.reset();
     romPos_ = 0.0;
+    romBright_ = 1.0f;
+    romLp1_ = romLp2_ = 0.0f;
     hp_.reset();
     bellPhase_.fill (0.0);
     bellEnv_ = 1.0f;
@@ -693,17 +712,30 @@ float MachineVoice::process()
         {
             if (rom_)
             {
-                const auto& rom = romHat();
+                const bool open = variant_ == 6;
+                const auto& rom = romHat (open);
                 const auto idx = static_cast<size_t> (romPos_);
                 romPos_ += romInc_ * static_cast<double> (pitchMul_ * fmMul_);
                 float x = idx < rom.size() ? rom[idx] : 0.0f; // raw, no interpolation: the grit is part of it
                 if (romSteps_ < 31.0f)
                     x = std::round (x * romSteps_) / romSteps_;
                 float l, b, h;
-                bp_.tick (x, l, b, h);
+                if (open) // two-pole low-pass that moves from bright to the BPF setting while the hat rings
+                {
+                    const float c = romLpEnd_ + (0.97f - romLpEnd_) * romBright_;
+                    romBright_ *= romLpCoef_;
+                    romLp1_ += c * (x - romLp1_);
+                    romLp2_ += c * (romLp1_ - romLp2_);
+                    l = romLp2_;
+                }
+                else
+                    bp_.tick (x, l, b, h);
                 x = hp_.highpass (l) * romGain_;
                 y = std::tanh (driveK_ * x * amp_) * driveNorm_;
-                amp_ *= ampCoef_;
+                if (holdRemaining_ > 0)
+                    --holdRemaining_;
+                else
+                    amp_ *= ampCoef_;
                 if (amp_ < kSilence || idx >= rom.size())
                     active_ = false;
                 break;
