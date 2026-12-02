@@ -4,6 +4,20 @@
 
 namespace dvd
 {
+
+namespace
+{
+// Machine drive: linear up to 0.6, then a soft knee towards 1. Drive 0 leaves the sound clean.
+inline float softSat (float x)
+{
+    const float a = std::abs (x);
+    if (a <= 0.6f)
+        return x;
+    const float y = 0.6f + 0.4f * std::tanh ((a - 0.6f) / 0.4f);
+    return x < 0.0f ? -y : y;
+}
+} // namespace
+
 namespace
 {
     constexpr float kSilence = 1.0e-5f; // -100 dB: voice is considered finished
@@ -192,8 +206,8 @@ void MachineVoice::updateDerived()
             harmK_ = 1.0f + norm127 (p[6]) * 12.0f; // sine -> square-ish
             harmNorm_ = 1.0f / std::tanh (harmK_);
 
-            clipDrive_ = 1.0f + norm127 (p[7]) * 9.0f;
-            clipNorm_ = 1.0f / std::tanh (clipDrive_);
+            clipDrive_ = 1.0f + norm127 (p[7]) * norm127 (p[7]) * 9.0f;
+            clipNorm_ = 1.0f / softSat (clipDrive_);
             break;
         }
 
@@ -214,8 +228,8 @@ void MachineVoice::updateDerived()
             const float hold = norm127 (p[4]);
             holdSamples_ = static_cast<int> (hold * hold * 0.5f * static_cast<float> (sr)); // 0..500 ms
             const float drive = norm127 (p[5]);
-            driveK_ = 1.0f + drive * drive * 15.0f;
-            driveNorm_ = 1.0f / std::tanh (driveK_);
+            driveK_ = 1.0f + drive * drive * drive * 15.0f;
+            driveNorm_ = 1.0f / softSat (driveK_);
             clickAmount_ = (variant_ == 1 || variant_ == 4) ? 0.0f : norm127 (p[6]);
             clickCoef_ = decayCoef (variant_ == 5 ? 0.0012f : 0.004f, sr);
             if (variant_ == 4)
@@ -236,8 +250,8 @@ void MachineVoice::updateDerived()
             toneCoef_ = toneOpen_ ? 1.0f : 1.0f - std::exp (-kTwoPi * expMap (p[4], 200.0f, 20000.0f) / static_cast<float> (sr));
             smpSteps_ = p[5] >= 127.0f ? 0.0f : std::exp2 (1.0f + norm127 (p[5]) * 14.0f);
             const float drive = norm127 (p[7]);
-            driveK_ = 1.0f + drive * drive * 10.0f;
-            driveNorm_ = 1.0f / std::tanh (driveK_);
+            driveK_ = 1.0f + drive * drive * drive * 10.0f;
+            driveNorm_ = 1.0f / softSat (driveK_);
             break;
         }
 
@@ -327,8 +341,8 @@ void MachineVoice::updateDerived()
             const float hold = norm127 (p[5]);
             holdSamples_ = static_cast<int> (hold * hold * 0.3f * static_cast<float> (sr));
             const float drive = norm127 (p[6]);
-            driveK_ = 1.0f + drive * drive * 12.0f + accent_ * 1.5f;
-            driveNorm_ = 1.0f / std::tanh (driveK_);
+            driveK_ = 1.0f + drive * drive * drive * 12.0f + accent_ * 0.5f;
+            driveNorm_ = 1.0f / softSat (driveK_);
             clickAmount_ = norm127 (p[7]);
             clickCoef_ = decayCoef (0.003f, sr);
             break;
@@ -404,8 +418,8 @@ void MachineVoice::updateDerived()
             china_ = cym && variant_ == 2;
             attackCoef_ = (cym && variant_ == 1) ? decayCoef (0.03f, sr) : 0.0f;
             const float drive = norm127 (p[7]);
-            driveK_ = 1.0f + drive * drive * 10.0f;
-            driveNorm_ = 1.0f / std::tanh (driveK_);
+            driveK_ = 1.0f + drive * drive * drive * 10.0f;
+            driveNorm_ = 1.0f / softSat (driveK_);
             metalGain_ = cym ? (variant_ == 2 ? 1.4f : 2.6f) : 1.8f;
             break;
         }
@@ -422,8 +436,8 @@ void MachineVoice::updateDerived()
             color_ = norm127 (p[6]);
             burstCoef_ = decayCoef (variant_ == 1 ? 0.012f : 0.008f, sr);
             const float drive = norm127 (p[7]);
-            driveK_ = 1.0f + drive * drive * 10.0f;
-            driveNorm_ = 1.0f / std::tanh (driveK_);
+            driveK_ = 1.0f + drive * drive * drive * 10.0f;
+            driveNorm_ = 1.0f / softSat (driveK_);
             break;
         }
 
@@ -457,7 +471,7 @@ void MachineVoice::updateDerived()
             circPenv_ = norm127 (p[3]) * (variant_ == 2 ? 7.0f : 4.0f); // octaves
             circPdecCoef_ = decayCoef (expMap (p[4], 0.003f, variant_ == 2 ? 0.12f : 0.4f), sr);
             circExc_ = norm127 (p[5]);
-            circDrive_ = 1.0f + norm127 (p[6]) * 6.0f;
+            circDrive_ = 1.0f + norm127 (p[6]) * norm127 (p[6]) * 6.0f;
             circProfile_ = std::min (2, static_cast<int> (norm127 (p[7]) * 3.0f));
             circColour_ = circProfile_ == 0 ? 0.14f : circProfile_ == 2 ? 0.65f : 0.39f;
             break;
@@ -569,7 +583,7 @@ float MachineVoice::process()
                 }
                 y = s * amp_;
                 if (clipDrive_ > 1.0f)
-                    y = std::tanh (clipDrive_ * y) * clipNorm_;
+                    y = softSat (clipDrive_ * y) * clipNorm_;
             }
             else
             {
@@ -609,7 +623,7 @@ float MachineVoice::process()
             // DRIV shapes the oscillator before the VCA, so the overtones stay in the tail
             // (measured on the reference kicks: 3rd harmonic ~ -14 dB even when quiet).
             if (driveK_ > 1.0f)
-                s = std::tanh (driveK_ * s) * driveNorm_;
+                s = softSat (driveK_ * s) * driveNorm_;
 
             y = s * amp_;
             if (attackCoef_ > 0.0f) // SOFT: the body fades in
@@ -664,7 +678,7 @@ float MachineVoice::process()
             if (smpSteps_ > 0.0f)
                 s = std::round (s * smpSteps_) / smpSteps_;
             if (driveK_ > 1.0f)
-                s = std::tanh (driveK_ * s) * driveNorm_;
+                s = softSat (driveK_ * s) * driveNorm_;
             y = s * amp_;
             amp_ *= ampCoef_;
             if (amp_ < kSilence)
@@ -783,7 +797,7 @@ float MachineVoice::process()
             float s = std::sin (kTwoPi * static_cast<float> (phase_));
             phase_ += hz / sampleRate_;
             phase_ -= std::floor (phase_);
-            y = std::tanh (driveK_ * s * amp_) * driveNorm_ * std::min (1.0f, amp_ * 4.0f);
+            y = softSat (driveK_ * s * amp_) * driveNorm_ * std::min (1.0f, amp_ * 4.0f);
             if (clickAmount_ > 0.0f)
             {
                 y += (clickEnv_ > 0.3f ? 1.0f : -0.5f) * clickEnv_ * clickAmount_ * 0.5f * velocity_;
@@ -819,7 +833,7 @@ float MachineVoice::process()
                 float l, b, h;
                 bp_.tick (x, l, b, h);
                 x = hp_.highpass (l) * romGain_;
-                y = std::tanh (driveK_ * x * amp_) * driveNorm_;
+                y = softSat (driveK_ * x * amp_) * driveNorm_;
                 if (holdRemaining_ > 0)
                     --holdRemaining_;
                 else
@@ -876,7 +890,7 @@ float MachineVoice::process()
                 attackEnv_ = 1.0f - (1.0f - attackEnv_) * attackCoef_;
                 x *= attackEnv_;
             }
-            y = std::tanh (driveK_ * x * amp_) * driveNorm_;
+            y = softSat (driveK_ * x * amp_) * driveNorm_;
             if (classic_)
                 y = std::round (y * 0.55f * 32.0f) * (1.0f / 32.0f); // 6-bit grit, level like the other hats
             amp_ *= ampCoef_;
@@ -903,7 +917,7 @@ float MachineVoice::process()
             float l, b, h;
             bp_.tick (n, l, b, h);
             const float sig = ((1.0f - color_) * n * 0.4f + color_ * b * 1.6f) * 1.7f;
-            y = std::tanh (driveK_ * sig * (burstEnv_ + tailEnv_)) * driveNorm_ * velocity_;
+            y = softSat (driveK_ * sig * (burstEnv_ + tailEnv_)) * driveNorm_ * velocity_;
             burstEnv_ *= burstCoef_;
             tailEnv_ *= tailCoef_;
             if (burstIndex_ >= burstCount_ && tailStarted_ && burstEnv_ < kSilence && tailEnv_ < kSilence)

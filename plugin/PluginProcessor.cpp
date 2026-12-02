@@ -13,7 +13,7 @@ juce::String chainId (int voice, int index)
 }
 
 const juce::String kOscEnabledId = "osc_enabled";
-const std::array<const char*, 10> kMasterIds { "master_mode", "master_polish", "master_drive", "master_glue", "master_air", "master_width", "master_volume", "master_cut", "master_res", "circuit_os" };
+const std::array<const char*, 11> kMasterIds { "master_mode", "master_polish", "master_drive", "master_glue", "master_air", "master_width", "master_volume", "master_cut", "master_res", "circuit_os", "master_space" };
 const juce::String kOscPortId = "osc_port";
 } // namespace
 
@@ -119,6 +119,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayo
         master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[7], 1 }, "Bus Filter Cutoff", unit, 1.0f));
         master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[8], 1 }, "Bus Filter Resonance", unit, 0.0f));
         master->addChild (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { kMasterIds[9], 1 }, "Circuit Oversampling", juce::StringArray { "2x", "4x" }, 0));
+        master->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { kMasterIds[10], 1 }, "Space Amount", unit, 0.5f));
         layout.add (std::move (master));
     }
 
@@ -217,6 +218,7 @@ void DvdDrumProcessor::pullParameters()
     mp.volume = masterPtrs[6]->load();
     mp.cutoff = masterPtrs[7]->load();
     mp.resonance = masterPtrs[8]->load();
+    mp.space = masterPtrs[10]->load();
     // 2x or 4x live; always 4x when the host renders offline
     mp.oversampling = (masterPtrs[9]->load() > 0.5f || isNonRealtime()) ? 4 : 2;
     engine.setMasterParams (mp);

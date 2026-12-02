@@ -32,7 +32,8 @@ struct MasterParams
 {
     MasterMode mode = MasterMode::Clean;
     float polish = 0.0f, drive = 0.0f, glue = 0.0f, air = 0.0f, width = 0.5f, volume = 1.0f;
-    float cutoff = 1.0f, resonance = 0.0f; // bus filter (dvd.bass ladder); cutoff 1 = open, no filter
+    float cutoff = 1.0f, resonance = 0.0f;
+    float space = 0.5f; // SPACE reverb amount 0..1 (0.5 = the original level) // bus filter (dvd.bass ladder); cutoff 1 = open, no filter
     int oversampling = 2;                  // CIRCUIT internal rate factor: 2 or 4
     bool operator== (const MasterParams& o) const { return std::memcmp (this, &o, sizeof (MasterParams)) == 0; } // exact, also for floats
     bool operator!= (const MasterParams& o) const { return ! (*this == o); }
@@ -49,6 +50,7 @@ public:
 
 private:
     float character (float x, int channel);
+    float saturate (float x, int channel);
     bool circuitMode() const { return p_.mode == MasterMode::Pure || p_.mode == MasterMode::Iron || p_.mode == MasterMode::Fault; }
     std::array<circuit::Channel, 2> circuit_;
     float busHz_ = 20000.0f;
@@ -60,7 +62,7 @@ private:
     bool neutral_ = true;
 
     // derived
-    float driveGain_ = 1.0f, satMakeup_ = 1.0f;
+    float driveGain_ = 1.0f, satMakeup_ = 1.0f, satMix_ = 0.0f, circLevel_ = 1.0f, spaceWet_ = 0.9f, knee_ = 0.5f;
     float compThresh_ = 1.0f, compRatio_ = 1.0f, compAtt_ = 0.0f, compRel_ = 0.0f, compMakeup_ = 1.0f, compEnv_ = 0.0f;
     Biquad airL_, airR_;
     bool airOn_ = false;

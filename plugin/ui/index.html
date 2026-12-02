@@ -1052,7 +1052,7 @@ function build() {
   pol.onpointerdown = function (ev) { grab(ev, 'master_polish', 160); }; pol.ondblclick = function () { setDefault('master_polish'); };
   mb.appendChild(pol); mb.appendChild(mk('div', 'hatch'));
   var g6 = mk('div'); g6.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:3px 10px';
-  [['CUT', 'master_cut'], ['RES', 'master_res'], ['DRIVE', 'master_drive'], ['GLUE', 'master_glue'], ['AIR', 'master_air'], ['WIDTH', 'master_width'], ['VOL', 'master_volume'], ['OSC', 'osc_enabled'], ['OS', 'circuit_os']].forEach(function (d) { valRow(g6, function () { return d[1]; }, function () { return d[0]; }, function (id) { return id === 'osc_enabled' ? (val(id) > 0.5 ? 'ON' : 'OFF') : id === 'circuit_os' ? (val(id) > 0.5 ? '4X' : '2X') : id === 'master_cut' ? (val(id) > 0.995 ? 'OPEN' : String(Math.round(20 * Math.pow(2, val(id) * 10))) ) : String(Math.round(norm(id) * 100)); }); });
+  [['CUT', 'master_cut'], ['RES', 'master_res'], ['DRIVE', 'master_drive'], ['GLUE', 'master_glue'], ['AIR', 'master_air'], ['WIDTH', 'master_width'], ['VOL', 'master_volume'], ['OSC', 'osc_enabled'], ['OS', 'circuit_os']].forEach(function (d) { var sp = function () { return d[1] === 'circuit_os' && Math.round(val('master_mode')) === 4; }; valRow(g6, function () { return sp() ? 'master_space' : d[1]; }, function () { return sp() ? 'VERB' : d[0]; }, function (id) { return id === 'osc_enabled' ? (val(id) > 0.5 ? 'ON' : 'OFF') : id === 'circuit_os' ? (val(id) > 0.5 ? '4X' : '2X') : id === 'master_cut' ? (val(id) > 0.995 ? 'OPEN' : String(Math.round(20 * Math.pow(2, val(id) * 10))) ) : String(Math.round(norm(id) * 100)); }); });
   mb.appendChild(g6); ms2.appendChild(mb); banks.appendChild(ms2);
 
   // edit tiles

@@ -87,7 +87,7 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 10 + 13 + 6 + 6 + 2 * dvd::kNumVoices + 2 + 4 * dvd::kNumLinks,
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 13 + 6 + 6 + 2 * dvd::kNumVoices + 2 + 4 * dvd::kNumLinks,
            "parameter count matches 16 voices + master + twist + patch + OSC settings");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");

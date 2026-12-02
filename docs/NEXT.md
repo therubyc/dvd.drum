@@ -55,3 +55,4 @@ Next:
 Done in this round: ANALOG instead of ALPHA, tooltip bar, VOL per voice, unusable pages hidden, handles/screws removed.
 
 - SAMPLE machine (done): drop WAV/AIFF/FLAC onto a voice cell or pad; PTCH, DEC, STRT, LEN, TONE, BITS, DRIV; FORWARD/REVERSE; file saved in the project. Later: slices, loop, choke groups.
+- Gain staging (done): machine DRIV softer (cubic curve, soft knee, lower defaults), master modes clean at DRIVE 0 (saturation follows DRIVE/POLISH), limiter linear to -6 dBFS, SPACE amount (VERB, shown instead of OS in SPACE mode).

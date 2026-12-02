@@ -48,11 +48,16 @@ void Master::setParams (const MasterParams& params)
 
     // character drive: each mode leans in its own direction
     const float modeDrive = m == MasterMode::Riot ? 8.0f : m == MasterMode::Console ? 2.0f : m == MasterMode::Tape ? 1.6f : 1.0f;
-    driveGain_ = dbToGain (p_.drive * 24.0f + pol * 3.0f) * (m == MasterMode::Clean ? 1.0f : modeDrive);
+    // the mode's extra drive only comes in with DRIVE; at DRIVE 0 and POLISH 0 the character stage stays linear
+    const float dr = clampf (p_.drive, 0.0f, 1.0f);
+    driveGain_ = dbToGain (dr * 24.0f + pol * 3.0f) * (m == MasterMode::Clean ? 1.0f : 1.0f + (modeDrive - 1.0f) * dr);
+    satMix_ = clampf (dr * 3.0f + pol * 0.5f, 0.0f, 1.0f);
+    circLevel_ = 0.25f + 0.75f * clampf (dr * 3.0f + pol, 0.0f, 1.0f); // CIRCUIT modes: hit the mixer softer at low DRIVE
+    spaceWet_ = clampf (p_.space, 0.0f, 1.0f) * 1.8f;
     satMakeup_ = 1.0f / std::sqrt (driveGain_);
 
     // glue compressor (RIOT pumps hard)
-    const float glue = clampf (p_.glue + pol * 0.4f + (m == MasterMode::Console ? 0.25f : 0.0f) + (m == MasterMode::Riot ? 0.7f : 0.0f), 0.0f, 1.0f);
+    const float glue = clampf (p_.glue + pol * 0.4f + (m == MasterMode::Console ? 0.1f : 0.0f) + (m == MasterMode::Riot ? 0.5f : 0.0f), 0.0f, 1.0f);
     compThresh_ = dbToGain (-glue * 24.0f);
     compRatio_ = 1.0f + glue * (m == MasterMode::Riot ? 12.0f : 3.0f);
     compAtt_ = 1.0f - std::exp (-1.0f / ((m == MasterMode::Riot ? 0.001f : 0.01f) * sr));
@@ -71,6 +76,7 @@ void Master::setParams (const MasterParams& params)
     sideGain_ = clampf (p_.width, 0.0f, 1.0f) * 2.0f;
     limit_ = true; // whenever the master does anything at all, keep it under the ceiling
     ceiling_ = dbToGain (-0.3f);
+    knee_ = dbToGain (-6.0f);
     outGain_ = clampf (p_.volume, 0.0f, 2.0f);
     tapeCoef_ = 1.0f - std::exp (-kTwoPi * 12000.0f / sr);
 
@@ -89,15 +95,21 @@ void Master::setParams (const MasterParams& params)
 
 float Master::character (float x, int ch)
 {
+    const float y = saturate (x, ch);
+    return p_.mode == MasterMode::Tape || p_.mode == MasterMode::Bit ? y : x + satMix_ * (y - x);
+}
+
+float Master::saturate (float x, int ch)
+{
     switch (p_.mode)
     {
         case MasterMode::Clean:
             return p_.drive > 0.0f ? std::tanh (x * driveGain_) * satMakeup_ * 1.5f : x;
         case MasterMode::Tape:
         {
-            const float s = std::tanh (x * driveGain_ + 0.05f) - std::tanh (0.05f);
+            const float s = x + satMix_ * (std::tanh (x * driveGain_ + 0.05f) - std::tanh (0.05f) - x); // TAPE: the roll-off stays, the saturation follows DRIVE
             tapeLp_[static_cast<size_t> (ch)] += tapeCoef_ * (s - tapeLp_[static_cast<size_t> (ch)]);
-            return tapeLp_[static_cast<size_t> (ch)] * satMakeup_ * 1.5f;
+            return tapeLp_[static_cast<size_t> (ch)] * (1.0f + satMix_ * (satMakeup_ * 1.5f - 1.0f));
         }
         case MasterMode::Console:
         {
@@ -106,7 +118,8 @@ float Master::character (float x, int ch)
         }
         case MasterMode::Bit:
         {
-            const float q = std::round (std::tanh (x * driveGain_) * 2047.0f) / 2047.0f;
+            const float v = x + satMix_ * (std::tanh (x * driveGain_) - x);
+            const float q = std::round (clampf (v, -1.0f, 1.0f) * 2047.0f) / 2047.0f;
             return q;
         }
         case MasterMode::Space:
@@ -136,9 +149,10 @@ void Master::process (float* left, float* right, int numSamples)
             // CIRCUIT: the dvd.bass mixer -> ladder -> VCA, also the bus filter for the classic modes
             const auto prof = p_.mode == MasterMode::Iron ? circuit::Profile::Iron : p_.mode == MasterMode::Fault ? circuit::Profile::Fault : circuit::Profile::Pure;
             const float drv = circuitMode() ? clampf (p_.drive + clampf (p_.polish, 0.0f, 1.0f) * 0.2f, 0.0f, 1.0f) : 0.0f;
-            const float inL = circuitMode() ? left[i] : character (left[i], 0), inR = circuitMode() ? right[i] : character (right[i], 1);
-            l = circuit_[0].process (inL, prof, drv, busHz_, busOn_, p_.resonance, sr, osFactor_);
-            r = circuit_[1].process (inR, prof, drv, busHz_, busOn_, p_.resonance, sr, osFactor_);
+            const float lv = circuitMode() ? circLevel_ : 1.0f;
+            const float inL = circuitMode() ? left[i] * lv : character (left[i], 0), inR = circuitMode() ? right[i] * lv : character (right[i], 1);
+            l = circuit_[0].process (inL, prof, drv, busHz_, busOn_, p_.resonance, sr, osFactor_) / lv;
+            r = circuit_[1].process (inR, prof, drv, busHz_, busOn_, p_.resonance, sr, osFactor_) / lv;
         }
         else
         {
@@ -185,8 +199,8 @@ void Master::process (float* left, float* right, int numSamples)
                 outs[ch] = bo - outs[ch];
                 pos = (pos + 1) % static_cast<int> (buf.size());
             }
-            l += outs[0] * 0.9f;
-            r += outs[1] * 0.9f;
+            l += outs[0] * spaceWet_;
+            r += outs[1] * spaceWet_;
         }
 
         // glue compressor, stereo linked
@@ -219,8 +233,11 @@ void Master::process (float* left, float* right, int numSamples)
         if (limit_)
         {
             // soft ceiling just under 0 dBFS
-            l = ceiling_ * std::tanh (l / ceiling_);
-            r = ceiling_ * std::tanh (r / ceiling_);
+            // linear up to -6 dBFS, then a soft knee into the ceiling
+            const float room = ceiling_ - knee_;
+            const auto lim = [this, room] (float v) { const float a = std::abs (v); if (a <= knee_) return v; const float y = knee_ + room * std::tanh ((a - knee_) / room); return v < 0.0f ? -y : y; };
+            l = lim (l);
+            r = lim (r);
         }
         left[i] = l;
         right[i] = r;

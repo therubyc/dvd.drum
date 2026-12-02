@@ -521,6 +521,25 @@ int main()
         check (peakAbs (rev) > 0.2f, "SAMPLE REVERSE plays");
     }
 
+    {
+        // GAIN STAGING: at DRIVE 0 the character modes stay clean; SPACE amount 0 = no reverb tail
+        auto run = [] (dvd::MasterMode m, float space, bool burst) {
+            dvd::Master ms; ms.prepare (kSr); dvd::MasterParams mp; mp.mode = m; mp.space = space; ms.setParams (mp);
+            std::vector<float> l (48000), r (48000);
+            for (int i = 0; i < 48000; ++i) l[static_cast<size_t> (i)] = r[static_cast<size_t> (i)] = (burst && i > 2400) ? 0.0f : 0.25f * static_cast<float> (std::sin (2.0 * 3.14159265358979 * 100.0 * i / kSr));
+            ms.process (l.data(), r.data(), 48000); return l;
+        };
+        for (auto m : { dvd::MasterMode::Tape, dvd::MasterMode::Console, dvd::MasterMode::Riot })
+        {
+            const auto y = run (m, 0.5f, false);
+            double c = 0, s = 0, tot = 0;
+            for (int i = 24000; i < 48000; ++i) { const double ph = 2.0 * 3.14159265358979 * 100.0 * i / kSr; c += y[static_cast<size_t> (i)] * std::cos (ph); s += y[static_cast<size_t> (i)] * std::sin (ph); tot += y[static_cast<size_t> (i)] * y[static_cast<size_t> (i)]; }
+            const double fund = 2.0 * (c * c + s * s) / 24000.0, thd = std::sqrt (std::max (0.0, tot - fund) / fund);
+            check (thd < 0.01, std::string ("master ") + dvd::masterModeName (m) + " is clean at DRIVE 0 (THD " + std::to_string (thd) + ")");
+        }
+        check (rms (run (dvd::MasterMode::Space, 0.0f, true), 12000, 36000) < 1.0e-4 && rms (run (dvd::MasterMode::Space, 1.0f, true), 12000, 36000) > 1.0e-3, "SPACE amount controls the reverb");
+    }
+
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

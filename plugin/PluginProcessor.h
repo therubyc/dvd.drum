@@ -78,7 +78,7 @@ private:
     std::array<VoiceParamPointers, dvd::kNumVoices> pointers;
     std::atomic<float>* oscEnabled = nullptr;
     std::atomic<float>* oscPort = nullptr;
-    std::array<std::atomic<float>*, 10> masterPtrs {};
+    std::array<std::atomic<float>*, 11> masterPtrs {};
 
     // TWIST: modes that act on every hit (0 FILL, 1 SHATTER, 2 RATCHET, 3 GHOST, 4 DROP, 5 MADNESS).
     // FILL (bar end) and SHATTER (stutter) schedule extra hits through the pending queue.
