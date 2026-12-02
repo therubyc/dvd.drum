@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>dvd.drum · 2,5D-Renderprobe</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111345;color:#eeeee3;font:14px Consolas,monospace}
+main{width:min(100% - 32px,1120px);margin:28px auto}h1{font:650 clamp(22px,4vw,36px) system-ui;margin:0 0 16px}
+.controls{display:flex;flex-wrap:wrap;gap:12px 25px;align-items:center;margin-bottom:16px}
+label{display:flex;gap:8px;align-items:center}select{font:inherit;padding:5px;border:1px solid #9396be;background:#242858;color:white}
+input{accent-color:#e05347}output{color:#c4c7f1}.stage{position:relative;line-height:0}canvas{width:100%;height:auto;image-rendering:pixelated}
+</style>
+<main>
+<h1>dvd.drum · 2,5D-Renderprobe</h1>
+<div class="controls">
+<label>Pixelraster <select id="grid"><option value="240">240 × 120</option><option value="360">360 × 180</option><option value="540" selected>540 × 270</option></select></label>
+<label>Lichtwinkel <input id="light" type="range" min="0" max="359" value="260"><output id="angle">260°</output></label>
+<label>Kameraneigung <input id="tilt" type="range" min="0" max="35" value="20"><output id="tilt-value">20°</output></label>
+<label><input id="dither" type="checkbox" checked> Dither</label>
+<label>Rasterart <select id="pattern"><option value="material">Nach Material</option><option value="bayer">Bayer 4 × 4</option><option value="cluster">Druckraster</option><option value="hatch">Schraffur</option><option value="cross">Kreuzschraffur</option><option value="stipple">Punktierung</option></select></label>
+</div>
+<div class="stage">
+<canvas id="scene" role="img" aria-label="Maschinengraues Panel mit eingelassenem Display, vier erhöhten Tasten, Schrauben und Drehknopf"></canvas>
+
+</div>
+</main>
+<script>
+const grid = document.getElementById('grid'), light = document.getElementById('light');
+const tilt = document.getElementById('tilt'), pattern = document.getElementById('pattern');
+const dither = document.getElementById('dither'), cv = document.getElementById('scene');
+const ctx = cv.getContext('2d', {alpha:false});
+const bayer = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const greys = [18,31,46,62,81,104,128,150,170,190,208,225,242,251];
+const clamp = (v,lo,hi) => Math.min(hi,Math.max(lo,v));
+const block = (x,y,cx,cy,rx,ry,r) => {
+  const dx = Math.abs(x-cx)-rx+r, dy = Math.abs(y-cy)-ry+r;
+  return Math.hypot(Math.max(dx,0),Math.max(dy,0))+Math.min(Math.max(dx,dy),0)-r;
+};
+const pads = Array.from({length:4},(_,i) => 63+i*45);
+// Palette and 22 × 22 sprite from our original V2 screw PNG.
+const screwPalette = [[19, 19, 19], [231, 231, 226], [120, 120, 116], [249, 249, 245]];
+const screwRows = ["......................", "......................", "...........0..........", ".......000120000......", "......01111111200.....", ".....0111111111200....", "....011311011111200...", "...00111110111112200..", "...00111110111112200..", "...01110000000011200..", "...02111110111112220..", "..0001111101111122000.", "...00111110111112200..", "...00211110111122200..", "...00021111111222000..", "...00002221222220000..", "....000022222220000...", ".....0000002000000....", "......00000000000.....", ".......000000000......", "...........0..........", "......................"];
+const bolts = [[28,28],[333,28],[28,153],[333,153]];
+const glyphs = {
+  A:['01110','10001','10001','11111','10001','10001','10001'],
+  B:['11110','10001','10001','11110','10001','10001','11110'],
+  C:['01111','10000','10000','10000','10000','10000','01111'],
+  D:['11110','10001','10001','10001','10001','10001','11110'],
+  E:['11111','10000','10000','11110','10000','10000','11111'],
+  M:['10001','11011','10101','10101','10001','10001','10001'],
+  N:['10001','11001','10101','10011','10001','10001','10001'],
+  O:['01110','10001','10001','10001','10001','10001','01110'],
+  R:['11110','10001','10001','11110','10100','10010','10001'],
+  T:['11111','00100','00100','00100','00100','00100','00100'],
+  U:['10001','10001','10001','10001','10001','10001','01110'],
+  V:['10001','10001','10001','10001','10001','01010','00100'],
+  Y:['10001','10001','01010','00100','00100','00100','00100'],
+  '.':['00000','00000','00000','00000','00000','00100','00100']
+};
+function lettering(x,y,left,top,text,unit) {
+  const gx=Math.floor((x-left)/unit), gy=Math.floor((y-top)/unit);
+  return gx>=0&&gy>=0&&gy<7&&glyphs[text[Math.floor(gx/6)]]?.[gy][gx%6]==='1';
+}
+function raster(name,x,y) {
+  x=Math.floor(x); y=Math.floor(y);
+  if(name==='cluster'){
+    const dx=((x+2)&7)-3.5,dy=((y+2)&7)-3.5;
+    return (dx*dx+dy*dy)/25;
+  }
+  if(name==='hatch') return ((x+y)&3)/4+.10;
+  if(name==='cross') return Math.min((x+y)&7,(x-y)&7)/8+.09;
+  if(name==='stipple'){
+    let n=Math.imul(x,374761393)+Math.imul(y,668265263);
+    n=Math.imul(n^(n>>>13),1274126177);
+    return ((n^(n>>>16))>>>0)/4294967296;
+  }
+  return (bayer[(y&3)*4+(x&3)]+.5)/16;
+}
+function screwAt(x,y) {
+  for(const [bx,by] of bolts){
+    const sx=Math.floor((x-bx)*1.75+11),sy=Math.floor((y-by)*1.75+11);
+    const tone=screwRows[sy]?.[sx];
+    if(tone!==undefined&&tone!=='.') return screwPalette[Number(tone)];
+  }
+  return null;
+}
+function surface(x,y) {
+  const shell=block(x,y,180,90,166,75,8);
+  if (shell>0) return [0,0];
+  const face=block(x,y,180,90,155,64,5);
+  let z=5+clamp(-shell*.82,0,6)+clamp(-face*.9,0,3), material=face<0 ? 1:2;
+  const screen=block(x,y,124,76,91,33,6);
+  if (screen<0) {
+    z -= clamp(-screen*1.35,0,9);
+    material = screen < -6 ? 3 : 2;
+  }
+  for (let i=0;i<pads.length;i++) {
+    const key=block(x,y,pads[i],132,18,14,3);
+    if(key<0) { z += 2+clamp(-key*1.45,0,6); material=i===1 ? 4 : 5; }
+  }
+  for(const [cx,cy,rx,ry] of [[99,28,61,8],[294,126,24,7]]){
+    const plate=block(x,y,cx,cy,rx,ry,2);
+    if(plate<0){ z+=1.25+clamp(-plate,0,1.8); material=7; }
+  }
+  const kr=Math.hypot(x-294,y-81);
+  if(kr<28) {
+    z += 5+clamp((28-kr)*1.25,0,16);
+    material=kr<23 ? 5 : kr<25 ? 2 : 6;
+    if(kr<22&&kr>13&&Math.abs(x-294)<1.6&&y<81) material=4;
+    if(material===6) z+=.55*Math.cos(Math.atan2(y-81,x-294)*42);
+  }
+  if(screwAt(x,y)){
+    const [bx,by]=bolts.find(([bx,by])=>Math.abs(x-bx)<7&&Math.abs(y-by)<7);
+    z+=1.4+clamp(4.9-Math.hypot(x-bx,y-by),0,4)*.64;
+    material=8;
+  }
+  return [z,material];
+}
+function render() {
+  const w=Number(grid.value),h=w/2,k=360/w;
+  const theta=Number(light.value)*Math.PI/180, lx=Math.cos(theta),ly=Math.sin(theta);
+  document.getElementById('angle').value=light.value+'°';
+  const camera = Number(tilt.value)*Math.PI/180;
+  const cos=Math.cos(camera), sin=Math.sin(camera);
+  document.getElementById('tilt-value').value=tilt.value+'°';
+  cv.width=w;cv.height=h;
+  const image=ctx.createImageData(w,h), data=image.data;
+  const depth=new Float32Array(w*h), materials=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=y*w+x,[z,m]=surface((x+.5)*k,(y+.5)*k); depth[i]=z;materials[i]=m;
+  }
+  const at=(x,y)=>depth[clamp(y,0,h-1)*w+clamp(x,0,w-1)];
+  const albedo=[0,182,151,38,135,200,67,156,160];
+  const finishes=['bayer','bayer','hatch','cluster','cluster','bayer','cross','stipple','bayer'];
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const j=(y*w+x)*4;
+    // Cast the camera ray down through the height field. A taller object
+    // intercepts the ray first and can occlude the surface behind it.
+    const deskY=((y+.5)*k-90)/cos+90;
+    let worldY=Math.floor(deskY/k);
+    if(camera>0){
+      for(let rayZ=38;rayZ>=0;rayZ-=.65){
+        const sampleY=Math.floor((deskY+rayZ*sin/cos)/k);
+        if(sampleY>=0&&sampleY<h&&depth[sampleY*w+x]>=rayZ){
+          worldY=sampleY;
+          break;
+        }
+      }
+    }
+    const onGrid=worldY>=0&&worldY<h;
+    const i=worldY*w+x, m=onGrid?materials[i]:0, z=onGrid?depth[i]:0;
+    const px=(x+.5)*k,py=(worldY+.5)*k;
+    const finish=pattern.value==='material' ? finishes[m] : pattern.value;
+    const threshold=dither.checked ? raster(finish,x,worldY) : .5;
+    let shadow=0;
+    for(let step=2;step<=20;step+=2){
+      const zz=at(Math.round(x+step*lx/k),Math.round(worldY+step*ly/k));
+      shadow=Math.max(shadow,clamp((zz-z-step*.74)/11,0,1));
+    }
+    let rgb;
+    if(!m){
+      const dot=(x&3)===2&&(y&3)===2;
+      rgb=dot?[61,64,184]:[11,14,138];
+      rgb=rgb.map(v=>Math.round(v*(1-shadow*.68)));
+    } else {
+      const dx=(at(x-1,worldY)-at(x+1,worldY))/(2*k),dy=(at(x,worldY-1)-at(x,worldY+1))/(2*k);
+      const n=(dx*lx*.7+dy*ly*.7+.72)/Math.hypot(dx,dy,1);
+      let value=clamp(albedo[m]+(n-.62)*82-shadow*56,greys[0],greys.at(-1));
+      let hi=1;
+      while(hi<greys.length-1&&greys[hi]<value)hi++;
+      const a=greys[hi-1],b=greys[hi], tone=(value-a)/(b-a)>threshold ? b:a;
+      rgb=m===4 ? [Math.min(251,Math.round(tone*1.28)),Math.round(tone*.33),Math.round(tone*.28)]
+                : [tone,tone,Math.max(0,tone-5)];
+      if(m===8){
+        const sprite=screwAt(px,py);
+        rgb=sprite.map(v=>clamp(Math.round(v*.9+n*12-shadow*20),0,255));
+      }else if(m===7){
+        if(lettering(px,py,46,24,'DVD.DRUM',1.22)||lettering(px,py,276,122,'AMOUNT',1)){
+          rgb=[28,29,25];
+        }
+      }else if(m===3){
+        if(py>64&&py<102&&px>99&&px<202){
+          const curve=96-28*Math.exp(-(px-99)/32);
+          if(Math.abs(py-curve)<.72*k)rgb=[224,65,48];
+          else if(py>curve&&py<99&&threshold<.60*(py-curve)/(99-curve))rgb=[133,134,119];
+          else if((Math.floor(px)%13===0 || Math.floor(py)%8===0)&&((x+worldY)&1)===0)rgb=[71,73,62];
+        }
+        const ring=Math.hypot(px-68,(py-83)*1.8);
+        if(ring<23 && ring>4 && Math.abs(ring%6-3)<.8 && threshold<.7)rgb=[174,174,157];
+        if(lettering(px,py,43,53,'DECAY',1.12))rgb=[233,232,213];
+        if(px>43&&px<203&&Math.abs(py-62.2)<.55)rgb=[115,115,100];
+      }else if(m===1){
+        // Structural line: heavier at the joints, thinner through the span.
+        if(px>39&&px<231){
+          const t=(px-39)/192;
+          const seam=113+.38*Math.sin(t*7)+.11*Math.sin(t*31);
+          const weight=.52+.44*(1-Math.sin(t*Math.PI));
+          if(Math.abs(py-seam)<weight)rgb=[63,64,56];
+          else if(py>seam&&py-seam<1.6)rgb=[222,222,210];
+        }
+        if(py>24&&py<34&&px>239&&px<306&&Math.abs(((px+(py-24)*.41)%8)-4)<.7)
+          rgb=[57,58,50];
+        const radius=Math.hypot(px-294,py-81), angle=Math.atan2(py-81,px-294);
+        if(radius>31.5&&radius<35&&angle>-.96*Math.PI&&angle<.19*Math.PI&&
+           Math.abs(Math.sin(angle*12))<.21)rgb=[85,86,76];
+      }else if(m===5||m===4){
+        for(let i=0;i<pads.length;i++){
+          if(lettering(px,py,pads[i]-2.5,128,'ABCD'[i],1.02))rgb=m===4?[239,224,202]:[52,52,43];
+        }
+      }
+    }
+    data[j]=rgb[0];data[j+1]=rgb[1];data[j+2]=rgb[2];data[j+3]=255;
+  }
+  ctx.putImageData(image,0,0);
+}
+for (const control of [grid,light,tilt,dither,pattern]) control.addEventListener('input',render);
+render();
+</script>
+</html>
+
