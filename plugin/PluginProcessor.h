@@ -48,6 +48,10 @@ public:
     void loadMachine (int voice, int machine);
     /** HIT roll from the editor: repeats `voice` on the host grid every `div` sixteenths; voice -1 stops. */
     void setRoll (int voice, float div, float velocity) { rollDiv.store (div); rollVel.store (velocity); rollVoice.store (voice); }
+    /** MOD page: per-step parameter variation of one voice. steps[param][step] -1..1, rnd[param] 0..1, rat[step] 1..4. */
+    struct VoiceMod { std::array<std::array<float, 16>, 8> steps {}; std::array<float, 8> rnd {}; std::array<int, 16> rat {}; };
+    void setMod (int voice, const VoiceMod& m);
+    VoiceMod getMod (int voice) const;
     /** Loads a kit: all voices, PATCH links and TWIST settings. */
     void loadKit (int index);
 
@@ -87,6 +91,11 @@ private:
     double barStart = 0.0; // sixteenths since song start at block start
     double sampleRateHz = 48000.0, sixteenth = 6000.0;
     juce::Random rng;
+    std::array<VoiceMod, dvd::kNumVoices> mods {};
+    std::array<bool, dvd::kNumVoices> modActive {};
+    std::array<std::array<float, 8>, dvd::kNumVoices> modOffset {}; // current per-voice offsets, 0..127 units
+    juce::SpinLock modLock;
+    void applyVoice (int voice); // pushes one voice's parameters (plus MOD offsets) to the engine
     std::atomic<int> rollVoice { -1 };
     std::atomic<float> rollDiv { 1.0f }, rollVel { 0.7f };
 

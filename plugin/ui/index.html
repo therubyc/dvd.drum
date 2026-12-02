@@ -152,6 +152,7 @@ canvas{image-rendering:pixelated;display:block}
   </div>
   <div class="ch"><div class="in"></div></div>
   <div id="kitlist" style="display:none"></div>
+  <svg id="cables" width="1360" height="886" style="position:absolute;left:0;top:0;pointer-events:none;z-index:5;overflow:visible"></svg>
   <div class="tip" id="tip"></div>
   <div class="cx" style="inset:auto;position:absolute;left:20px;right:20px;top:46px;bottom:30px">
   <!-- header -->
@@ -953,7 +954,8 @@ var tw = TW.map(function (n, i) { return { on: i === 2, d: [4, 5, 3, 4, 3, 2][i]
 var alle = 1, ribbon = 0, ribbonHeld = false, morphMode = 'sound', jx = 0.5, jy = 0.5, rec = { on: false, data: [], len: 2, playing: false, t0: 0 };
 var playMode = 0, grabbing = false, hitMarks = [], roll = null, lastPt = null, demoOn = true, page = 0, focus = 2, drag = null, outLvl = 0;
 var mods = []; for (var mv = 0; mv < 16; mv++) mods.push({ rnd: new Array(8).fill(0), steps: [0, 1, 2, 3, 4, 5, 6, 7].map(function () { return new Array(16).fill(0); }), rat: new Array(16).fill(1) });
-var qmod = new Array(16).fill(null);
+var qmod = new Array(16).fill(null), modDirty = {};
+function sendMods() { if (!JB) return; for (var i in modDirty) { var m = mods[i]; send({ op: 'mod', voice: +i, steps: m.steps, rnd: m.rnd, rat: m.rat }); } modDirty = {}; }
 
 function $(id) { return document.getElementById(id); }
 function mk(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
@@ -1144,7 +1146,7 @@ function chaos() { var s = 0; for (var k = 0; k < 6; k++) s += eff(k); return s 
 
 // ---- sound stand-in + demo groove -----------------------------------------------------------------------
 function trig2(i, vel) { if (grabbing && i === sel) return; if (JB) { send({ op: 'trig', voice: i, vel: vel || 0.85 }); return; } shown(i, vel || 0.85); }
-function shown(i, vel) { hit(i); ledT[i] = 0.1; fwHit(i, vel); outLvl = Math.max(outLvl, vel); }
+function shown(i, vel) { cableHit(i); hit(i); ledT[i] = 0.1; fwHit(i, vel); outLvl = Math.max(outLvl, vel); }
 var demo = { step: -1, acc: 0, bar: 0, ratchets: [] };
 function demoTick(dt) {
   var sd = 60 / 122 / 4; demo.acc += dt;
@@ -1271,11 +1273,38 @@ function patchRows() {
   var h = '<div class="pat"><div class="ph">PAD ziehen auf PAD = Kabel (TRIG). Klick: weiter, Rechtsklick: zur&uuml;ck.</div>';
   for (var k = 1; k <= 8; k++) {
     var t = Math.round(val('pt_type' + k)), on = t > 0, a = val('pt_amt' + k);
-    h += '<div class="pr' + (on ? '' : ' off') + '"><b>' + k + '</b><span data-k="' + k + '" data-f="src">' + Math.round(val('pt_src' + k)) + '</span>&#8250;<span data-k="' + k + '" data-f="dst">' + Math.round(val('pt_dst' + k)) + '</span>' +
+    h += '<div class="pr' + (on ? '' : ' off') + '" data-row="' + k + '"><b>' + k + '</b><span data-k="' + k + '" data-f="src">' + Math.round(val('pt_src' + k)) + '</span>&#8250;<span data-k="' + k + '" data-f="dst">' + Math.round(val('pt_dst' + k)) + '</span>' +
       '<span class="pt" data-k="' + k + '" data-f="type">' + (LINKT[t] || '?') + '</span><span class="pa" data-k="' + k + '" data-f="amt"><i style="width:' + Math.round(a * 100) + '%"></i></span><em>' + Math.round(a * 100) + '</em></div>';
   }
   $('patbx').innerHTML = h + '</div>';
 }
+// ---- PATCH cables drawn between the voices: from the source cell down through the fireworks and up into
+// the target, arrow at the target, colour per type, a tag with type and amount. Faint outside the PATCH page.
+var LINKC = ['#000000', '#141414', '#e62b25', '#1730e6', '#e0861b', '#c22fc2', '#0fa9c0', '#2f9e2f', '#6a6963'], hoverLink = 0, cableFire = [];
+function rel(el) { var r = el.getBoundingClientRect(), f = $('fit').getBoundingClientRect(); return { x: (r.left - f.left) / scale, y: (r.top - f.top) / scale, w: r.width / scale, h: r.height / scale }; }
+function drawCables() {
+  var svg = $('cables'); if (!svg || !RG.pt_type1 || !$('v0')) return;
+  var fw = rel($('fw')), h = '', on = page === 5, n = 0;
+  for (var k = 1; k <= 8; k++) {
+    var ty = Math.round(val('pt_type' + k)); if (!ty) continue;
+    var a = Math.round(val('pt_src' + k)) - 1, b = Math.round(val('pt_dst' + k)) - 1; if (a === b) continue; n++;
+    var ra = rel($('v' + a)), rb = rel($('v' + b)), x1 = ra.x + ra.w / 2, x2 = rb.x + rb.w / 2, y0 = ra.y + ra.h - 6, y2 = rb.y + rb.h - 4;
+    var dip = fw.y + 18 + (k - 1) * 7, col = LINKC[ty], hot = hoverLink === k, op = hot ? 1 : on ? 0.9 : 0.35, w = hot ? 4 : 2.5;
+    var d = 'M' + x1 + ',' + y0 + ' C' + x1 + ',' + (dip + 10) + ' ' + x2 + ',' + (dip + 10) + ' ' + x2 + ',' + (y2 + 6);
+    h += '<path id="cab' + k + '" d="' + d + '" fill="none" stroke="' + col + '" stroke-width="' + w + '" opacity="' + op + '"' + (ty === 2 ? ' stroke-dasharray="6 4"' : '') + '/>';
+    h += '<path d="M' + (x2 - 6) + ',' + (y2 + 12) + ' L' + x2 + ',' + (y2 + 2) + ' L' + (x2 + 6) + ',' + (y2 + 12) + 'Z" fill="' + col + '" opacity="' + op + '"/>';
+    h += '<circle cx="' + x1 + '" cy="' + y0 + '" r="4" fill="#fff" stroke="' + col + '" stroke-width="2" opacity="' + op + '"/>';
+    if (on || hot) { var lx = (x1 + x2) / 2, ly = dip + 6, lab = LINKT[ty] + ' ' + Math.round(val('pt_amt' + k) * 100), lw = lab.length * 8 + 10;
+      h += '<rect x="' + (lx - lw / 2) + '" y="' + (ly - 9) + '" width="' + lw + '" height="17" fill="' + col + '" opacity="' + op + '"/><text x="' + lx + '" y="' + (ly + 4) + '" fill="#fff" font-family="VT323,monospace" font-size="16" text-anchor="middle" opacity="' + op + '">' + lab + '</text>'; }
+  }
+  h += '<g id="cdots"></g>'; svg.innerHTML = h;
+}
+function cableDots() {
+  var g = $('cdots'); if (!g) return; cableFire = cableFire.filter(function (c) { return t - c.t < 0.45; });
+  var h = ''; cableFire.forEach(function (c) { var p = $('cab' + c.k); if (!p) return; var L = p.getTotalLength(), q = p.getPointAtLength(L * Math.min(1, (t - c.t) / 0.45)); h += '<circle cx="' + q.x + '" cy="' + q.y + '" r="5" fill="' + LINKC[Math.round(val('pt_type' + c.k))] + '" stroke="#fff" stroke-width="2"/>'; });
+  g.innerHTML = h;
+}
+function cableHit(i) { if (!RG.pt_type1) return; for (var k = 1; k <= 8; k++) if (Math.round(val('pt_type' + k)) > 0 && Math.round(val('pt_src' + k)) - 1 === i) cableFire.push({ k: k, t: t }); }
 function patchStep(k, f, dir) {
   var id = 'pt_' + f + k, v = Math.round(val(id));
   if (f === 'type') v = (v + dir + LINKON) % LINKON; else v = (v - 1 + dir + 16) % 16 + 1;
@@ -1292,6 +1321,8 @@ function patchInit() {
   var bx = $('patbx');
   bx.onpointerdown = function (ev) { var e = ev.target; if (!e.dataset || !e.dataset.f) e = e.parentNode; if (!e || !e.dataset || !e.dataset.f) return; ev.preventDefault(); if (e.dataset.f === 'amt') grab(ev, 'pt_amt' + e.dataset.k, 120); else patchStep(e.dataset.k, e.dataset.f, ev.button === 2 ? -1 : 1); };
   bx.oncontextmenu = function (ev) { ev.preventDefault(); };
+  bx.onpointerover = function (ev) { var r = ev.target.closest ? ev.target.closest('.pr') : null, k = r ? +r.dataset.row : 0; if (k !== hoverLink) { hoverLink = k; drawCables(); } };
+  bx.onpointerleave = function () { hoverLink = 0; drawCables(); };
   window.addEventListener('pointerup', function (ev) {
     if (patchFrom < 0) return;
     var el = document.elementFromPoint(ev.clientX, ev.clientY), pd = el && el.closest ? el.closest('.pad') : null, to = pd ? Array.prototype.indexOf.call($('pads').children, pd) : -1;
@@ -1315,7 +1346,7 @@ function twvInit() {
 function modOverlay() { var d = CV.modc; if (!d) return; var g = modGeom(d.w, d.h), info = mInfo(sel), html = ''; for (var r = 0; r < 9; r++) html += '<span class="modl" style="top:' + ((g.top + r * g.rh + g.rh / 2) * 2 - 8) + 'px">' + (r < 8 ? (info.params[r] || '') : 'RATCH') + '</span>'; html += '<span class="modl" style="top:1px;left:' + (g.lx * 2) + 'px;font-size:12px">RND</span>'; $('modov').innerHTML = html; }
 function modPointer(ev, first) {
   var d = CV.modc, r = $('modc').getBoundingClientRect(), x = (ev.clientX - r.left) / scale / 2, y = (ev.clientY - r.top) / scale / 2, g = modGeom(d.w, d.h);
-  var row = Math.floor((y - g.top) / g.rh); if (row < 0 || row > 8) return; var mo = mods[sel];
+  var row = Math.floor((y - g.top) / g.rh); if (row < 0 || row > 8) return; var mo = mods[sel]; modDirty[sel] = true;
   if (x >= g.lx && x < g.rx - 1 && row < 8) { mo.rnd[row] = cl((x - g.lx) / 16); return; }
   var s = Math.floor((x - g.rx) / g.cw); if (s < 0 || s > 15) return;
   if (row === 8) { if (first) mo.rat[s] = mo.rat[s] % 4 + 1; return; }
@@ -1375,6 +1406,7 @@ function refresh() {
   else $('artov').innerHTML = '';
   if (page === 3) modOverlay();
   if (page === 5) patchRows();
+  drawCables();
   if (page === 6) twvRows();
 }
 function frame(ts) {
@@ -1383,7 +1415,8 @@ function frame(ts) {
   if (drag && drag.kind === 'tw' && !drag.moved && t - drag.t0 > 0.3 && !tw[drag.k].held) { tw[drag.k].held = true; pushTw(drag.k); dirty = true; }
   if (!ribbonHeld && ribbon > 0) ribbon = Math.max(0, ribbon - dt * 3);
   if (!JB && roll && roll.div > 0 && t >= roll.next) { trig2(sel, 0.6); roll.next = t + 60 / 122 / 4 * roll.div; }
-  if (JB) pushExtras();
+  if (JB) { pushExtras(); sendMods(); }
+  if (cableFire.length) cableDots();
   if (rec.on && drag && drag.kind === 'joy') rec.data.push([(t - rec.t0) % (rec.len * 4 * 60 / 122), jx, jy]);
   if (rec.playing && rec.data.length && !(drag && drag.kind === 'joy')) { var L = rec.len * 4 * 60 / 122, ph = (t - rec.t0) % L, best = rec.data[0]; rec.data.forEach(function (d) { if (Math.abs(d[0] - ph) < Math.abs(best[0] - ph)) best = d; }); jx = best[1]; jy = best[2]; applyMorph(); }
   outLvl = Math.max(0, outLvl - dt * 2.5);
@@ -1391,7 +1424,9 @@ function frame(ts) {
   if (dirty) { dirty = false; refresh(); }
   Array.prototype.forEach.call($('pads').children, function (pd, k) { pd.firstChild.classList.toggle('on', ledT[k] > 0); pd.classList.toggle('hit', ledT[k] > 0); pd.classList.toggle('cur', k === sel); });
   // voice pictures: 1-bit with the bank colour as the accent, inverted for the selected voice
-  for (i = 0; i < 16; i++) (function (i) { var v = vobj2(i), save = IDCOL[v.m]; IDCOL[v.m] = BANKCOL[bankOf(i)]; flat('pic' + i, i === sel ? 'inv' : 'mono', function (p, w, h) { if (v.m === 'OFF') ell(p, w / 2, h / 2, w * 0.3, h * 0.2, C.dim, 3); else artFor(p, v, ages[i], 0, 0, w, h, t, false); }); IDCOL[v.m] = save; })(i);
+  // voice icons: bank colour as background, figure mostly white, details dark; the hit accent is red where it
+  // reads (cyan, green) and yellow on brown and magenta, where red would drown
+  for (i = 0; i < 16; i++) (function (i) { var v = vobj2(i), save = IDCOL[v.m], b = bankOf(i); LOOKS['bk' + b] = [BANKCOL[b], '#ffffff', '#e4e4e0', '#ffffff', b < 2 ? '#ffe600' : '#e62b25']; IDCOL[v.m] = '#141414'; flat('pic' + i, 'bk' + b, function (p, w, h) { if (v.m === 'OFF') ell(p, w / 2, h / 2, w * 0.3, h * 0.2, C.dim, 3); else artFor(p, v, ages[i], 0, 0, w, h, t, false); }); IDCOL[v.m] = save; })(i);
   var v0 = vobj2(sel), e = Math.exp(-ages[sel] / decayT(v0)), save0 = IDCOL[v0.m]; IDCOL[v0.m] = BANKCOL[bankOf(sel)];
   flat('art', 'mono', function (p, w, h) { if (page === 0 || page === 3) { if (v0.m !== 'OFF') artFor(p, v0, ages[sel], 0, 0, w, h, t, true); } else if (page === 2) drawChainBig(p, sel); });
   IDCOL[v0.m] = save0;
@@ -1409,7 +1444,7 @@ function frame(ts) {
 }
 // tile drawings without their own frame (the tile already has one)
 function drawSlotBare(p, s, n, v, e) { drawSlot(p, s, n, v, e); var W = p.w, H = p.h; for (var x = 0; x < W; x++) { p.set(x, 0, C.bg); p.set(x, H - 1, C.bg); } for (var y = 0; y < H; y++) { p.set(0, y, C.bg); p.set(W - 1, y, C.bg); } }
-function applyFull(full) { D = full; PV = {}; RG = {}; full.params.forEach(function (e) { PV[e.id] = e.v; RG[e.id] = { min: e.min, max: e.max, def: e.def }; }); dirty = true; }
+function applyFull(full) { if (full && full.mods) full.mods.forEach(function (m, i) { if (mods[i]) { mods[i].steps = m.steps; mods[i].rnd = m.rnd; mods[i].rat = m.rat; } }); D = full; PV = {}; RG = {}; full.params.forEach(function (e) { PV[e.id] = e.v; RG[e.id] = { min: e.min, max: e.max, def: e.def }; }); dirty = true; }
 
 function applyTick(tk) {
   if (tk.p) { for (var id in tk.p) if (!drag || drag.id !== id) PV[id] = tk.p[id]; dirty = true; }
@@ -1429,7 +1464,7 @@ var TIPS = [
   ['#fw', 'FEUERWERK: jede Stimme zeichnet in ihr Feld unter sich; nur laute Schl\u00e4ge brechen aus (invertiert). Unter MASTER mischen sich alle.'], ['#outc', 'OUT: Ausgangspegel.']
 ];
 var TIPLIST = [
-  ['#pages', ['VOICE: die acht Klangparameter der Maschine.', 'FX: zwei Effekt-Slots pro Stimme.', 'CHAIN: die Kanalkette (AM, EQ, Filter, SRR, Drive, Volume, Pan).', 'MOD', 'ANALOG', 'PATCH: Stimmen verkabeln (TRIG, CHOKE, DUCK, LFO, XMOD, FM, SYNC, STEAL).', 'TWIST: pro Stimme an/aus und St\u00e4rke.']],
+  ['#pages', ['VOICE: die acht Klangparameter der Maschine.', 'FX: zwei Effekt-Slots pro Stimme.', 'CHAIN: die Kanalkette (AM, EQ, Filter, SRR, Drive, Volume, Pan).', 'MOD: pro Step (Sechzehntel) weicht jeder Parameter ab; links Zufall pro Parameter, unten Ratchet pro Step.', 'ANALOG', 'PATCH: Stimmen verkabeln (TRIG, CHOKE, DUCK, LFO, XMOD, FM, SYNC, STEAL).', 'TWIST: pro Stimme an/aus und St\u00e4rke.']],
   ['#playtabs', ['HIT: tippen spielt die Stimme, H\u00f6he = Lautst\u00e4rke. Halten und ziehen = Wirbel im Takt, weiter ziehen = schneller (1/4 bis 1/32T).', 'MORPH: Mitte = aktueller Klang, Ecken = vier Varianten. Doppelklick = zur\u00fcck in die Mitte.', 'GRAB: halten friert den Klang ein.']],
   ['#twtiles', ['FILL: Zusatzschl\u00e4ge zum Taktende, lauter werdend.', 'SHATTER: ein Schlag zerf\u00e4llt in schneller werdende, fallende Wiederholungen.', 'RATCHET: Schl\u00e4ge wiederholen sich innerhalb einer Sechzehntel.', 'GHOST: leise Zwischenschl\u00e4ge auf Fellen und Hats.', 'DROP: nimmt B\u00e4nke weg, Bank A bleibt.', 'MADNESS: Schl\u00e4ge springen auf andere Stimmen der Bank.']],
   ['#scenes', ['Ecke A', 'Ecke B', 'Ecke C', 'Ecke D']]
@@ -1455,7 +1490,7 @@ function setup() {
 function start() {
   build();
   initTips();
-  if (JB) [3, 4].forEach(function (k) { $('pages').children[k].style.display = 'none'; });
+  if (JB) [4].forEach(function (k) { $('pages').children[k].style.display = 'none'; });
   requestAnimationFrame(function () {
     var te = UI.tiles[4].getBoundingClientRect(), pc = $('playcol').getBoundingClientRect();
     // TWIST: the ALLE row starts exactly where the second tile row starts (section border 2 + bar 20 + padding 8)

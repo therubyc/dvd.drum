@@ -158,6 +158,21 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         processor.queueTrigger (static_cast<int> (payload["voice"]), payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.85f);
         return;
     }
+    if (op == "mod")
+    {
+        DvdDrumProcessor::VoiceMod m;
+        const auto steps = payload["steps"], rnd = payload["rnd"], rat = payload["rat"];
+        for (int k = 0; k < 8; ++k)
+        {
+            for (int st = 0; st < 16; ++st)
+                m.steps[static_cast<size_t> (k)][static_cast<size_t> (st)] = static_cast<float> (steps[k][st]);
+            m.rnd[static_cast<size_t> (k)] = static_cast<float> (rnd[k]);
+        }
+        for (int st = 0; st < 16; ++st)
+            m.rat[static_cast<size_t> (st)] = static_cast<int> (rat[st]);
+        processor.setMod (static_cast<int> (payload["voice"]), m);
+        return;
+    }
     if (op == "roll")
     {
         processor.setRoll (static_cast<int> (payload["voice"]), payload.hasProperty ("div") ? static_cast<float> (payload["div"]) : 1.0f,
@@ -223,6 +238,21 @@ void DvdEditor::sendFull()
     }
     o->setProperty ("params", list);
     o->setProperty ("voices", dvd::kNumVoices);
+    {
+        juce::Array<juce::var> mods;
+        for (int v = 0; v < dvd::kNumVoices; ++v)
+        {
+            const auto m = processor.getMod (v);
+            auto* e = new juce::DynamicObject();
+            juce::Array<juce::var> steps, rnd, rat;
+            for (auto& row : m.steps) { juce::Array<juce::var> r; for (float x : row) r.add (x); steps.add (r); }
+            for (float x : m.rnd) rnd.add (x);
+            for (int r : m.rat) rat.add (juce::jmax (1, r));
+            e->setProperty ("steps", steps); e->setProperty ("rnd", rnd); e->setProperty ("rat", rat);
+            mods.add (juce::var (e));
+        }
+        o->setProperty ("mods", mods);
+    }
     {
         juce::Array<juce::var> kits;
         for (int k = 0; k < dvd::kNumKits; ++k)

@@ -209,6 +209,20 @@ int main (int argc, char** argv)
         check (n >= 8 && n <= 9, "HIT roll repeats on the 1/16 grid");
     }
 
+    // MOD: a step ratchet of 4 on every step -> 4 hits per played hit; survives save/restore
+    {
+        DvdDrumProcessor::VoiceMod m; m.rat.fill (4);
+        p.setMod (14, m);
+        const auto m0 = p.hitCount (14);
+        for (int k = 0; k < 8; ++k) renderPeak (p, 50, 20);
+        check (p.hitCount (14) - m0 >= 30, "MOD step ratchet repeats played hits");
+        juce::MemoryBlock blk; p.getStateInformation (blk);
+        p.setMod (14, DvdDrumProcessor::VoiceMod {});
+        p.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        check (p.getMod (14).rat[3] == 4, "MOD data is saved with the plugin state");
+        p.setMod (14, DvdDrumProcessor::VoiceMod {});
+    }
+
     // KIT: MODULAR SWAMP wires PATCH links and switches TWIST on; CLASSIC takes them off again
     p.loadKit (1);
     check (p.getState().getRawParameterValue ("pt_type1")->load() == 3.0f && p.getState().getRawParameterValue ("tw_on3")->load() > 0.5f

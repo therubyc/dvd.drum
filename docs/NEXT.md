@@ -46,8 +46,8 @@ row flashes red when it actually acts; double-click resets MORPH to the centre; 
 the voices, a MASTER field mixes all figures by XOR; badge set like the reference; first Higgsfield hardware assets
 in docs/design/assets.
 Next:
-- [ ] Icons inverted (bank colour as background, figure in grey/white/red) - preview: docs/design/icons-inverted-preview.png
-- [ ] PATCH made readable: cables drawn between the voices themselves (in the voice row and the fireworks), coloured
+- [x] Icons inverted (bank colour as background, figure in grey/white/red) - preview: docs/design/icons-inverted-preview.png
+- [x] PATCH made readable: cables drawn between the voices themselves (in the voice row and the fireworks), coloured
       and labelled by type, arrows source -> target; hovering a row highlights its cable.
-- [ ] Per-step variation (to clarify: per-sixteenth TWIST gate or per-step parameter changes like the MOD page).
+- [x] Per-step variation = the MOD page, now in the engine (per step per parameter, random spread, step ratchet; saved with the project).
 Done in this round: ANALOG instead of ALPHA, tooltip bar, VOL per voice, unusable pages hidden, handles/screws removed.

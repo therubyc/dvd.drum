@@ -177,21 +177,24 @@ bool DvdDrumProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
 }
 
+void DvdDrumProcessor::applyVoice (int v)
+{
+    const auto& p = pointers[static_cast<size_t> (v)];
+    dvd::VoiceParams params;
+    params.machine = static_cast<dvd::MachineType> (
+        juce::jlimit (0, dvd::kNumMachines - 1, static_cast<int> (p.machine->load())));
+    params.variant = juce::jlimit (0, dvd::numVariants (params.machine) - 1, static_cast<int> (p.type->load()));
+    for (int i = 0; i < dvd::kNumSynParams; ++i)
+        params.syn[static_cast<size_t> (i)] = juce::jlimit (0.0f, 127.0f, p.syn[static_cast<size_t> (i)]->load() + modOffset[static_cast<size_t> (v)][static_cast<size_t> (i)]);
+    for (int i = 0; i < dvd::kNumChainParams; ++i)
+        params.chain[static_cast<size_t> (i)] = p.chain[static_cast<size_t> (i)]->load();
+    engine.setVoiceParams (v, params);
+}
+
 void DvdDrumProcessor::pullParameters()
 {
     for (int v = 0; v < dvd::kNumVoices; ++v)
-    {
-        const auto& p = pointers[static_cast<size_t> (v)];
-        dvd::VoiceParams params;
-        params.machine = static_cast<dvd::MachineType> (
-            juce::jlimit (0, dvd::kNumMachines - 1, static_cast<int> (p.machine->load())));
-        params.variant = juce::jlimit (0, dvd::numVariants (params.machine) - 1, static_cast<int> (p.type->load()));
-        for (int i = 0; i < dvd::kNumSynParams; ++i)
-            params.syn[static_cast<size_t> (i)] = p.syn[static_cast<size_t> (i)]->load();
-        for (int i = 0; i < dvd::kNumChainParams; ++i)
-            params.chain[static_cast<size_t> (i)] = p.chain[static_cast<size_t> (i)]->load();
-        engine.setVoiceParams (v, params);
-    }
+        applyVoice (v);
 
     for (int k = 0; k < dvd::kNumLinks; ++k)
     {
@@ -355,6 +358,21 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
         }
     }
 
+    // MOD: on a played hit the voice takes the values of the current step (plus its random spread)
+    int modRepeats = 0;
+    if (primary && voice >= 0 && voice < dvd::kNumVoices && modActive[static_cast<size_t> (voice)])
+    {
+        const juce::SpinLock::ScopedTryLockType lock (modLock);
+        if (lock.isLocked())
+        {
+            const auto& m = mods[static_cast<size_t> (voice)];
+            const int step = static_cast<int> (std::floor (barStart + static_cast<double> (offset) / sixteenth)) & 15;
+            for (size_t k = 0; k < 8; ++k)
+                modOffset[static_cast<size_t> (voice)][k] = (m.steps[k][static_cast<size_t> (step)] * 0.4f + (rng.nextFloat() - 0.5f) * m.rnd[k] * 0.8f) * 127.0f;
+            modRepeats = juce::jlimit (1, 4, m.rat[static_cast<size_t> (step)]) - 1;
+            applyVoice (voice);
+        }
+    }
     const int played = engine.noteOn (36 + voice, vel, semis);
     if (played < 0)
         return;
@@ -369,6 +387,8 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
             pending[static_cast<size_t> (numPending++)] = { time, v, velocity, st };
     };
     const int64_t now = sampleClock + offset;
+    for (int r = 1; r <= modRepeats; ++r) // MOD step ratchet
+        schedule (now + static_cast<int64_t> (sixteenth * r / (modRepeats + 1)), played, vel * std::pow (0.85f, static_cast<float> (r)));
     // PATCH event links: TRIG plays the target, CHOKE cuts it. Only from played hits, so links never loop.
     for (const auto& k : links)
     {
@@ -461,6 +481,31 @@ void DvdDrumProcessor::loadMachine (int voice, int machine)
         set (synId (voice, i), info.defaults[static_cast<size_t> (i)]);
 }
 
+void DvdDrumProcessor::setMod (int voice, const VoiceMod& m)
+{
+    if (voice < 0 || voice >= dvd::kNumVoices)
+        return;
+    const juce::SpinLock::ScopedLockType lock (modLock);
+    auto& d = mods[static_cast<size_t> (voice)];
+    d = m;
+    bool active = false;
+    for (auto& r : d.rat) { r = juce::jlimit (1, 4, r); active = active || r > 1; }
+    for (size_t k = 0; k < 8; ++k)
+    {
+        active = active || d.rnd[k] > 0.0f;
+        for (float x : d.steps[k]) active = active || x != 0.0f;
+    }
+    modActive[static_cast<size_t> (voice)] = active;
+    if (! active)
+        modOffset[static_cast<size_t> (voice)].fill (0.0f);
+}
+
+DvdDrumProcessor::VoiceMod DvdDrumProcessor::getMod (int voice) const
+{
+    const juce::SpinLock::ScopedLockType lock (modLock);
+    return mods[static_cast<size_t> (juce::jlimit (0, dvd::kNumVoices - 1, voice))];
+}
+
 void DvdDrumProcessor::loadKit (int index)
 {
     const auto kit = dvd::makeKit (juce::jlimit (0, dvd::kNumKits - 1, index));
@@ -516,7 +561,20 @@ juce::AudioProcessorEditor* DvdDrumProcessor::createEditor()
 
 void DvdDrumProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (auto xml = state.copyState().createXml())
+    auto tree = state.copyState();
+    juce::ValueTree modTree ("MODS");
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        const auto m = getMod (v);
+        juce::StringArray a;
+        for (auto& row : m.steps) for (float x : row) a.add (juce::String (x, 3));
+        for (float x : m.rnd) a.add (juce::String (x, 3));
+        for (int r : m.rat) a.add (juce::String (r));
+        modTree.setProperty ("v" + juce::String (v), a.joinIntoString (" "), nullptr);
+    }
+    tree.removeChild (tree.getChildWithName ("MODS"), nullptr);
+    tree.appendChild (modTree, nullptr);
+    if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
@@ -524,7 +582,27 @@ void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
     if (auto xml = getXmlFromBinary (data, sizeInBytes))
         if (xml->hasTagName (state.state.getType()))
-            state.replaceState (juce::ValueTree::fromXml (*xml));
+        {
+            auto tree = juce::ValueTree::fromXml (*xml);
+            const auto modTree = tree.getChildWithName ("MODS");
+            for (int v = 0; v < dvd::kNumVoices; ++v)
+            {
+                VoiceMod m;
+                m.rat.fill (1);
+                juce::StringArray a;
+                a.addTokens (modTree.getProperty ("v" + juce::String (v)).toString(), " ", "");
+                if (a.size() == 8 * 16 + 8 + 16)
+                {
+                    int i = 0;
+                    for (auto& row : m.steps) for (auto& x : row) x = a[i++].getFloatValue();
+                    for (auto& x : m.rnd) x = a[i++].getFloatValue();
+                    for (auto& r : m.rat) r = a[i++].getIntValue();
+                }
+                setMod (v, m);
+            }
+            tree.removeChild (modTree, nullptr);
+            state.replaceState (tree);
+        }
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
