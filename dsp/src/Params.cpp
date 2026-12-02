@@ -34,7 +34,7 @@ namespace
         { "FM", "COWBELL", "TONG", "TICK" },
         { "TOM", "SNARE", "CONGA", "BONGO", "TABLA", "TIMPANI", "FRAME", "SYNTH" },
         { "SUB", "LONG" },
-        { "CLOSED", "PEDAL", "OPEN", "CL CLOSED", "CL OPEN" },
+        { "CLOSED", "PEDAL", "OPEN", "CL CLOSED", "CL OPEN", "ROM CLOSED", "ROM OPEN" },
         { "RIDE", "CRASH", "CHINA", "SPLASH", "BELL", "CL RIDE", "CL CRASH" },
         { "CLAP", "SNAP", "CROWD" },
         { "ARP", "ZAP", "BASS" },

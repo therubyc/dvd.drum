@@ -1,5 +1,7 @@
 #include "dvd/Machine.h"
 
+#include <vector>
+
 namespace dvd
 {
 namespace
@@ -7,6 +9,45 @@ namespace
     constexpr float kSilence = 1.0e-5f; // -100 dB: voice is considered finished
 
     float decayTime (float v127) { return expMap (v127, 0.02f, 8.0f); }
+
+    // The ROM of the SIX ROM hats: like the classic drum machines, a short metal sample stored at
+    // 6 bits / 32 kHz and played back raw; the envelope comes later, from an analog-style VCA.
+    // The sample is our own: inharmonic square partials (cymbal-like ratios) plus resonant noise,
+    // made once and deterministically.
+    constexpr double kRomRate = 32000.0;
+    const std::vector<float>& romHat()
+    {
+        static const std::vector<float> rom = [] {
+            const int n = static_cast<int> (kRomRate); // 1 s
+            std::vector<float> x (static_cast<size_t> (n));
+            static constexpr std::array<double, 10> f { 3150, 4320, 5810, 6730, 7990, 9180, 10430, 11870, 13100, 14600 };
+            uint32_t seed = 0x9e3779b9u;
+            double n1 = 0.0, n2 = 0.0, hp = 0.0, prev = 0.0, peak = 0.0;
+            const double w = 2.0 * 3.14159265358979 * 8200.0 / kRomRate, r = 0.93;
+            for (int i = 0; i < n; ++i)
+            {
+                const double t = i / kRomRate;
+                double metal = 0.0;
+                for (size_t k = 0; k < f.size(); ++k)
+                {
+                    const double ph = std::fmod (f[k] * t + 0.137 * static_cast<double> (k * k), 1.0);
+                    metal += (ph < 0.5 ? 1.0 : -1.0) * std::exp (-t / (0.45 - 0.03 * static_cast<double> (k))) / static_cast<double> (1 + k / 3);
+                }
+                seed = seed * 1664525u + 1013904223u;
+                const double wn = static_cast<double> (seed >> 8) / 8388608.0 - 1.0;
+                const double res = wn + 2.0 * r * std::cos (w) * n1 - r * r * n2; // resonant noise around 8 kHz
+                n2 = n1; n1 = res;
+                double v = (0.12 * metal + 0.35 * res * 0.08) * std::exp (-t / 0.5) * std::min (1.0, t / 0.0008);
+                hp = 0.88 * (hp + v - prev); prev = v; // remove the low end
+                x[static_cast<size_t> (i)] = static_cast<float> (hp);
+                peak = std::max (peak, std::abs (hp));
+            }
+            for (auto& v : x) // normalise and store at 6 bits
+                v = std::round (v / static_cast<float> (peak) * 31.0f) / 31.0f;
+            return x;
+        }();
+        return rom;
+    }
 } // namespace
 
 void MachineVoice::prepare (double sampleRate, uint32_t seed)
@@ -221,11 +262,14 @@ void MachineVoice::updateDerived()
                 sqInc_[static_cast<size_t> (k)] = (cym ? plates : hats)[static_cast<size_t> (k)] * scale * (1.0f + (static_cast<float> (k) - 2.5f) * spread * 0.05f) / static_cast<float> (sr);
             const float d = norm127 (p[1]), choke = norm127 (p[6]);
             float seconds;
-            classic_ = (! cym && variant_ >= 3) || (cym && variant_ >= 5);
+            classic_ = (! cym && (variant_ == 3 || variant_ == 4)) || (cym && variant_ >= 5);
+            rom_ = ! cym && variant_ >= 5;
             if (classic_ && cym) // classic ride / crash
                 seconds = variant_ == 5 ? 0.8f + d * 2.5f : 1.0f + d * 3.0f;
             else if (classic_) // classic drum-machine hats: short closed, longer open
                 seconds = variant_ == 3 ? 0.025f + d * 0.09f : 0.18f + d * 0.9f;
+            else if (rom_)
+                seconds = variant_ == 5 ? 0.03f + d * 0.12f : 0.25f + d * 1.0f;
             else if (! cym)
                 seconds = variant_ == 0 ? 0.02f + d * 0.12f : variant_ == 1 ? 0.06f + d * 0.25f : 0.2f + d * 1.2f;
             else
@@ -238,6 +282,15 @@ void MachineVoice::updateDerived()
             hp_.setCutoff (sr, cym ? expMap (p[5], 1500.0f, 9000.0f) : expMap (p[2], 2000.0f, 12000.0f), 0.7f);
             bp_.setCutoff (sr, std::min (cym ? (variant_ == 1 ? 8000.0f : 6000.0f) : expMap (p[3], 3000.0f, 14000.0f), static_cast<float> (sr) * 0.45f), cym ? 0.7f : 1.5f);
             metal_ = cym ? 0.65f : norm127 (p[5]);
+            if (rom_)
+            {
+                // PTCH = playback rate, BPF = tone (low-pass), TONE = high-pass, METL = bits (3..6), DRIV = drive
+                romInc_ = kRomRate / sr * static_cast<double> (expMap (p[0], 0.7f, 1.4f));
+                bp_.setCutoff (sr, std::min (expMap (p[3], 4000.0f, 16000.0f), static_cast<float> (sr) * 0.45f), 0.7f);
+                hp_.setCutoff (sr, expMap (p[2], 1500.0f, 8000.0f), 0.7f);
+                romSteps_ = std::exp2 (std::round (3.0f + 3.0f * norm127 (p[5]))) * 0.5f - 1.0f;
+                romGain_ = 1.4f;
+            }
             if (classic_)
             {
                 // two bright bands instead of one, a steeper high-pass, a short noise click on the attack
@@ -364,6 +417,7 @@ void MachineVoice::trigger (float velocity, float semitones)
         amp_ = velocity_ * (1.0f + accent_ * 0.6f);
     bp_.reset();
     bp2_.reset();
+    romPos_ = 0.0;
     hp_.reset();
     bellPhase_.fill (0.0);
     bellEnv_ = 1.0f;
@@ -618,6 +672,23 @@ float MachineVoice::process()
         case MachineType::Six:
         case MachineType::Cym:
         {
+            if (rom_)
+            {
+                const auto& rom = romHat();
+                const auto idx = static_cast<size_t> (romPos_);
+                romPos_ += romInc_ * static_cast<double> (pitchMul_ * fmMul_);
+                float x = idx < rom.size() ? rom[idx] : 0.0f; // raw, no interpolation: the grit is part of it
+                if (romSteps_ < 31.0f)
+                    x = std::round (x * romSteps_) / romSteps_;
+                float l, b, h;
+                bp_.tick (x, l, b, h);
+                x = hp_.highpass (l) * romGain_;
+                y = std::tanh (driveK_ * x * amp_) * driveNorm_;
+                amp_ *= ampCoef_;
+                if (amp_ < kSilence || idx >= rom.size())
+                    active_ = false;
+                break;
+            }
             float sq = 0.0f;
             for (int k = 0; k < 6; ++k)
             {
