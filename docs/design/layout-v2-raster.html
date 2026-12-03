@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>dvd.drum / Layout V2: Raster, Fluss, Silhouette</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#16181a; --paper:#e8e5dc; --mute:#6d6a60; --amber:#e8a33d; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:14px/1.5 Inter, system-ui, sans-serif; }
+  header { padding:26px 40px 4px; max-width:1180px; margin:auto; }
+  .tag { font:600 11px ui-monospace, monospace; letter-spacing:.07em; color:var(--mute); }
+  h1 { margin:2px 0 4px; font-size:26px; letter-spacing:-.01em; }
+  header p { margin:4px 0; color:var(--mute); max-width:90ch; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; padding:12px 40px; max-width:1180px; margin:auto; align-items:center; }
+  .bar .sep { width:1px; height:24px; background:var(--mute); opacity:.5; margin:0 6px; }
+  button { font:inherit; border:1.5px solid var(--ink); background:transparent; padding:6px 14px; cursor:pointer; border-radius:0; color:var(--ink); }
+  button.on { background:var(--ink); color:var(--paper); }
+  .wrap { display:grid; grid-template-columns:minmax(0, 560px) 1fr; gap:36px; max-width:1180px; margin:0 auto; padding:0 40px 40px; align-items:start; }
+  @media (max-width:980px){ .wrap { grid-template-columns:1fr; } }
+  .stage svg { width:100%; height:auto; display:block; background:#d6d2c6; border:1px solid #b9b4a5; touch-action:none; user-select:none; }
+  h2 { font-size:13px; letter-spacing:.08em; text-transform:uppercase; margin:22px 0 8px; }
+  h2:first-child { margin-top:4px; }
+  ol, ul { margin:0; padding-left:20px; } li { margin-bottom:6px; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  td, th { text-align:left; padding:5px 8px; border-bottom:1px solid #b9b4a5; vertical-align:top; }
+  th { font-weight:600; }
+  code { background:#d6d2c6; padding:0 4px; }
+  svg text { font-family:Inter, system-ui, sans-serif; pointer-events:none; }
+  svg .grab { cursor:grab; } svg .key { cursor:pointer; }
+  .note { color:var(--mute); font-size:12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="tag">DVD.DRUM / STUDIE 03</div>
+  <h1>Layout V2: Raster statt Bauchgefühl</h1>
+  <p>Kein Bogen mehr. Die Disc ragt oben aus einem Schlitz, die Kappe darum trägt die Silhouette (Schultern mit Amber-Leisten, Seitenschlitze, Fußkerben unten).
+     Jede Position unten folgt dem <b>12-Spalten-Raster</b> (eine Spalte pro Stimme). Mit „Raster zeigen“ siehst du die Linien.</p>
+</header>
+
+<div class="bar">
+  <button id="bGrid">Raster zeigen</button>
+  <button id="bEject">Disc wechseln</button>
+  <span class="sep"></span>
+  <button id="mVoice" class="on">VOICE</button>
+  <button id="mStep">STEP</button>
+  <button id="bPlay" class="on">Transport läuft</button>
+</div>
+
+<div class="wrap">
+  <div class="stage"><svg id="svg" viewBox="-14 -72 276 330" xmlns="http://www.w3.org/2000/svg"></svg></div>
+
+  <div>
+    <h2>Warum die Skizze „random“ wirkt</h2>
+    <p style="margin:0">Die Skizze entscheidet Positionen nach Gefühl (links Joystick, rechts Knopf, Mitte Display). Ein gutes Gerät entscheidet <b>zuerst die Regeln</b>, und die Positionen ergeben sich daraus. Ohne Regeln gibt es keinen Fluss.</p>
+
+    <h2>Die Reihenfolge, in der man so ein Gerät entwickelt</h2>
+    <ol>
+      <li><b>Ablauf der Hände.</b> Was macht man wann? Disc wählen → Stimme wählen → formen (Twist, Morph) → spielen. Das ist die Reihenfolge von oben nach unten.</li>
+      <li><b>Ein Raster, das aus dem Instrument kommt.</b> 12 Stimmen = 12 Spalten (Teilung 18,5 mm). Alles darüber rastet auf Spalten: Joystick 3, Display 6, Drive 3. Vertikal läuft eine 6-mm-Grundlinie.</li>
+      <li><b>Zonen = Signalfluss = Lore.</b> Medium (Disc) → Extraktion (Display) → Formung (Twist, Field) → Ausgabe (Stimmen). Die Daten laufen buchstäblich durchs Gerät.</li>
+      <li><b>Wenige Größenklassen.</b> Hero 53 mm (Joystick), groß 38 (Encoder), Taste 16 × 12, klein 12. Mehr gibt es nicht, damit das Auge Rangfolgen lesen kann.</li>
+      <li><b>Silhouette zuletzt.</b> Sie ist die Hülle um die Zonen. Kerben und Kanten sitzen auf Rasterlinien (die Fußkerben liegen genau zwischen Spalte 3|4 und 9|10).</li>
+      <li><b>Erst dann</b> Material, Licht, Beschriftung, Renderings.</li>
+    </ol>
+
+    <h2>Raster dieser Studie</h2>
+    <table>
+      <tr><th>Maß</th><th>Wert</th><th>Warum</th></tr>
+      <tr><td>Gerät</td><td>248 × 244 mm + Disc-Kappe</td><td>Hochformat, Disc ragt 42 mm heraus</td></tr>
+      <tr><td>Spalten</td><td>12 × 16 mm, Teilung 18,5 mm, Rand 14 mm</td><td>1 Spalte = 1 Stimme</td></tr>
+      <tr><td>Zeilenraster</td><td>6 mm</td><td>Zonenkanten liegen darauf</td></tr>
+      <tr><td>Spalten 1–3</td><td>FIELD: Joystick 53 mm, darüber 3 Fader</td><td>Joystick = Hero, genau 3 Spalten breit</td></tr>
+      <tr><td>Spalten 4–9</td><td>EXTRACTION: Display (Seitenverhältnis wie 320 × 120), 6 Modus-Tasten, 6 Twist-Fader</td><td>6 Twist-Modi = 6 Spalten</td></tr>
+      <tr><td>Spalten 10–12</td><td>ENERGY: Drive, darunter Twist-ALL</td><td>Master-Dinge rechts</td></tr>
+      <tr><td>Unten</td><td>12 Step-Displays + 12 Tasten</td><td>Nah an den Händen, in jeder Spalte dasselbe</td></tr>
+    </table>
+
+    <h2>Wo wir mit diesem Entwurf noch ehrlich sein müssen</h2>
+    <ul>
+      <li>Das ist eine <b>Flächenstudie</b>, noch kein Industriedesign: Es fehlen Tiefe, Materialwechsel, echte Fasen und Schatten. Das kommt im nächsten Schritt (3D).</li>
+      <li>Die Taste ist 16 × 12 mm. Das ist klein; für Fingerdrumming bitte an einem Ausdruck 1:1 prüfen.</li>
+      <li>Die Disc-Mechanik ist hier nur gezeigt. Die Slot-Breite (156 mm) muss größer sein als die Disc (152 mm); sonst wäre der Wechsel mechanisch unmöglich.</li>
+      <li>MST / TWS / ASN aus der Skizze sind aktuell raus. Sie brauchen einen neuen Platz oder einen neuen Zweck.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const PHI = 1.618;
+const VOICES = ['BD','SD','CP','CH','OH','RS','LT','MT','HT','CY','PC','FX'];
+const DISCS = [['FERRO','001 / FERRO'], ['CRYSTAL','002 / CRYSTAL'], ['ORGANIC','003 / ORGANIC'], ['CORRUPT','004 / CORRUPT']];
+const svg = document.getElementById('svg');
+
+// ---- Raster --------------------------------------------------------------
+const W = 248, H = 244, PITCH = 18.5, KW = 16, MX = 14;
+const col = i => MX + PITCH * i;                 // linke Kante der Spalte i (0..11)
+const span = n => PITCH * (n - 1) + KW;          // Breite von n Spalten
+const CX = W / 2;
+
+const $ = (tag, a = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (parent) parent.appendChild(e); return e; };
+const oc = (x, y, w, h, c) => `M${x+c} ${y}H${x+w-c}L${x+w} ${y+c}V${y+h-c}L${x+w-c} ${y+h}H${x+c}L${x} ${y+h-c}V${y+c}Z`;
+const f = n => +n.toFixed(2);
+const txt = (p, x, y, s, size, fill, anchor = 'middle', w = 600) => { const t = $('text', { x, y, 'font-size':size, fill, 'text-anchor':anchor, 'font-weight':w, 'letter-spacing':size * .06 }, p); t.textContent = s; return t; };
+const sector = (cx, cy, a, b, a0, a1) => {
+  const p = (r, ang) => { const t = (ang - 90) * Math.PI / 180; return [cx + r * Math.cos(t), cy + r * Math.sin(t)]; };
+  const [x1, y1] = p(b, a0), [x2, y2] = p(b, a1), [x3, y3] = p(a, a1), [x4, y4] = p(a, a0);
+  return `M${f(x1)} ${f(y1)}A${b} ${b} 0 0 1 ${f(x2)} ${f(y2)}L${f(x3)} ${f(y3)}A${a} ${a} 0 0 0 ${f(x4)} ${f(y4)}Z`;
+};
+
+// Fußkerben auf Rasterlinien: Mitte zwischen Spalte 3|4 und 9|10
+const gapMid = i => (col(i) + KW + col(i + 1)) / 2;
+const notchA = gapMid(2), notchB = gapMid(8);
+const NOTCH = 9;  // halbe Breite unten
+
+const CHASSIS = `M0 36 L12 24 H32 V10 L42 0 H206 L216 10 V24 H236 L248 36 V${H-12} L236 ${H}
+  H${notchB+NOTCH} L${notchB+NOTCH-5} ${H-10} H${notchB-NOTCH+5} L${notchB-NOTCH} ${H}
+  H${notchA+NOTCH} L${notchA+NOTCH-5} ${H-10} H${notchA-NOTCH+5} L${notchA-NOTCH} ${H}
+  H12 L0 ${H-12} Z`;
+
+// ---- Zustand --------------------------------------------------------------
+const S = {
+  mode:'voice', sel:0, play:true, ph:0, disc:0, discCY:34, busy:false,
+  jx:0, jy:0, pfm:[.35, .6, .2], twist:[.2, .5, .1, .7, .0, .35], drive:15, all:40, msg:'TWIST / 048',
+  pat: Array.from({ length:12 }, (_, v) => Array.from({ length:12 }, (_, s) => (s * (v + 2) + v) % 5 === 0 || (v === 0 && s % 3 === 0))),
+  flash: Array(12).fill(0),
+};
+let ref = {};
+
+function build() {
+  svg.innerHTML = '';
+  ref = { cells:[], keys:[], keyTxt:[], modeKeys:[] };
+  const defs = $('defs', {}, svg);
+  const g1 = $('linearGradient', { id:'disc', x1:0, y1:0, x2:1, y2:1 }, defs);
+  [['0','#f1f3f4'],['.25','#b8c3cf'],['.45','#e4d9e8'],['.6','#a9b8b0'],['.8','#eef0e2'],['1','#9aa2a8']].forEach(([o, c]) => $('stop', { offset:o, 'stop-color':c }, g1));
+  const g2 = $('radialGradient', { id:'ball', cx:.35, cy:.3, r:.8 }, defs);
+  [['0','#5a5f5c'],['.5','#1d2220'],['1','#0a0d0c']].forEach(([o, c]) => $('stop', { offset:o, 'stop-color':c }, g2));
+  const g3 = $('linearGradient', { id:'body', x1:0, y1:0, x2:0, y2:1 }, defs);
+  [['0','#e2ddd0'],['1','#c9c3b4']].forEach(([o, c]) => $('stop', { offset:o, 'stop-color':c }, g3));
+  const fl = $('filter', { id:'glow', x:'-30%', y:'-60%', width:'160%', height:'220%' }, defs);
+  $('feGaussianBlur', { stdDeviation:1.2 }, fl);
+
+  $('ellipse', { cx:CX, cy:H + 4, rx:W / 2, ry:4.5, fill:'#000', opacity:.12 }, svg);
+
+  // Disc (hinter dem Gehäuse, aus dem Schlitz)
+  ref.disc = $('g', {}, svg);
+  const dg = $('g', { transform:'scale(.77) translate(-99 -99)' }, ref.disc);
+  $('path', { d:'M99 0A99 99 0 1 1 99 198A99 99 0 1 1 99 0ZM99 77A22 22 0 1 0 99 121A22 22 0 1 0 99 77Z', fill:'url(#disc)', 'fill-rule':'evenodd', stroke:'#7d8388', 'stroke-width':.8 }, dg);
+  [40, 52, 64, 76, 88].forEach(r => $('circle', { cx:99, cy:99, r, fill:'none', stroke:'#7d8388', 'stroke-width':.3, opacity:.55 }, dg));
+  txt(dg, 99, 40, 'dvd', 18, '#1d2220', 'middle', 700);
+  ref.discLabel = txt(dg, 99, 49, '', 4.2, '#3d4245', 'middle', 500);
+
+  // Gehäuse
+  const body = $('g', {}, svg);
+  $('path', { d:CHASSIS, fill:'url(#body)', stroke:'#7c776a', 'stroke-width':1 }, body);
+  $('path', { d:`M14 27 H34 V12 L43 3 H205 L214 12 V27 H234 L245 38 V${H - 14}`, fill:'none', stroke:'#f1ede2', 'stroke-width':.6, opacity:.8 }, body);
+  // Disc-Schlitz (Lippe vor der Disc)
+  $('rect', { x:44, y:-1.2, width:160, height:4.2, rx:2.1, fill:'#1d201f' }, svg);
+  [[48, 58], [190, 200]].forEach(([a, b]) => { $('rect', { x:a, y:.4, width:b - a, height:1.1, rx:.5, fill:'#e8a33d', filter:'url(#glow)' }, svg); $('rect', { x:a, y:.4, width:b - a, height:1.1, rx:.5, fill:'#ffd48a' }, svg); });
+  // Amber-Leisten auf den Schultern
+  [[6, 26], [222, 242]].forEach(([a, b]) => { $('rect', { x:a, y:20.4, width:b - a, height:1.8, rx:.9, fill:'#e8a33d', filter:'url(#glow)' }, body); $('rect', { x:a, y:20.4, width:b - a, height:1.8, rx:.9, fill:'#ffd48a' }, body); });
+  // Fußkerben mit LED
+  [notchA, notchB].forEach(n => { $('rect', { x:n - 4, y:H - 8.4, width:8, height:1.8, rx:.9, fill:'#e8a33d', filter:'url(#glow)' }, body); $('rect', { x:n - 4, y:H - 8.4, width:8, height:1.8, rx:.9, fill:'#ffd48a' }, body); });
+  // Seitenschlitze
+  [0, 1, 2, 3].forEach(i => { [[2.4], [W - 8.4]].forEach(([x]) => $('rect', { x, y:104 + i * 5, width:6, height:1.6, rx:.8, fill:'#3a3d3b' }, body)); });
+  // Schrauben
+  [[7, 34], [241, 34], [7, H - 8], [241, H - 8]].forEach(([x, y]) => { $('circle', { cx:x, cy:y, r:1.4, fill:'#9c9686' }, body); $('line', { x1:x - .8, y1:y - .8, x2:x + .8, y2:y + .8, stroke:'#6d6a60', 'stroke-width':.3 }, body); });
+
+  // ---- Zonen-Titel ----
+  const zone = (x, s) => txt(body, x, 34.5, s, 2.7, '#6d6a60', 'start', 700);
+  zone(col(0), '01 / FIELD'); zone(col(3), '02 / EXTRACTION'); zone(col(9), '03 / ENERGY');
+  const rule = (x, w, y) => $('line', { x1:x, y1:y, x2:x + w, y2:y, stroke:'#8d8778', 'stroke-width':.4 }, body);
+  rule(col(0), span(3), 36.5); rule(col(3), span(6), 36.5); rule(col(9), span(3), 36.5);
+
+  // ---- FIELD: 3 Fader waagerecht (Spalten 1-3) + Joystick (3 Spalten) ----
+  ref.pfm = [];
+  ['PTCH', 'DEC', 'MOR'].forEach((n, i) => {
+    const y = 46 + i * 10, x0 = col(0), len = span(3);
+    $('rect', { x:x0, y:y - 1, width:len, height:2, rx:1, fill:'#3a3d3b' }, body);
+    const cap = $('g', { class:'grab' }, body);
+    $('path', { d:oc(-6.5, -4.5, 13, 9, 2), fill:'#2a2e2c', stroke:'#8a8f8b', 'stroke-width':.4 }, cap);
+    txt(cap, 0, 1.0, n, 2.4, '#d6d2c6', 'middle', 700);
+    ref.pfm.push({ cap, x0, y, len });
+  });
+  const JS = span(3), jx0 = col(0), jy0 = 80, jc = { x:jx0 + JS / 2, y:jy0 + JS / 2 };
+  ref.jc = jc;
+  $('path', { d:oc(jx0, jy0, JS, JS, 16), fill:'#a29d8e', stroke:'#6d6a60', 'stroke-width':.6 }, body);
+  $('circle', { cx:jc.x, cy:jc.y, r:22, fill:'#4a4e4b' }, body);
+  $('circle', { cx:jc.x, cy:jc.y, r:18.5, fill:'#2a2e2c' }, body);
+  [['GHO', -1, -1], ['FLD', 1, -1], ['SKP', -1, 1], ['WRP', 1, 1]].forEach(([n, sx, sy]) => txt(body, jc.x + sx * 19.5, jc.y + sy * 22 + (sy > 0 ? 2 : -.4), n, 2.4, '#2a2e2c', 'middle', 700));
+  ref.ballShadow = $('circle', { cx:jc.x, cy:jc.y, r:16, fill:'#000', opacity:.3 }, body);
+  ref.ball = $('g', {}, body);
+  $('circle', { cx:jc.x, cy:jc.y, r:17, fill:'url(#ball)', stroke:'#8a8f8b', 'stroke-width':.5 }, ref.ball);
+  $('ellipse', { cx:jc.x - 5, cy:jc.y - 7, rx:5, ry:2.9, fill:'#fff', opacity:.28 }, ref.ball);
+  ref.joyHit = $('circle', { cx:jc.x, cy:jc.y, r:20, fill:'transparent', class:'grab' }, body);
+  txt(body, jc.x, jy0 + JS + 5, 'MORPH', 2.6, '#4a4740');
+
+  // ---- EXTRACTION: Display (Spalten 4-9), Modus-Tasten, 6 Twist-Fader ----
+  const DW = span(6), DH = Math.round(DW * 120 / 320), dx = col(3), dy = 40;   // 320 x 120
+  $('path', { d:oc(dx, dy, DW, DH, 5), fill:'#4a4f47' }, body);
+  $('path', { d:oc(dx + 2, dy + 2, DW - 4, DH - 4, 3.6), fill:'#0f1b14' }, body);
+  ref.l1 = txt(body, dx + 6, dy + 9, '', 3, '#8fe58a', 'start', 600);
+  ref.l2 = txt(body, dx + DW / 2, dy + DH - 8, '', 9, '#8fe58a', 'middle', 500);
+  ref.l2.style.fontFamily = 'VT323, ui-monospace, monospace';
+  ['PLAY', 'EDIT', 'SEQ', 'MOD', 'DISC', 'SHFT'].forEach((n, i) => {
+    const x = col(3 + i), y = dy + DH + 6;
+    const p = $('path', { d:oc(x, y, KW, 11, 3), fill:'#ece7d9', stroke:'#6d6a60', 'stroke-width':.5, class:'key' }, body);
+    txt(body, x + KW / 2, y + 6.9, n, 2.5, '#2a2e2c', 'middle', 700);
+    p.addEventListener('pointerdown', () => { if (n === 'SEQ') setMode('step'); else if (n === 'PLAY' || n === 'EDIT') setMode('voice'); else if (n === 'DISC') eject(); });
+    ref.modeKeys.push({ p, n });
+  });
+  ref.tw = [];
+  ['RAT', 'GHO', 'DRP', 'MAD', 'FIL', 'SHT'].forEach((n, i) => {
+    const cx = col(3 + i) + KW / 2, y0 = 112, len = 56;
+    $('rect', { x:cx - 1, y:y0, width:2, height:len, rx:1, fill:'#3a3d3b' }, body);
+    const cap = $('g', { class:'grab' }, body);
+    $('path', { d:oc(-6.5, -4.5, 13, 9, 2), fill:'#2a2e2c', stroke:'#8a8f8b', 'stroke-width':.4 }, cap);
+    $('line', { x1:-3.5, y1:0, x2:3.5, y2:0, stroke:'#e8a33d', 'stroke-width':.7 }, cap);
+    ref.tw.push({ cap, cx, y0, len });
+    txt(body, cx, y0 + len + 7, n, 2.5, '#4a4740');
+  });
+  txt(body, col(3), 105, 'TWIST', 2.6, '#6d6a60', 'start', 700);
+
+  // ---- ENERGY: Drive (Spalten 10-12) + Twist-ALL ----
+  const enc = (cy, label, key) => {
+    const x0 = col(9) + (span(3) - 38) / 2, ec = { x:col(9) + span(3) / 2, y:cy + 19 };
+    $('path', { d:oc(x0, cy, 38, 38, 11), fill:'#a29d8e', stroke:'#6d6a60', 'stroke-width':.6 }, body);
+    $('path', { d:oc(x0 + 4.5, cy + 4.5, 29, 29, 8), fill:'#2a2e2c', stroke:'#8a8f8b', 'stroke-width':.4 }, body);
+    const ind = $('line', { x1:ec.x, y1:ec.y - 6, x2:ec.x, y2:ec.y - 12, stroke:'#e8a33d', 'stroke-width':1.4, 'stroke-linecap':'round' }, body);
+    const hit = $('circle', { cx:ec.x, cy:ec.y, r:18, fill:'transparent', class:'grab' }, body);
+    const num = txt(body, ec.x, cy + 38 + 5, '', 2.9, '#8a5a1a', 'middle', 700);
+    ref[key] = { ind, hit, num, ec, label };
+  };
+  enc(40, 'DRIVE', 'drive'); enc(112, 'ALL', 'all');
+  txt(body, col(9), 105, 'TWIST ALL', 2.6, '#6d6a60', 'start', 700);
+
+  // ---- Zeile unten: 12 Step-Displays + 12 Tasten, je eine Spalte ----
+  const B = [.9, .9 * PHI, .9 * PHI * PHI, .9 * PHI * PHI * PHI], YD = 190, YK = 202;
+  rule(col(0), span(12), 184);
+  for (let i = 0; i < 12; i++) {
+    const x = col(i);
+    $('path', { d:oc(x, YD, KW, 8, 2), fill:'#0f1b14', stroke:'#4a4f47', 'stroke-width':.5 }, body);
+    const segs = [];
+    for (let k = 0; k < 3; k++) for (let s = 0; s < 6; s++) segs.push({ el:$('path', { d:sector(x + KW / 2, YD + 4, B[k] + .1, B[k + 1] - .1, s * 60 + 4, s * 60 + 56) }, body), k, s });
+    segs.num = txt(body, x + 1.5, YD + 6.2, '', 1.9, '#2f6a3a', 'start', 600);
+    ref.cells.push(segs);
+    const key = $('path', { d:oc(x, YK, KW, 12, 3), stroke:'#6d6a60', 'stroke-width':.5, class:'key' }, body);
+    ref.keys.push(key);
+    ref.keyTxt.push(txt(body, x + KW / 2, YK + 7.4, '', 3, '#2a2e2c', 'middle', 700));
+    key.addEventListener('pointerdown', () => pressKey(i));
+  }
+  txt(body, col(0), H - 10, 'dvd.drum™  /  POLAR PHI', 2.8, '#6d6a60', 'start');
+  txt(body, col(11) + KW, H - 10, 'OPTICAL PERCUSSION EXTRACTOR', 2.4, '#6d6a60', 'end', 500);
+
+  // ---- Raster-Overlay ----
+  ref.grid = $('g', { style:'display:none; pointer-events:none' }, svg);
+  for (let i = 0; i < 12; i++) $('rect', { x:col(i), y:0, width:KW, height:H, fill:'#e8a33d', opacity:.16 }, ref.grid);
+  for (let y = 0; y <= H; y += 6) $('line', { x1:0, y1:y, x2:W, y2:y, stroke:'#c0572b', 'stroke-width':y % 30 === 0 ? .35 : .15, opacity:.8 }, ref.grid);
+  [notchA, notchB].forEach(n => $('line', { x1:n, y1:H - 30, x2:n, y2:H, stroke:'#c0572b', 'stroke-width':.5, 'stroke-dasharray':'1.5 1.5' }, ref.grid));
+  txt(ref.grid, W + 2, 6, '6 mm', 2.4, '#c0572b', 'start');
+
+  attach(); setDisc(S.discCY); update();
+}
+
+// ---- Interaktion --------------------------------------------------------------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function pt(e) { const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); }
+function drag(el, fn, up) {
+  el.addEventListener('pointerdown', e => {
+    el.setPointerCapture(e.pointerId); fn(pt(e));
+    const mv = ev => fn(pt(ev)), end = () => { el.removeEventListener('pointermove', mv); el.removeEventListener('pointerup', end); up && up(); };
+    el.addEventListener('pointermove', mv); el.addEventListener('pointerup', end);
+  });
+}
+function attach() {
+  drag(ref.joyHit, p => {
+    let dx = p.x - ref.jc.x, dy = p.y - ref.jc.y; const d = Math.hypot(dx, dy), m = 10;
+    if (d > m) { dx *= m / d; dy *= m / d; }
+    S.jx = dx / m; S.jy = dy / m;
+    S.msg = `MORPH ${String(Math.round((S.jx + 1) * 63.5)).padStart(3, '0')}/${String(Math.round((1 - S.jy) * 63.5)).padStart(3, '0')}`; update();
+  }, () => { S.jx = 0; S.jy = 0; S.msg = 'TWIST / 048'; update(); });
+  ref.pfm.forEach((fd, i) => drag(fd.cap, p => { S.pfm[i] = clamp((p.x - (fd.x0 + 6.5)) / (fd.len - 13), 0, 1); S.msg = `${['PITCH', 'DECAY', 'MORPH'][i]} ${String(Math.round(S.pfm[i] * 127)).padStart(3, '0')}`; update(); }));
+  ref.tw.forEach((fd, i) => drag(fd.cap, p => { S.twist[i] = clamp(1 - (p.y - (fd.y0 + 4.5)) / (fd.len - 9), 0, 1); S.msg = `${['RATCHET', 'GHOST', 'DROP', 'MADNESS', 'FILL', 'SHATTER'][i]} ${String(Math.round(S.twist[i] * 127)).padStart(3, '0')}`; update(); }));
+  [['drive', 'drive', 'DRIVE'], ['all', 'all', 'TWIST ALL']].forEach(([k, sk, name]) => {
+    let y0 = 0, v0 = 0; const h = ref[k].hit;
+    h.addEventListener('pointerdown', e => { h.setPointerCapture(e.pointerId); y0 = e.clientY; v0 = S[sk]; });
+    h.addEventListener('pointermove', e => { if (!h.hasPointerCapture(e.pointerId)) return; S[sk] = clamp(Math.round(v0 + (y0 - e.clientY) / 2), 0, 99); S.msg = `${name} ${String(S[sk]).padStart(3, '0')}`; update(); });
+  });
+}
+function pressKey(i) { if (S.mode === 'voice') { S.sel = i; S.flash[i] = 1; } else S.pat[S.sel][i] = !S.pat[S.sel][i]; update(); }
+function setMode(m) {
+  S.mode = m;
+  document.getElementById('mVoice').classList.toggle('on', m === 'voice');
+  document.getElementById('mStep').classList.toggle('on', m === 'step');
+  S.msg = m === 'voice' ? 'TWIST / 048' : `STEP ${VOICES[S.sel]}`; update();
+}
+// Disc nach oben aus dem Schlitz, tauschen, wieder rein
+function setDisc(cy) { S.discCY = cy; ref.disc.setAttribute('transform', `translate(${CX} ${f(cy)})`); }
+function eject() {
+  if (S.busy) return; S.busy = true;
+  const from = 34, up = 12, t0 = performance.now(), D1 = 650, D2 = 800, D3 = 700;
+  const ease = t => t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  S.msg = 'EJECT'; update();
+  let swapped = false;
+  (function step(now) {
+    const t = now - t0;
+    if (t < D1) setDisc(from + (up - from) * ease(t / D1));
+    else if (t < D1 + D2) {
+      setDisc(up);
+      if (!swapped) { swapped = true; S.disc = (S.disc + 1) % DISCS.length; update(); }
+      S.msg = 'READING' + '.'.repeat(1 + Math.floor((t - D1) / 200) % 3); update();
+    } else if (t < D1 + D2 + D3) setDisc(up + (from - up) * ease((t - D1 - D2) / D3));
+    else { setDisc(from); S.busy = false; S.msg = `DISC ${DISCS[S.disc][1]}`; update(); return; }
+    requestAnimationFrame(step);
+  })(t0);
+}
+
+// ---- Darstellung --------------------------------------------------------------
+const GREEN = '#8fe58a', DIM = '#173023', AMBER = '#f0a84a';
+function update() {
+  const jx = S.jx * 10, jy = S.jy * 10;
+  ref.ball.setAttribute('transform', `translate(${f(jx)} ${f(jy)})`);
+  ref.ballShadow.setAttribute('cx', ref.jc.x + jx * .55 + 1.4); ref.ballShadow.setAttribute('cy', ref.jc.y + jy * .55 + 2.2);
+  ref.pfm.forEach((fd, i) => fd.cap.setAttribute('transform', `translate(${f(fd.x0 + 6.5 + S.pfm[i] * (fd.len - 13))} ${fd.y})`));
+  ref.tw.forEach((fd, i) => fd.cap.setAttribute('transform', `translate(${fd.cx} ${f(fd.y0 + 4.5 + (1 - S.twist[i]) * (fd.len - 9))})`));
+  [['drive', 'drive', 'DRIVE'], ['all', 'all', 'ALL']].forEach(([k, sk, n]) => {
+    ref[k].ind.setAttribute('transform', `rotate(${-135 + S[sk] * 2.7} ${ref[k].ec.x} ${ref[k].ec.y})`);
+    ref[k].num.textContent = `${n} ${S[sk]}`;
+  });
+  ref.discLabel.textContent = DISCS[S.disc][1];
+  ref.l1.textContent = S.mode === 'voice' ? `${DISCS[S.disc][0]} / CHANNEL ${String(S.sel + 1).padStart(2, '0')}` : `${DISCS[S.disc][0]} / SEQ  ${VOICES[S.sel]}`;
+  ref.l2.textContent = S.msg;
+  ref.modeKeys.forEach(({ p, n }) => p.setAttribute('fill', (n === 'SEQ' && S.mode === 'step') || (n === 'PLAY' && S.mode === 'voice') || (n === 'DISC' && S.busy) ? AMBER : '#ece7d9'));
+  for (let i = 0; i < 12; i++) {
+    ref.cells[i].num.textContent = S.mode === 'step' ? String(i + 1).padStart(2, '0') : '';
+    ref.keyTxt[i].textContent = S.mode === 'step' ? String(i + 1) : VOICES[i];
+    ref.keys[i].setAttribute('fill', (S.mode === 'step' ? S.pat[S.sel][i] : S.sel === i) ? AMBER : '#ece7d9');
+    for (const { el, k, s } of ref.cells[i]) {
+      let c = DIM;
+      if (S.mode === 'voice') {
+        if (((k * 7 + s * 3 + i * 2) % 5) < 2 || S.flash[i] > (s + k * 6) / 18) c = GREEN;
+        if (S.flash[i] > .7) c = '#d6ffd0';
+      } else {
+        if (i === S.ph) c = AMBER; else if (S.pat[S.sel][i]) c = (k === 2 || (k === 1 && s % 2 === 0)) ? GREEN : DIM;
+      }
+      el.setAttribute('fill', c);
+    }
+  }
+}
+setInterval(() => { let ch = false; S.flash = S.flash.map(v => { if (v > 0) ch = true; return Math.max(0, v - .14); }); if (ch) update(); }, 45);
+setInterval(() => {
+  if (!S.play) return;
+  S.ph = (S.ph + 1) % 12;
+  if (S.mode === 'voice') { for (let v = 0; v < 12; v++) if (S.pat[v][S.ph]) S.flash[v] = 1; }
+  else if (S.pat[S.sel][S.ph]) S.flash[S.sel] = 1;
+  update();
+}, 170);
+
+document.getElementById('bGrid').onclick = e => { e.target.classList.toggle('on'); ref.grid.style.display = e.target.classList.contains('on') ? '' : 'none'; };
+document.getElementById('bEject').onclick = eject;
+document.getElementById('mVoice').onclick = () => setMode('voice');
+document.getElementById('mStep').onclick = () => setMode('step');
+document.getElementById('bPlay').onclick = e => { S.play = !S.play; e.target.classList.toggle('on', S.play); e.target.textContent = S.play ? 'Transport läuft' : 'Transport gestoppt'; };
+build();
+</script>
+</body>
+</html>
