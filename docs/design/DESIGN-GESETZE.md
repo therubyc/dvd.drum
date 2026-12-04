@@ -72,3 +72,6 @@ Instrumente sind **Layouts aus diesen Teilen**, keine Einzelentwürfe:
 - **Bestehendes Chassis** (Hellgrau, Griffe, Schrauben, Titelleisten, siehe `LAYOUT-V4.md`) gegen das Polar-Phi-Gehäuse: Migrationsweg klären.
 - **Bogen:** Vorschlag ist „Laserschiene“ (Studie `metall-v4.html`), alternativ Disc im Schlitz mit 16 LEDs. Die Entscheidung hängt an der Fensterhöhe des Plugins.
 - **Reihenfolge:** In `LAYOUT-V4.md` steht „UI ruht, Funktionen zuerst“. Wenn die Gesetze gelten sollen, muss das neu entschieden werden.
+- **Display-Bedienung:** Studie `metall-v5.html` zeigt die echten Edit-Seiten (VOICE, FX, CHAIN, MASTER plus TWIST und DISC) im Amiga-Workbench-Stil. Umschalten über sechs Seitentasten, Kachel antippen = auswählen, großer Knopf mit Ziel MST / TWS / ASN. Entscheidung nötig, ob TWIST und DISC als eigene Seiten bleiben.
+- **Stimmenzahl:** Das Plugin hat 16 Stimmen (MIDI 36–51), die Entwürfe 12 (4 Bänke × 3). Muss vor dem Bau geklärt werden.
+- **Pixel-Fassung:** `pixel-v3b.html` = V3 mit Eck-Monitoren am Joystick, ALL-Knopf mit Zielwahl und Mini-Displays über den Steps.

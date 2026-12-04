@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>dvd.drum / Pixel V3b: Joystick mit Eck-Monitoren, ALL-Knopf, Polar Phi</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @font-face { font-family:VT323; src:url('../../plugin/ui/fonts/vt323.woff2') format('woff2'); }
+  :root { --ink:#1b2a22; --paper:#e6e6de; --mute:#5f6f61; --ochre:#bf8a52; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:14px/1.5 Inter, system-ui, sans-serif; }
+  header { padding:26px 40px 4px; max-width:1260px; margin:auto; }
+  .tag { font:600 11px ui-monospace, monospace; letter-spacing:.07em; color:var(--mute); }
+  h1 { margin:2px 0 4px; font-size:26px; letter-spacing:-.01em; }
+  header p { margin:4px 0; color:var(--mute); max-width:90ch; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; padding:12px 40px; max-width:1260px; margin:auto; }
+  button { font:inherit; border:1.5px solid var(--ink); background:transparent; padding:6px 14px; cursor:pointer; border-radius:0; color:var(--ink); }
+  button.on { background:var(--ink); color:var(--paper); }
+  .wrap { display:grid; grid-template-columns:auto minmax(320px, 1fr); gap:40px; max-width:1260px; margin:0 auto; padding:0 40px 48px; align-items:start; }
+  @media (max-width:1100px){ .wrap { grid-template-columns:1fr; } }
+  canvas { display:block; image-rendering:pixelated; image-rendering:crisp-edges; touch-action:none; background:#e6e6de; border:1px solid #b7b9a8; }
+  h2 { font-size:13px; letter-spacing:.08em; text-transform:uppercase; margin:22px 0 8px; }
+  h2:first-child { margin-top:4px; }
+  ul, ol { margin:0; padding-left:20px; } li { margin-bottom:6px; }
+  a { color:#2e5b45; }
+  .note { color:var(--mute); font-size:12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="tag">DVD.DRUM / STUDIE 04b</div>
+  <h1>Pixel V3b: Joystick mit Eck-Monitoren, ALL-Knopf, kleine Anzeigen über den Steps</h1>
+  <p>Echte Pixelgrafik (480 × 490 logische Pixel, ganzzahlig hochskaliert, kein Anti-Aliasing), Palette aus deiner Front V02.
+     Zusätzliche Fassung zu V3. Ziehen: Joystick, Twist-Fader, kleine Polar-Knöpfe, großer ALL-Knopf. Klicken: MST / TWS / ASN unter dem Knopf, Zähne (Steps), Stimmen-Tasten, PLAY.</p>
+</header>
+<div class="bar">
+  <button id="bGrid">Raster zeigen</button>
+  <button id="bPlay" class="on">Transport läuft</button>
+</div>
+
+<div class="wrap">
+  <canvas id="cv" width="480" height="490"></canvas>
+
+  <div>
+    <h2>Was in V3b anders ist als in V3</h2><ul><li><b>Joystick links im FIELD</b> mit vier echten kleinen Monitoren in den Ecken (GHO, FLD, SKP, WRP). Jeder zeigt live, wie stark seine Ecke gerade zieht, die aktive Ecke leuchtet ocker.</li><li><b>ALL-Knopf rechts</b> mit drei Zielen: MST (Master-Drive), TWS (alle Twist-Fader zusammen), ASN (die im Display gewählte Kachel). Die Anzeige darüber nennt das Ziel („ALL / TWIST“).</li><li><b>Kleine Displays über den Steps:</b> vier Mini-Monitore, je einer über vier Zähnen (Beat 1 bis 4), zeigen die Belegung der Gruppe. Sie sind im Raster bündig mit den Zähnen.</li><li><b>Feld-Fader sind kleine Polar-Knöpfe</b> (PTCH, DEC, MOR) mit Ringen bei r/φ, die Twist-Fader-Kappen sind φ-Kapseln (21 × 13 px), der Joystick hat einen φ-Ring und eine 12er-Zahnung (30°).</li></ul><h2>Meine Empfehlung: Bogen behalten</h2>
+    <p style="margin:0">Der Bogen ist das, was dvd.drum von jeder anderen Drum Machine unterscheidet. Ohne ihn bleibt nur eine hübsche Front. Das Problem war nicht der Bogen, sondern dass er nur ein Halbkreis hinter der Front war. Im ChatGPT-Bild wirkt er, weil er <b>konstruiert</b> ist: er sitzt auf Schulterblöcken, innen glimmt eine Amber-Kante, die Disc steckt in einer Kammer und verschwindet unten im Gehäuse. Das habe ich hier übernommen.</p>
+    <p>Für das <b>Plugin</b> würde ich zwei Wege trennen: Das Plugin bekommt diese Pixel-Variante (läuft überall, sieht eigen aus, passt zur Amiga-Display-Regel). Für Reel, Cover und Marketing bauen wir später ein echtes 3D-Rendering nach dem ChatGPT-Bild. Beide teilen Raster, Palette, Proportionen und Silhouette.</p>
+
+    <h2>Was in V3 anders ist</h2>
+    <ul>
+      <li><b>Gesicht:</b> Joystick (links) und Master-Knopf (rechts) sind exakt gleich groß (95 × 95 px) und sitzen auf derselben Höhe. Dazwischen der <b>Mund</b>: Display oben, darunter 16 Step-„Zähne“.</li>
+      <li><b>Eine Reihe</b> statt zwei: 12 Stimmen, je mit einem Polar-Phi-Minidisplay darüber (jetzt als Pixelgrafik).</li>
+      <li><b>Raster:</b> 12 Spalten à 29 px (Teilung 33 px). Auge = 3 Spalten, Mund = 6 Spalten, Auge = 3 Spalten. Die 16 Zähne = 2 pro Spalte, ein Zahn ≙ ⅛ Spalte.</li>
+      <li><b>Mehr Platz:</b> Obere Zone nur für Regler (3 Field-Fader, 6 Twist-Fader, Drive-Anzeige), Gesicht in der Mitte, Spielzone unten.</li>
+      <li><b>Palette:</b> 16 Farben, Ocker als einziger Akzent. Schatten über Bayer-Dither, nicht über Verläufe.</li>
+      <li><b>Der Bogen:</b> auf Schultern, Amber-Kante innen, Lampe oben, Disc in Kammer, Schattenzone unten an der Gehäusekante.</li>
+    </ul>
+
+    <h2>Lesen und Anschauen</h2>
+    <p class="note" style="margin:0 0 6px">Alles per Websuche gefunden; ich habe die Treffer gelesen, aber nicht jede Unterseite geprüft. Pixel-Art-Treffer bei Suchmaschinen sind teils maschinengeneriert, deshalb Lospec zuerst.</p>
+    <ol>
+      <li><b>Raster & Ordnung:</b> Müller-Brockmann, <i>Grid Systems in Graphic Design</i> (Buch; <a href="https://openlab.citytech.cuny.edu/langecomd3504fa2019/files/2018/10/MullerBrockmann_Grid_Des-Phil.pdf">Auszug als PDF</a>, Urheberrecht unklar) und <a href="https://openlab.citytech.cuny.edu/langecomd3504fa2019/files/2018/10/Gerstner_DesigningProgrammes.pdf">Gerstner, <i>Designing Programmes</i> (PDF)</a>. Genau dein „Regeln statt Zufall“.</li>
+      <li><b>Weniger, aber besser:</b> <a href="https://www.vitsoe.com/gb/about/good-design">Dieter Rams, 10 Prinzipien (Vitsœ)</a>. Kurz, lizenzfrei teilbar.</li>
+      <li><b>Teenage Engineering über Einschränkungen:</b> <a href="https://www.sfmoma.org/read/stay-curious-stay-naive-an-interview-with-teenage-engineering-jesper-kouthoofd/">SFMOMA-Interview mit Jesper Kouthoofd</a> und <a href="https://www.highsnobiety.com/p/teenage-engineering-interview/">Highsnobiety-Interview</a>. Zentral: „Ich setze mir beim Entwerfen Einschränkungen.“</li>
+      <li><b>Gruppierung & Abstände:</b> <a href="https://www.nngroup.com/articles/gestalt-proximity/">NN/g: Gestalt-Prinzip Nähe</a>. Warum Abstand stärker gruppiert als Farbe.</li>
+      <li><b>Synth-Frontplatten:</b> <a href="https://dadamachines.github.io/ctag-tbd/uxguidelines.html">dadamachines UX-Guidelines</a> (flache Hierarchie, 2D-Skizze vor dem Bau) und <a href="https://synthedit.com/guides/panel-design/">SynthEdit: Panel Design</a> (Gruppen, Platz). Dazu <a href="https://synthtopia.com/?p=82179">Axel Hartmann über Synth-Design</a>, dessen Studio viele Hersteller-Frontplatten gestaltet.</li>
+      <li><b>Plugin-GUIs mit Filmstrips:</b> <a href="https://www.mathworks.com/help/audio/ug/plugin-gui-design.html">MathWorks: Filmstrip-Format</a> (die technische Grundlage) und der <a href="https://forum.hise.audio/topic/2422/my-plugins-gui-and-3d-work/101">HISE-Forumsthread „My plugins GUI and 3D work“</a> (Blender → Filmstrip, Rendern in 2× Auflösung). Es gibt wenige vollständige Tutorials; dieser Thread ist das Nächste dran.</li>
+      <li><b>Pixel-Art:</b> <a href="https://lospec.com/pixel-art-tutorials/tags/dithering">Lospec: Dithering-Tutorials</a> und <a href="https://lospec.com/">Lospec-Palettendatenbank</a>. Wichtig für uns: eine Pixelgröße, ganzzahlig skalieren, begrenzte Palette.</li>
+    </ol>
+
+    <h2>Noch offen</h2>
+    <ul>
+      <li>Das Plugin-Fenster ist 480 × 490 px logisch; bei 2× wären es 960 × 980. Die Mindestgröße im Host prüfen.</li>
+      <li>Disc-Wechsel (siehe Studie 03) ist hier noch nicht animiert.</li>
+      <li>Die Gerätetiefe fehlt: Fasen und Tastenhöhe sind nur über Pixelschatten angedeutet.</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+// =====================================================================
+// Pixel-Rasterizer: alles wird mit ganzen Pixeln gezeichnet, kein Anti-Aliasing.
+// =====================================================================
+const W = 480, H = 490, PHI = 1.618;
+const cv = document.getElementById('cv'), main = cv.getContext('2d');
+const baseCv = document.createElement('canvas'); baseCv.width = W; baseCv.height = H;
+const baseCtx = baseCv.getContext('2d');
+let g = baseCtx;
+
+const P = {
+  bg:'#e6e6de', chamber:'#d8dacb',
+  ch:'#c9cbbb', chLight:'#dcddcf', chDark:'#a6a894',
+  out:'#46554a', out2:'#5f6f61',
+  sage:'#a2ab9e', sageL:'#bcc5b8', sageD:'#7c8a7b',
+  scr:'#1b2a22', scr2:'#2b3c32', scr0:'#0f1712',
+  green:'#a8d8a0', greenD:'#3e5a48', greenL:'#d6f5cf',
+  och:'#bf8a52', ochL:'#e0b27a', ochD:'#8a5a30',
+  key:'#ece9da', keyD:'#bdbaa6',
+  lav:'#c7c2d6', mint:'#bdd6c8', peach:'#d8cfc2',
+};
+const BAYER = [0,8,2,10, 12,4,14,6, 3,11,1,9, 15,7,13,5];
+const bay = (x, y) => (BAYER[((y & 3) << 2) | (x & 3)] + .5) / 16;
+
+const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h)); };
+const px = (x, y, c) => { g.fillStyle = c; g.fillRect(x, y, 1, 1); };
+function poly(pts, c, ox = 0, oy = 0) {
+  g.fillStyle = c; let a = 1e9, b = -1e9;
+  for (const p of pts) { a = Math.min(a, p[1]); b = Math.max(b, p[1]); }
+  for (let y = Math.floor(a); y < Math.ceil(b); y++) {
+    const yy = y + .5, xs = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length];
+      if ((p[1] <= yy && q[1] > yy) || (q[1] <= yy && p[1] > yy)) xs.push(p[0] + (yy - p[1]) * (q[0] - p[0]) / (q[1] - p[1]));
+    }
+    xs.sort((m, n) => m - n);
+    for (let j = 0; j + 1 < xs.length; j += 2) { const x0 = Math.round(xs[j]), x1 = Math.round(xs[j + 1]); g.fillRect(x0 + ox, y + oy, x1 - x0, 1); }
+  }
+}
+const octa = (x, y, w, h, k) => [[x + k, y], [x + w - k, y], [x + w, y + k], [x + w, y + h - k], [x + w - k, y + h], [x + k, y + h], [x, y + h - k], [x, y + k]];
+function outlined(pts, fill, out, t = 2) {
+  for (let dx = -t; dx <= t; dx++) for (let dy = -t; dy <= t; dy++) if (dx * dx + dy * dy <= t * t + 1) poly(pts, out, dx, dy);
+  poly(pts, fill);
+}
+function line(x0, y0, x1, y1, c) {
+  g.fillStyle = c; x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy;
+  for (;;) { g.fillRect(x0, y0, 1, 1); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+}
+function fillDisc(cx, cy, r, c) {
+  g.fillStyle = c;
+  for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) { const d = (y + .5 - cy) / r; if (Math.abs(d) > 1) continue; const w = r * Math.sqrt(1 - d * d); const x0 = Math.round(cx - w), x1 = Math.round(cx + w); g.fillRect(x0, y, x1 - x0, 1); }
+}
+// Text: VT323 in ein Hilfscanvas, Alpha hart schwellen, Pixel einzeln setzen (kein weicher Rand)
+const tcv = document.createElement('canvas'); tcv.width = 420; tcv.height = 90;
+const tx = tcv.getContext('2d', { willReadFrequently:true });
+const tcache = new Map();
+function glyphs(s, size, sp) {
+  const k = s + '|' + size + '|' + sp; if (tcache.has(k)) return tcache.get(k);
+  tx.clearRect(0, 0, 420, 90); tx.font = `${size}px VT323, monospace`; tx.textBaseline = 'alphabetic'; tx.fillStyle = '#000';
+  let cx = 2; for (const ch of s) { tx.fillText(ch, cx, size + 4); cx += tx.measureText(ch).width + sp; }
+  const d = tx.getImageData(0, 0, 420, 90).data, pts = [];
+  for (let y = 0; y < 90; y++) for (let x = 0; x < 420; x++) if (d[(y * 420 + x) * 4 + 3] > 110) pts.push([x - 2, y - size - 4]);
+  const r = { pts, w:cx - 2 - sp }; tcache.set(k, r); return r;
+}
+function text(s, x, y, size, c, align = 'left', sp = 0) {
+  const gl = glyphs(s, size, sp); const ox = Math.round(align === 'center' ? x - gl.w / 2 : align === 'right' ? x - gl.w : x);
+  g.fillStyle = c; for (const [a, b] of gl.pts) g.fillRect(ox + a, y + b, 1, 1);
+}
+
+// =====================================================================
+// Raster
+// =====================================================================
+const MX = 44, CW = 29, PITCH = 33;
+const col = i => MX + PITCH * i;
+const span = n => PITCH * (n - 1) + CW;
+const CHT = 232, CHB = 474, CHL = 24, CHR = 456;       // Gehäuse
+const NA = col(2) + CW + 2, NB = col(8) + CW + 2;      // Fußkerben auf den Lücken 3|4 und 9|10
+const EYE = 95, EY = 312;                              // Augen: gleiche Größe, gleiche Höhe
+const VOICES = ['BD','SD','CP','CH','OH','RS','LT','MT','HT','CY','PC','FX'];
+const chassisPts = () => { const k = 20, n = 12, nw = 20, nt = 12, L = CHL, R = CHR, T = CHT, B = CHB; return [
+  [L + k, T], [R - k, T], [R, T + k], [R, B - k], [R - k, B],
+  [NB + nw, B], [NB + nt, B - n], [NB - nt, B - n], [NB - nw, B],
+  [NA + nw, B], [NA + nt, B - n], [NA - nt, B - n], [NA - nw, B],
+  [L + k, B], [L, B - k], [L, T + k]]; };
+
+// =====================================================================
+// Statische Ebene
+// =====================================================================
+function drawArchAndDisc() {
+  const cx = 240, cy = 232, orx = 216, ory = 204, irx = 190, iry = 178;
+  g = baseCtx;
+  rect(0, 0, W, H, P.bg);
+  // Bogen + Kammer
+  for (let y = 24; y < 252; y++) for (let x = 20; x < 460; x++) {
+    const ux = x + .5 - cx, uy = y + .5 - cy; if (uy > 12) continue;
+    const dO = Math.sqrt((ux / orx) ** 2 + (uy / ory) ** 2); if (dO > 1) continue;
+    const dI = Math.sqrt((ux / irx) ** 2 + (uy / iry) ** 2);
+    if (dI <= 1) {                                        // Kammer
+      const ci = (1 - dI) * 180;
+      let c = P.chamber;
+      if (uy < 0 && ci < 1) c = P.ochD; else if (uy < 0 && ci < 2.2) c = P.och; else if (uy < 0 && ci < 3.4) c = P.ochL;
+      else if (ci < 6 && ux > 0 && ((x + y) & 1)) c = P.sageL;
+      px(x, y, c);
+    } else {                                              // Ring
+      const eo = (1 - dO) * 210, ei = (dI - 1) * 184;
+      let c = P.sage;
+      if (eo < 2 || ei < 2) c = P.out2;
+      else if (ux < 0 && uy < 0 && eo < 4.5) c = P.sageL;
+      else if (ux > 0 && ei < 5 && ((x + y) & 1)) c = P.sageD;
+      px(x, y, c);
+    }
+  }
+  // Lampe oben
+  poly(octa(214, 29, 52, 7, 2), P.out2); poly(octa(216, 30, 48, 5, 1), P.och); rect(220, 31, 40, 1, P.ochL);
+  // Disc
+  const dcx = 240, dcy = 240, R = 164;
+  for (let y = 70; y < 236; y++) for (let x = 70; x < 412; x++) {
+    const ux = x + .5 - dcx, uy = y + .5 - dcy, d = Math.hypot(ux, uy); if (d > R) continue;
+    const a = Math.atan2(uy, ux) * 180 / Math.PI;
+    let c = P.sage;
+    if (d < 38) c = P.chamber;
+    else if (d < 43) c = P.out2;
+    else if (d < 52) c = P.sageL;
+    else {
+      const inA = a > -165 && a < -105, inB = a > -75 && a < -15, inC = a > -25 && a < 12;
+      const core = (a > -148 && a < -122) || (a > -58 && a < -32);
+      if (core) c = (a < -90 ? P.lav : P.mint); else if ((inA || inB || inC) && ((x + y) & 1) === 0) c = inA ? P.lav : inB ? P.mint : P.peach;
+      const k = (d - 56) % 12; if (k < .7 && d > 56 && d < R - 8) c = P.sageD; else if (k >= 1 && k < 1.7 && d > 56 && d < R - 8 && ((x + y) & 1) === 0) c = P.sageL;
+    }
+    if (d > R - 2) c = P.out2; else if (d > R - 4 && uy < 0) c = P.sageL;
+    // Schatten zur Gehäusekante
+    if (y >= 216) { const t = (y - 216) / 16; if (bay(x, y) < t) c = t > .65 ? P.out2 : P.sageD; }
+    px(x, y, c);
+  }
+  g = baseCtx;
+  text('dvd', 240, 156, 60, P.out, 'center');
+  text('001 / FERRO', 240, 180, 16, P.out2, 'center', 3);
+}
+
+function drawChassis() {
+  g = baseCtx;
+  // Schulterblöcke (hier wächst der Bogen aus dem Gehäuse)
+  [[CHL, 222], [CHR - 56, 222]].forEach(([x, y]) => { poly(octa(x, y, 56, 22, 5), P.out2); poly(octa(x + 2, y + 2, 52, 18, 4), P.chDark); });
+  const pts = chassisPts();
+  outlined(pts, P.ch, P.out, 2);
+  // Kantenlicht (oben links hell, unten rechts dunkel)
+  line(CHL + 22, CHT + 2, CHR - 22, CHT + 2, P.chLight); line(CHL + 2, CHT + 22, CHL + 2, CHB - 22, P.chLight);
+  line(CHR - 3, CHT + 22, CHR - 3, CHB - 22, P.chDark); line(CHL + 22, CHB - 3, NA - 21, CHB - 3, P.chDark); line(NA + 21, CHB - 3, NB - 21, CHB - 3, P.chDark); line(NB + 21, CHB - 3, CHR - 22, CHB - 3, P.chDark);
+  // Amber-Schlitze an den Schultern
+  [[CHL + 12, 227], [CHR - 44, 227]].forEach(([x, y]) => { rect(x, y, 32, 4, P.ochD); rect(x + 1, y + 1, 30, 2, P.och); rect(x + 4, y + 1, 24, 1, P.ochL); });
+  // Seitenschlitze
+  for (let i = 0; i < 4; i++) { rect(CHL + 5, 330 + i * 7, 11, 3, P.out); rect(CHR - 16, 330 + i * 7, 11, 3, P.out); }
+  // Fußkerben: LED
+  [NA, NB].forEach(n => { rect(n - 11, CHB - 8, 22, 4, P.ochD); rect(n - 10, CHB - 7, 20, 2, P.och); });
+  // Zonentitel
+  text('01 / FIELD', col(0), 246, 16, P.out); text('02 / EXTRACTION', col(3), 246, 16, P.out); text('03 / ENERGY', col(9), 246, 16, P.out);
+  rect(col(0), 251, span(3), 1, P.out2); rect(col(3), 251, span(6), 1, P.out2); rect(col(9), 251, span(3), 1, P.out2);
+
+  // Zeile A: Fader-Schlitze
+  for (let i = 0; i < 6; i++) rect(col(3 + i) + 13, 258, 3, 46, P.out2);
+  // Drive-Anzeige
+  poly(octa(col(9), 258, span(3), 34, 6), P.out2); poly(octa(col(9) + 2, 260, span(3) - 4, 30, 5), P.scr);
+  text('ALL', col(9) + span(3) / 2, 303, 13, P.out, 'center', 3);
+
+  // Augen: Joystick + Knopf, identische Größe und Höhe
+  const eye = (x, tag) => {
+    outlined(octa(x, EY, EYE, EYE, 27), P.sage, P.out2, 2);
+    line(x + 28, EY + 2, x + EYE - 28, EY + 2, P.sageL); line(x + 2, EY + 28, x + 2, EY + EYE - 28, P.sageL);
+    return { cx: x + EYE / 2, cy: EY + EYE / 2 };
+  };
+  const J = eye(col(0)), K = eye(col(9));
+  fillDisc(J.cx, J.cy, 38, P.out2); fillDisc(J.cx, J.cy, 34, P.scr2); fillDisc(J.cx, J.cy, 30, P.scr);
+  for (let a = 0; a < 360; a += 30) { const r = a * Math.PI / 180; line(J.cx + Math.cos(r) * 31, J.cy + Math.sin(r) * 31, J.cx + Math.cos(r) * 34, J.cy + Math.sin(r) * 34, P.sageD); }
+  for (let a = 0; a < 360; a += 2) { const r = a * Math.PI / 180; px(Math.round(J.cx + Math.cos(r) * 30 / PHI), Math.round(J.cy + Math.sin(r) * 30 / PHI), P.scr2); }
+  MONS.forEach(m => { const x = col(0) + 4 + m.ix * (EYE - 8 - 34), y = EY + 6 + m.iy * (EYE - 12 - 17); m.x = x; m.y = y; poly(octa(x, y, 34, 17, 3), P.out); poly(octa(x + 1, y + 1, 32, 15, 2), P.scr); });
+  // Knopf: Oktagon, Skala
+  poly(octa(K.cx - 33, K.cy - 33, 66, 66, 19), P.out); poly(octa(K.cx - 31, K.cy - 31, 62, 62, 17), P.scr2); poly(octa(K.cx - 27, K.cy - 27, 54, 54, 15), P.scr);
+  for (let i = 0; i < 9; i++) { const a = (-135 + i * 33.75) * Math.PI / 180; line(K.cx + Math.sin(a) * 38, K.cy - Math.cos(a) * 38, K.cx + Math.sin(a) * 43, K.cy - Math.cos(a) * 43, P.out2); }
+  ['MST', 'TWS', 'ASN'].forEach((n, i) => { const x = K.cx - 39 + i * 27; poly(octa(x, EY + EYE - 17, 24, 11, 3), P.out2); poly(octa(x + 1, EY + EYE - 16, 22, 9, 2), P.scr2); });
+  base.J = J; base.K = K;
+
+  // Mund: Display + Zähne
+  outlined(octa(col(3), 312, span(6), 82, 8), P.out2, P.out, 2);
+  rect(col(3) + 4, 316, span(6) - 8, 42, P.scr);
+  rect(col(3) + 4, 376, span(6) - 8, 14, P.scr2);
+  for (let g4 = 0; g4 < 4; g4++) { const x = col(3) + 6 + g4 * 46; poly(octa(x, 360, 44, 13, 2), P.out); poly(octa(x + 1, 361, 42, 11, 1), P.scr); }
+  // Zeile C: Mini-Displays
+  for (let i = 0; i < 12; i++) { poly(octa(col(i) - 1, 417, CW + 2, 18, 2), P.out2); }
+  // Fußzeile
+  text('dvd.drum / POLAR PHI', 240, CHB - 5, 13, P.out2, 'center', 2);
+}
+const base = {};
+const MONS = [{ n:'GHO', ix:0, iy:0 }, { n:'FLD', ix:1, iy:0 }, { n:'SKP', ix:0, iy:1 }, { n:'WRP', ix:1, iy:1 }];
+
+// =====================================================================
+// Dynamische Ebene
+// =====================================================================
+const S = { sel:0, play:true, ph:0, jx:0, jy:0, pfm:[.35, .6, .2], tw:[.2, .5, .1, .7, 0, .35], drive:15, kt:0, asn:.5, msg:'TWIST / 048', grid:false,
+  pat:Array.from({ length:12 }, (_, v) => Array.from({ length:16 }, (_, s) => (s * (v + 2) + v) % 5 === 0 || (v === 0 && s % 4 === 0))),
+  flash:Array(12).fill(0), blink:0 };
+
+function cap(cx, cy, label) {
+  const x = Math.round(cx - 10.5), y = Math.round(cy - 6);
+  poly(octa(x, y, 21, 13, 3), P.out); poly(octa(x + 1, y + 1, 19, 11, 2), P.scr2); rect(x + 4, y + 1, 13, 1, P.greenD);
+  if (label) text(label, cx + .5, y + 11, 12, P.green, 'center', 0); else { rect(x + 4, cy, 13, 1, P.och); }
+}
+function pknob(cx, cy, r, v, label) {
+  fillDisc(cx, cy, r + 2, P.out); fillDisc(cx, cy, r, P.sage);
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) { const d = Math.hypot(x + .5, y + .5); if (d > r) continue; const a = (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    if (Math.abs(d - r / PHI) < .6) px(cx + x, cy + y, P.out2); else if (d < r / PHI / PHI + .5) px(cx + x, cy + y, P.sageL); else if (d > r / PHI && d < r - 1 && (a % 60) < 6 && ((x + y) & 1) === 0) px(cx + x, cy + y, P.sageD); }
+  const th = (-135 + v * 270) * Math.PI / 180; line(cx + Math.sin(th) * 3, cy - Math.cos(th) * 3, cx + Math.sin(th) * (r - 1), cy - Math.cos(th) * (r - 1), P.och);
+  for (let i = 0; i <= 6; i++) { const a = (-135 + i * 45) * Math.PI / 180; px(Math.round(cx + Math.sin(a) * (r + 4)), Math.round(cy - Math.cos(a) * (r + 4)), i / 6 <= v + .01 ? P.och : P.out2); }
+  if (label) text(label, cx, cy + r + 15, 12, P.out, 'center', 1);
+}
+function ball(cx, cy, r) {
+  const pal = [P.scr0, P.scr, P.scr2, P.out, P.sageD, P.sage];
+  g.fillStyle = P.scr0;
+  for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+    const nx = (x + .5 - cx) / r, ny = (y + .5 - cy) / r, d2 = nx * nx + ny * ny; if (d2 > 1) continue;
+    const nz = Math.sqrt(1 - d2), lum = -.42 * nx - .5 * ny + .75 * nz;
+    let i = Math.floor(Math.max(0, lum) * 3.6 + bay(x, y) - .2); i = Math.max(0, Math.min(4, i));
+    let c = pal[i]; if (d2 > .88) c = P.out2; if ((nx + .4) ** 2 + (ny + .5) ** 2 < .016) c = P.greenL; else if ((nx + .38) ** 2 + (ny + .46) ** 2 < .045) c = P.sage;
+    g.fillStyle = c; g.fillRect(x, y, 1, 1);
+  }
+}
+function mini(x, y, w, h, seed, flash) {
+  rect(x, y, w, h, P.scr);
+  const B = [1.7, 1.7 * PHI, 1.7 * PHI * PHI, 1.7 * PHI ** 3];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const dx = i + .5 - w / 2, dy = j + .5 - h / 2, r = Math.hypot(dx, dy);
+    if (r < B[0] || r >= B[3]) continue;
+    if (Math.abs(r - B[1]) < .5 || Math.abs(r - B[2]) < .5) continue;
+    const ring = r < B[1] ? 0 : r < B[2] ? 1 : 2, a = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360, s = Math.floor(a / 60), ae = a % 60;
+    if (ae * Math.PI / 180 * r < .75 || (60 - ae) * Math.PI / 180 * r < .75) continue;
+    const lit = ((ring * 7 + s * 3 + seed * 2) % 5) < 2 || flash > (s + ring * 6) / 18;
+    px(x + i, y + j, flash > .7 ? P.greenL : lit ? P.green : P.greenD);
+  }
+}
+function drawDynamic() {
+  g = main; main.drawImage(baseCv, 0, 0);
+  // Zeile A: Fader
+  ['PTCH', 'DEC', 'MOR'].forEach((n, i) => pknob(col(i) + CW / 2, 276, 11, S.pfm[i], n));
+  ['RAT', 'GHO', 'DRP', 'MAD', 'FIL', 'SHT'].forEach((n, i) => cap(col(3 + i) + 14.5, 258 + 6.5 + (1 - S.tw[i]) * 33, n));
+  // Drive-Anzeige
+  { const tv = S.kt === 0 ? S.drive : S.kt === 1 ? Math.round(S.tw.reduce((a, b) => a + b, 0) / 6 * 99) : Math.round(S.asn * 99);
+    text(['ALL / MASTER', 'ALL / TWIST', 'ALL / ASSIGN'][S.kt], col(9) + span(3) / 2, 270, 12, P.green, 'center', 1);
+    text(String(tv), col(9) + span(3) / 2, 288, 24, P.och, 'center', 2); }
+  // Joystick
+  const J = base.J, K = base.K, jx = S.jx * 11, jy = S.jy * 11;
+  fillDisc(J.cx + jx * .5 + 2, J.cy + jy * .5 + 3, 23, P.scr0);
+  ball(J.cx + jx, J.cy + jy, 22);
+  { const ax = (1 + S.jx) / 2, ay = (1 + S.jy) / 2, wts = [(1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay];
+    const act = (S.jx < -.35 && S.jy < -.35) ? 0 : (S.jx > .35 && S.jy < -.35) ? 1 : (S.jx < -.35 && S.jy > .35) ? 2 : (S.jx > .35 && S.jy > .35) ? 3 : -1;
+    MONS.forEach((m, i) => { if (i === act) poly(octa(m.x + 1, m.y + 1, 32, 15, 2), P.och);
+      text(m.n, m.x + 3, m.y + 8, 11, i === act ? P.scr : P.green, 'left', 0);
+      text(String(Math.round(wts[i] * 127)).padStart(3, '0'), m.x + 31, m.y + 15, 11, i === act ? P.scr : P.greenD === P.scr ? P.green : P.green, 'right', 0);
+      rect(m.x + 3, m.y + 11, Math.round(wts[i] * 28), 1, i === act ? P.scr : P.greenL); }); }
+  // Knopf-Zeiger
+  const kv = (S.kt === 0 ? S.drive / 99 : S.kt === 1 ? S.tw.reduce((a, b) => a + b, 0) / 6 : S.asn), kd = kv * 99;
+  const th = (-135 + kv * 270) * Math.PI / 180, sx = Math.sin(th), sy = -Math.cos(th);
+  // φ-Ringe im Knopf
+  for (let a = 0; a < 360; a += 3) { const r = a * Math.PI / 180; px(Math.round(K.cx + Math.cos(r) * 27 / PHI), Math.round(K.cy + Math.sin(r) * 27 / PHI), P.scr2); }
+  for (let i = 0; i < 9; i++) { const a = (-135 + i * 33.75) * Math.PI / 180; if (i * 33.75 / 270 * 99 <= kd + .1) line(K.cx + Math.sin(a) * 38, K.cy - Math.cos(a) * 38, K.cx + Math.sin(a) * 43, K.cy - Math.cos(a) * 43, P.och); }
+  for (const o of [-1, 0, 1]) line(K.cx + sx * 8 + (o === 0 ? 0 : -sy * o * .5), K.cy + sy * 8 + (o === 0 ? 0 : sx * o * .5), K.cx + sx * 25, K.cy + sy * 25, o === 0 ? P.ochL : P.och);
+  fillDisc(K.cx, K.cy, 4, P.out); fillDisc(K.cx, K.cy, 2, P.sage);
+  ['MST', 'TWS', 'ASN'].forEach((n, i) => { const x = K.cx - 39 + i * 27; if (i === S.kt) { poly(octa(x + 1, EY + EYE - 16, 22, 9, 2), P.och); } text(n, x + 12.5, EY + EYE - 6, 12, i === S.kt ? P.scr : P.green, 'center', 0); });
+  // Display
+  text('FERRO / CHANNEL ' + String(S.sel + 1).padStart(2, '0'), col(3) + 10, 328, 14, P.green, 'left', 1);
+  text(S.msg + ((S.blink >> 2) & 1 ? '_' : ''), col(3) + span(6) / 2, 351, 24, P.green, 'center', 1);
+  // kleine Displays über den Steps: je 4 Steps = 1 Beat
+  for (let g4 = 0; g4 < 4; g4++) { const x = col(3) + 6 + g4 * 46, here = (S.ph >> 2) === g4;
+    if (here) poly(octa(x + 1, 361, 42, 11, 1), P.scr2);
+    text(String(g4 + 1), x + 4, 371, 12, here ? P.och : P.green, 'left', 0);
+    for (let k = 0; k < 4; k++) { const on = S.pat[S.sel][g4 * 4 + k], cur = g4 * 4 + k === S.ph; rect(x + 14 + k * 7, on ? 364 : 368, 5, on ? 5 : 1, cur ? P.och : on ? P.green : P.greenD); }
+    text(String(S.pat[S.sel].slice(g4 * 4, g4 * 4 + 4).filter(Boolean).length) + '/4', x + 41, 371, 11, P.greenD === P.scr ? P.green : P.green, 'right', 0); }
+  // Zähne (16 Steps)
+  for (let i = 0; i < 16; i++) {
+    const x = col(3) + 8 + Math.round(i * 11.5), on = S.pat[S.sel][i], head = i === S.ph;
+    rect(x, 378, 8, 10, head ? (on ? P.ochL : P.och) : on ? P.green : P.scr2);
+    if (!head && !on) rect(x, 378, 8, 1, P.greenD); if (i % 4 === 0) rect(x, 376, 8, 1, head ? P.och : P.greenD);
+  }
+  // Modus-Tasten
+  ['PLAY', 'EDIT', 'SEQ', 'MOD', 'DISC', 'SHFT'].forEach((n, i) => {
+    const x = col(3 + i), act = n === 'PLAY' && S.play;
+    poly(octa(x, 398, CW, 14, 3), P.out2); poly(octa(x + 1, 399, CW - 2, 12, 2), act ? P.och : P.key); rect(x + 3, 399, CW - 6, 1, act ? P.ochL : '#f6f4e9');
+    text(n, x + CW / 2, 409, 12, P.scr, 'center', 1);
+  });
+  // Zeile C
+  for (let i = 0; i < 12; i++) {
+    mini(col(i), 418, CW, 16, i, S.flash[i]);
+    const x = col(i), sel = S.sel === i, hit = S.flash[i] > .5;
+    poly(octa(x, 438, CW, 20, 4), P.out2); poly(octa(x + 1, 439, CW - 2, 18, 3), sel ? P.och : P.key); rect(x + 4, 439, CW - 8, 1, sel ? P.ochL : '#f6f4e9'); rect(x + 1, 455, CW - 2, 2, sel ? P.ochD : P.keyD);
+    text(VOICES[i], x + CW / 2, 453, 16, P.scr, 'center', 1);
+    if (hit) rect(x + 4, 439, CW - 8, 2, P.greenL);
+  }
+  if (S.grid) {
+    main.globalAlpha = .22; for (let i = 0; i < 12; i++) { main.fillStyle = '#c0572b'; main.fillRect(col(i), CHT, CW, CHB - CHT); }
+    main.globalAlpha = .35; for (let y = CHT; y < CHB; y += 8) { main.fillStyle = '#c0572b'; main.fillRect(CHL, y, CHR - CHL, 1); }
+    main.globalAlpha = 1;
+  }
+}
+
+// =====================================================================
+// Interaktion
+// =====================================================================
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function lp(e) { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; }
+let drag = null, dirty = true;
+const redraw = () => { dirty = true; };
+cv.addEventListener('pointerdown', e => {
+  const [x, y] = lp(e); cv.setPointerCapture(e.pointerId);
+  const J = base.J, K = base.K;
+  if (Math.hypot(x - J.cx, y - J.cy) < 40) { drag = { t:'joy' }; moveDrag(x, y); return; }
+  for (let i = 0; i < 3; i++) if (x >= K.cx - 39 + i * 27 && x <= K.cx - 15 + i * 27 && y >= EY + EYE - 17 && y <= EY + EYE - 6) { S.kt = i; S.msg = ['ALL > MASTER', 'ALL > TWIST', 'ALL > ASSIGN'][i]; redraw(); return; }
+  if (Math.hypot(x - K.cx, y - K.cy) < 38) { drag = { t:'knob', y0:y, v0:S.drive, w0:S.tw.slice(), a0:S.asn }; return; }
+  for (let i = 0; i < 3; i++) if (Math.hypot(x - (col(i) + CW / 2), y - 276) < 15) { drag = { t:'pfm', i, y0:y, v0:S.pfm[i] }; moveDrag(x, y); return; }
+  for (let i = 0; i < 6; i++) if (Math.abs(x - (col(3 + i) + 14.5)) < 13 && y > 252 && y < 306) { drag = { t:'tw', i }; moveDrag(x, y); return; }
+  for (let i = 0; i < 16; i++) { const tx0 = col(3) + 8 + Math.round(i * 11.5); if (x >= tx0 - 1 && x <= tx0 + 9 && y > 374 && y < 392) { S.pat[S.sel][i] = !S.pat[S.sel][i]; redraw(); return; } }
+  for (let i = 0; i < 12; i++) if (x >= col(i) && x <= col(i) + CW && y >= 438 && y <= 458) { S.sel = i; S.flash[i] = 1; S.msg = 'VOICE ' + VOICES[i]; redraw(); return; }
+  if (x >= col(3) && x <= col(3) + CW && y >= 398 && y <= 412) { toggleTransport(); }
+});
+cv.addEventListener('pointermove', e => { if (drag) { const [x, y] = lp(e); moveDrag(x, y); } });
+cv.addEventListener('pointerup', () => { if (drag && drag.t === 'joy') { S.jx = 0; S.jy = 0; S.msg = 'TWIST / 048'; } drag = null; redraw(); });
+function moveDrag(x, y) {
+  const J = base.J;
+  if (drag.t === 'joy') { let dx = x - J.cx, dy = y - J.cy; const d = Math.hypot(dx, dy), m = 11; if (d > m) { dx *= m / d; dy *= m / d; } S.jx = dx / m; S.jy = dy / m; S.msg = `MORPH ${String(Math.round((S.jx + 1) * 63.5)).padStart(3, '0')}/${String(Math.round((1 - S.jy) * 63.5)).padStart(3, '0')}`; }
+  else if (drag.t === 'knob') { const d = (drag.y0 - y) * .012;
+    if (S.kt === 0) { S.drive = clamp(Math.round(drag.v0 + (drag.y0 - y) * 1.2), 0, 99); S.msg = 'DRIVE ' + String(S.drive).padStart(3, '0'); }
+    else if (S.kt === 1) { S.tw = drag.w0.map(v => clamp(v + d, 0, 1)); S.msg = 'TWIST ALL ' + (d >= 0 ? '+' : '-') + String(Math.round(Math.abs(d) * 127)).padStart(3, '0'); }
+    else { S.asn = clamp(drag.a0 + d, 0, 1); S.msg = 'DECAY ' + String(Math.round(S.asn * 127)).padStart(3, '0'); } }
+  else if (drag.t === 'pfm') { S.pfm[drag.i] = clamp(drag.v0 + (drag.y0 - y) * .012, 0, 1); S.msg = ['PITCH', 'DECAY', 'MORPH'][drag.i] + ' ' + String(Math.round(S.pfm[drag.i] * 127)).padStart(3, '0'); }
+  else if (drag.t === 'tw') { S.tw[drag.i] = clamp(1 - (y - 264.5) / 33, 0, 1); S.msg = ['RATCHET', 'GHOST', 'DROP', 'MADNESS', 'FILL', 'SHATTER'][drag.i] + ' ' + String(Math.round(S.tw[drag.i] * 127)).padStart(3, '0'); }
+  redraw();
+}
+function toggleTransport() { S.play = !S.play; const b = document.getElementById('bPlay'); b.classList.toggle('on', S.play); b.textContent = S.play ? 'Transport läuft' : 'Transport gestoppt'; redraw(); }
+document.getElementById('bPlay').onclick = toggleTransport;
+document.getElementById('bGrid').onclick = e => { e.target.classList.toggle('on'); S.grid = !S.grid; redraw(); };
+
+// 120 BPM, 16tel = 125 ms. Amiga-Display-Regel: max. 20 FPS
+setInterval(() => { if (S.play) { S.ph = (S.ph + 1) % 16; for (let v = 0; v < 12; v++) if (S.pat[v][S.ph]) S.flash[v] = 1; } S.flash = S.flash.map(v => Math.max(0, v - .22)); S.blink++; dirty = true; }, 125);
+(function loop() { if (dirty && base.J) { dirty = false; drawDynamic(); } requestAnimationFrame(loop); })();
+
+// Ganzzahlige Skalierung
+function fit() { const avail = Math.min(window.innerWidth - (window.innerWidth > 1100 ? 640 : 80), 1000); const s = Math.max(1, Math.floor(avail / W)); cv.style.width = W * s + 'px'; cv.style.height = H * s + 'px'; }
+window.addEventListener('resize', fit); fit();
+
+(async () => {
+  try { await document.fonts.load('16px VT323'); await document.fonts.load('60px VT323'); } catch (e) {}
+  tcache.clear(); drawArchAndDisc(); drawChassis(); drawDynamic();
+})();
+</script>
+</body>
+</html>
