@@ -75,3 +75,13 @@ Instrumente sind **Layouts aus diesen Teilen**, keine Einzelentwürfe:
 - **Display-Bedienung:** Studie `metall-v5.html` zeigt die echten Edit-Seiten (VOICE, FX, CHAIN, MASTER plus TWIST und DISC) im Amiga-Workbench-Stil. Umschalten über sechs Seitentasten, Kachel antippen = auswählen, großer Knopf mit Ziel MST / TWS / ASN. Entscheidung nötig, ob TWIST und DISC als eigene Seiten bleiben.
 - **Stimmenzahl:** Das Plugin hat 16 Stimmen (MIDI 36–51), die Entwürfe 12 (4 Bänke × 3). Muss vor dem Bau geklärt werden.
 - **Pixel-Fassung:** `pixel-v3b.html` = V3 mit Eck-Monitoren am Joystick, ALL-Knopf mit Zielwahl und Mini-Displays über den Steps.
+
+## 6. MDVD-Design-Bible v0.1 (Einarbeitung in Studie `metall-v6.html`)
+
+- **REGEL, Herkunft:** dvd.drum ist ein zweckentfremdetes Raumschiffmodul, eine multidimensionale DVD (MDVD) macht andere Realitäten hörbar. Jedes Element hat zwei Lesarten: *an Bord* und *heute*. Im Prototyp erscheinen beide beim Hovern in der Statuszeile des Displays (Lesarten, noch offen).
+- **REGEL, Polar Phi:** Keine Rechtecke und keine Pfeile. Formen bestehen aus Kapsel, Ring, Ringsektor und Polygon mit 60°-Fase (45° nur lokal bei Icons, offen).
+- **REGEL, Beschriftung:** Keine Textlabels auf dem Gehäuse, nur ein eigenes Glyphenset (`GLY` in der Studie). Text steht nur im Display. Hilfe über Hover.
+- **REGEL, Licht und Material:** Chassis dunkel, Panels hell, Tasten und Pads in Mulden, Aufsicht für alle Regler.
+- **STUDIE:** Lichtschiene verworfen, nur Disc. Der Playhead läuft als 16 Segmente am Disc-Rand, dazu Bank-Sektoren, 12 Stimm-Marker und radiale Waveform.
+- **OFFEN:** Segmentinventar der Mini-LCDs (Spirale ist Favorit), Glyphen bei Zielgröße prüfen, Palette bleibt wie im Metall-Mockup (Bible nennt Ferro, Amber, Cobalt als Varianten).
+
