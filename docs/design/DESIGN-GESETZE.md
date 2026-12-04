@@ -1,6 +1,6 @@
 # dvd. Design-Gesetze (Entwurf, gilt für alle Instrumente)
 
-Status: **Vorschlag zur Entscheidung**, nichts davon ist beschlossen. Abgeleitet aus dem Polar-Phi-Sheet (Kapsel φ = 1,618, Polargitter N = 6 / 60°, Fase 30°, 3 Sektionen, 5 Systemfarben), den Studien 01–04 in `docs/design/` und den Interviews von Teenage Engineering (Einschränkungen als Werkzeug).
+Status: **Vorschlag zur Entscheidung**, nichts davon ist beschlossen. Abgeleitet aus dem Polar-Phi-Sheet (Kapsel φ = 1,618, Polargitter N = 6 / 60°, Fase 30°, 3 Sektionen), den Studien 01–04 in `docs/design/` und den Interviews von Teenage Engineering (Einschränkungen als Werkzeug).
 
 ## 0. Leitsatz
 
@@ -35,7 +35,7 @@ Beispiele, wie die Lore die „langweiligen“ Aufgaben löst:
 | **Raster** | 12 Spalten, eine Spalte = eine Einheit (Stimme). 1 logischer Pixel = 1 Einheit. Nur ganzzahlige Skalierung. |
 | **Gesicht** | Zwei **gleiche** Augen auf **gleicher** Höhe: links 2D-Vektorsteuerung, rechts Energie (Master). Mund in der Mitte: Display plus Steps. Instrumentenspezifisches sitzt darüber oder darunter. |
 | **Größenklassen** | Genau vier: Hero (Auge), Groß (Encoder), Taste, Klein. |
-| **Farbe** | Papier plus **fünf Bedeutungsfarben**: Keramik = Gehäuse, Graphit = Bedienung, Phosphorgrün = Daten, Orange = Energie/Aktiv, Rot = Alarm. Eine Farbe bedeutet immer dasselbe, nie Dekoration. |
+| **Farbe** | Entschieden: **keine Bedeutungsregel**. Stil, Material und Licht wie im Metall-Mockup (gebürstetes Metall aus Dither-Streifen, Licht von oben links, CGA-Blau als Tisch, schwarzes Glas). Genau **ein Akzent: Rot** für „spielt jetzt“. Dazu die **Bankfarben** A braun, B magenta, C cyan, D grün (Stimmen 1–3, 4–6, 7–9, 10–12) als Identität der Stimmen, nicht als Bedeutung. |
 | **Schrift** | Genau zwei: Gehäuse (eine Grotesk, Großbuchstaben, gesperrt) und Display (Pixelschrift). Höchstens drei Größen je Schrift. |
 | **Displays** | Genau drei Technologien, jede Information hat ihre feste Heimat: Zustand = Polar-Phi-Segmente, Zahlen = Ziffern, Text und Grafik = Pixel-Display (nearest neighbor, kein Anti-Aliasing, höchstens 20 FPS). |
 | **Bedienung** | Höchstens zwei Ebenen (direkt und SHIFT). Kein Menü tiefer als eine Stufe. Jeder Regler macht eine Sache. |
@@ -68,7 +68,7 @@ Instrumente sind **Layouts aus diesen Teilen**, keine Einzelentwürfe:
 
 ## 5. Offene Entscheidungen
 
-- **Bankfarben** (A braun, B magenta, C cyan, D grün in der heutigen UI) gegen **„Farbe = Bedeutung“**: eines von beiden muss gehen.
+- ~~Bankfarben gegen „Farbe = Bedeutung“~~ **Entschieden:** Bankfarben bleiben, die Bedeutungsregel ist gestrichen (siehe Abschnitt 1, Farbe).
 - **Bestehendes Chassis** (Hellgrau, Griffe, Schrauben, Titelleisten, siehe `LAYOUT-V4.md`) gegen das Polar-Phi-Gehäuse: Migrationsweg klären.
-- **Orange** nur für Energie, oder auch für Auswahl/Aktiv? (Das Sheet nutzt beides.)
+- **Bogen:** Vorschlag ist „Laserschiene“ (Studie `metall-v4.html`), alternativ Disc im Schlitz mit 16 LEDs. Die Entscheidung hängt an der Fensterhöhe des Plugins.
 - **Reihenfolge:** In `LAYOUT-V4.md` steht „UI ruht, Funktionen zuerst“. Wenn die Gesetze gelten sollen, muss das neu entschieden werden.
