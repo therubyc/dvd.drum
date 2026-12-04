@@ -40,7 +40,7 @@
 <body>
 <div class="band"><div class="wrap">
   <h1>dvd.drum V5: breiter, bossiger, Amiga im Mund</h1>
-  <p class="lead">Zusätzlich zu V4. 640 statt 480 logische Pixel, dicke Fasen und Griffohren, ein Display im Workbench-Stil mit den echten Edit-Seiten des Plugins, sechs Twist-Fader über dem Joystick, alle Fader und Regler in Polar Phi (Oktagon-Kappen, φ-Ringe, 60°-Sektoren) und Gravuren, die jedes Panel unterteilen. Alles zum Anfassen: Display-Kacheln anklicken, Seitentasten drücken, großer Knopf auf MST / TWS / ASN stellen.</p>
+  <p class="lead">Zusätzlich zu V4. 640 statt 480 logische Pixel, dicke Fasen und Griffohren, ein Display im Stil „DVD Diagnostic Dither“ (rote Fenster-Titel, 1-Bit-Zeichnungen, jeder Wert als das gezeichnet, was er ändert) mit den echten Edit-Seiten des Plugins, sechs Twist-Fader über dem Joystick, alle Fader und Regler in Polar Phi (Oktagon-Kappen, φ-Ringe, 60°-Sektoren) und Gravuren, die jedes Panel unterteilen. Alles zum Anfassen: Display-Kacheln anklicken, Seitentasten drücken, großer Knopf auf MST / TWS / ASN stellen.</p>
   <div class="bar">
     <button id="bArch" class="on">Bogen: Laserschiene an</button>
     <button id="bGrid">Raster zeigen</button>
@@ -61,7 +61,7 @@
     <section class="win"><h2>Was neu ist gegenüber V4</h2><div class="in"><ul>
       <li><b>Breiter:</b> 640 statt 480 px. Das Display hat 246 × 126 px statt 170 × 54, die Augen sind 112 px statt 87 px. Dadurch passen echte Edit-Seiten hinein.</li>
       <li><b>Bossiger:</b> Fasen sind zwei Pixel dick, Frontlippe 12 px, vier Eckschrauben plus Griffohren links und rechts, Pads sind φ-Kapseln mit 4 px Seitenfläche.</li>
-      <li><b>Amiga:</b> Workbench-Blau, Weiß, Schwarz, Orange. Titelleiste mit Gadgets, Fenster mit Streifen-Titel, Kacheln mit Piktogrammen, orange Auswahl.</li>
+      <li><b>Display im Diagnostic-Dither-Stil:</b> Tisch-Blau, Fenstergrau, Schwarz, Weiß und ein Rot für das, was aktiv ist oder gerade geändert wird. Kick-Welle, Filterkurve, EQ-Glocke, Monitore, Twist-Streifen und Disc mit Laser werden aus den Werten gezeichnet, statt Balken zu zeigen.</li><li><b>Aufdruck:</b> Dunkle Panels, weiße Beschriftungsschilder, Sektionslinien mit Knoten, Pfeile an den Joystick-Achsen, Skalenbogen mit Goldener-Schnitt-Marken, in Richtung Make Noise gedacht, aber mit Polar-Phi-Geometrie.</li>
       <li><b>Fader über dem Joystick:</b> Die sechs Twist-Fader hängen an einer gravierten Sammelschiene, die in den Joystick läuft. Die drei Feld-Fader sind jetzt kleine Polar-Knöpfe über dem Master-Knopf.</li>
       <li><b>Polar Phi überall:</b> Kappen sind φ-Oktagone mit Ring, Knöpfe haben Ringe bei r/φ und r/φ², 60°-Speichen und 30°-Rasterung der Skala, Fader-Skalen sitzen auf den Goldenen-Schnitt-Punkten.</li>
       <li><b>Zeichnungen:</b> Sammelschiene, Bank-Klammern, Stimm-Piktogramme, Gravur Disc → Laser → Welle, Makro-Klammer, Typenschild und Warnstreifen unterteilen und beleben die Panels.</li>
@@ -146,7 +146,10 @@ function T(s, x, y, size, col, f, al, list) {
 function flushText(list) {
   for (const t of list) {
     tc.font = t.f === 'm' ? `${Math.round(t.size * 1.3)}px VT323, monospace` : `500 ${t.size}px Inter, system-ui, sans-serif`;
-    tc.fillStyle = C[t.col] || t.col; tc.textAlign = t.al || 'left'; tc.fillText(t.s, t.x * 2, t.y * 2);
+    tc.textAlign = t.al || 'left';
+    if (list === STAT && (t.col === 'ink' || t.col === 'm5')) { tc.fillStyle = '#000'; for (const [dx, dy] of [[2, 2], [2, 0], [0, 2], [1, 2], [2, 1]]) tc.fillText(t.s, t.x * 2 + dx, t.y * 2 + dy); tc.fillStyle = '#fff'; }
+    else tc.fillStyle = C[t.col] || t.col;
+    tc.fillText(t.s, t.x * 2, t.y * 2);
   }
 }
 const TD = (s, x, y, size, col, f, al) => T(s, x, y, size, col, f, al, DYN);
@@ -218,11 +221,14 @@ function chassisPts() {
 const GL = [];
 function panel(x, y, w, h, label, cut = 8) {
   const m = mPoly(oct(x, y, w, h, cut));
-  metalMask(m, K.m2);
-  each(m, (X, Y) => { if (!at(m, X - 1, Y) || !at(m, X - 2, Y) || !at(m, X - 3, Y) || !at(m, X, Y - 1) || !at(m, X, Y - 2) || !at(m, X, Y - 3)) sh(X, Y, .3, K.m4); });
+  each(m, (X, Y) => { p(X, Y, K.m5); sh(X, Y, .22 + .18 * Math.abs(n1(Y)), K.m4); if (Math.abs(n1(Y)) > .9) sh(X, Y, .3, K.m3); });
   bevelSunken(m);
   screw(x + 8, y + 8); screw(x + w - 9, y + 8); screw(x + 8, y + h - 9); screw(x + w - 9, y + h - 9);
-  if (label) T(label, x + 17, y + 12, 9, 'ink', 'i');
+  if (label) { ptag(label, x + 17 + label.length * 2.9, y + 12, 8, true); const lx = x + 17 + Math.round(label.length * 8 * .64 + 8) + 3, ex = x + w - 16, yy = y + 8; line(lx, yy, ex - 4, yy, K.m1); circ(ex, yy, 3, K.m1); p(ex, yy, K.m1); }
+}
+function ptag(s, cx, y, size, left) {
+  const w = Math.round(s.length * size * .64 + 8), x = Math.round(left ? cx - s.length * 2.9 - 4 : cx - w / 2);
+  ob(x, y - size - 1, w, size + 4, 3, K.white, { flat:true, out:K.ink }); T(s, x + w / 2, y, size, '#000', 'i', 'center');
 }
 function glass(x, y, w, h, cut = 3, gl = true) {
   const o = mPoly(oct(x - 2, y - 2, w + 4, h + 4, cut + 1)); fillMask(o, K.m3); bevelSunken(o);
@@ -239,7 +245,7 @@ function bevelThick(m) {
 }
 function slot(cx, y, w, h) { const m = mPoly(oct(Math.round(cx - w / 2), y, w, h, 2)); fillMask(m, K.ink); bevelSunken(m); }
 function phiTicks(x, y0, len, dir, longc) {
-  [0, .236, .382, .5, .618, .764, 1].forEach((t, i) => { const yy = Math.round(y0 + t * len), l = (t === 0 || t === 1 || t === .382 || t === .618) ? 4 : 2; line(x, yy, x + dir * l, yy, K.ink); });
+  [0, .236, .382, .5, .618, .764, 1].forEach((t, i) => { const yy = Math.round(y0 + t * len), l = (t === 0 || t === 1 || t === .382 || t === .618) ? 4 : 2; line(x, yy, x + dir * l, yy, K.white); });
 }
 function icon(i, cx, cy, c) {
   switch (i) {
@@ -319,7 +325,7 @@ function drawStatic() {
   const tcx = i => LP.x + 16 + i * 22;
   for (let i = 0; i < 6; i++) {
     const cx = tcx(i); slot(cx, PT + 16, 7, 52); phiTicks(cx + 6, PT + 20, 44, 1);
-    T(TWN[i], cx, PT + 80, 8, 'ink', 'i', 'center');
+    ptag(TWN[i], cx, PT + 80, 7);
     line(cx, PT + 84, cx, PT + 87, K.m4);
   }
   line(tcx(0), PT + 87, tcx(5), PT + 87, K.m4); line(tcx(0), PT + 88, tcx(5), PT + 88, K.white);
@@ -352,40 +358,47 @@ function drawStatic() {
       if (i === 3) { for (let a = 0; a < 20; a++) { const r = a * .27; p(cx + Math.cos(a * .6) * r, cy + Math.sin(a * .6) * r, c); } }
     }); }
   S.kcx = Kn.cx; S.kcy = Kn.cy - 6;
-  T('VECTOR / MORPH', J.cx, PT + 94 + EYE + 11, 8, 'm5', 'i', 'center'); T('MASTER / ALL', Kn.cx, PT + 94 + EYE + 11, 8, 'm5', 'i', 'center');
+  ptag('VECTOR / MORPH', J.cx, PT + 94 + EYE + 11, 7); ptag('MASTER / ALL', Kn.cx, PT + 94 + EYE + 11, 7);
+  // Druckbild: Pfeile an den Joystick-Achsen, Skalenbogen mit φ-Marken am ALL-Knopf
+  { const ar = (x, y, dx, dy) => { line(x, y, x + dx * 6, y + dy * 6, K.white); line(x + dx * 6, y + dy * 6, x + dx * 4 - dy * 2, y + dy * 4 + dx * 2, K.white); line(x + dx * 6, y + dy * 6, x + dx * 4 + dy * 2, y + dy * 4 - dx * 2, K.white); };
+    ar(J.cx, J.cy - 50, 0, -1); ar(J.cx, J.cy + 50, 0, 1); ar(J.cx - 50, J.cy, -1, 0); ar(J.cx + 50, J.cy, 1, 0);
+    T('Y', J.cx + 5, J.cy - 47, 7, 'white', 'i'); T('X', J.cx + 47, J.cy - 3, 7, 'white', 'i');
+    const R2 = 45; for (let a = -225; a <= 45; a += 1.5) { const r = a * Math.PI / 180; p(Kn.cx + Math.cos(r) * R2, Kn.cy - 6 + Math.sin(r) * R2 * .85, K.m1); }
+    [0, .382, .618, 1].forEach(t => { const r = (-225 + t * 270) * Math.PI / 180; line(Kn.cx + Math.cos(r) * (R2 - 2), Kn.cy - 6 + Math.sin(r) * (R2 - 2) * .85, Kn.cx + Math.cos(r) * (R2 + 3), Kn.cy - 6 + Math.sin(r) * (R2 + 3) * .85, K.white); });
+    T('0', Kn.cx - 37, Kn.cy + 33, 7, 'white', 'i', 'center'); T('127', Kn.cx + 44, Kn.cy + 16, 7, 'white', 'i', 'center');
+    for (let k = 0; k < 6; k++) { const r = (k * 60 - 90) * Math.PI / 180, r2 = ((k + 1) * 60 - 90) * Math.PI / 180; line(J.cx + Math.cos(r) * 20, J.cy + Math.sin(r) * 20, J.cx + Math.cos(r2) * 20, J.cy + Math.sin(r2) * 20, K.m4); } }
   // Knopf-Brunnen: 12 Strahlen
   for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6 + Math.PI / 12; for (let r = 40; r < 46; r++) p(Kn.cx + Math.cos(a) * r, Kn.cy - 3 + Math.sin(a) * r * .9, K.m4); }
 
   // ENERGY: Anzeige, Makro-Klammer
   glass(RP.x + 10, PT + 16, 119, 22);
   T('DRIVE', RP.x + 15, PT + 31, 8, 'white', 'i');
-  { const y = PT + 43, x0 = RP.x + 14, x1 = RP.x + RP.w - 15; line(x0, y + 3, x0, y, K.ink); line(x0, y, x1, y, K.ink); line(x1, y, x1, y + 3, K.ink); line(x0 + 1, y + 1, x1 - 1, y + 1, K.white);
-    rect(RP.x + 54, y - 3, 31, 7, K.m2); T('MACRO', RP.x + 69.5, y + 3, 7, 'm5', 'i', 'center'); }
-  ['PTCH', 'DEC', 'MOR'].forEach((n, i) => T(n, RP.x + 26 + i * 43.5, PT + 80, 8, 'ink', 'i', 'center'));
+  { const y = PT + 43, x0 = RP.x + 14, x1 = RP.x + RP.w - 15; line(x0, y + 3, x0, y, K.white); line(x0, y, x1, y, K.white); line(x1, y, x1, y + 3, K.white);
+    ptag('MACRO', RP.x + 69.5, y + 3, 6); }
+  ['PTCH', 'DEC', 'MOR'].forEach((n, i) => ptag(n, RP.x + 26 + i * 43.5, PT + 80, 7));
 
   // EXTRACTION: Display (Rahmen), Zähne-Schiene
   glass(SGX, PT + 18, SGW, SGH, 4, false);
-  rect(SGX - 1, PT + 148, SGW + 2, 14, K.m5);
 
   // VOICES
   panel(34, VP, 572, 98, 'VOICES');
   for (let b = 0; b < 4; b++) {
     const x0 = col(b * 3) - 3, x1 = col(b * 3 + 2) + CW + 3, y = VP + 11;
-    line(x0, y + 3, x0, y, K.ink); line(x0, y, x1, y, K.ink); line(x1, y, x1, y + 3, K.ink);
-    rect((x0 + x1) / 2 - 7, y - 4, 14, 9, K.m2); rect((x0 + x1) / 2 - 5, y - 2, 10, 5, K.ink); rect((x0 + x1) / 2 - 4, y - 1, 8, 3, BANK[b]);
+    line(x0, y + 3, x0, y, K.white); line(x0, y, x1, y, K.white); line(x1, y, x1, y + 3, K.white);
+    rect((x0 + x1) / 2 - 7, y - 4, 14, 9, K.white); rect((x0 + x1) / 2 - 5, y - 2, 10, 5, K.ink); rect((x0 + x1) / 2 - 4, y - 1, 8, 3, BANK[b]);
     if (b) { const x = x0 - 6; line(x, VP + 16, x, VP + 90, K.m4); line(x + 1, VP + 16, x + 1, VP + 90, K.white); }
   }
   for (let i = 0; i < 12; i++) {
     glass(col(i), VP + 19, CW, 18, 2);
-    icon(i, col(i) + CW / 2, VP + 72, K.m5);
-    T(VOICES[i], col(i) + CW / 2, VP + 90, 8, 'ink', 'i', 'center');
+    icon(i, col(i) + CW / 2, VP + 73, K.m1);
+    ptag(VOICES[i], col(i) + CW / 2, VP + 90, 7);
   }
   // Typenschild und Warnstreifen
   { const x = 60, y = CT + 352, w = 134, h = 12; const m = mPoly(oct(x, y, w, h, 2)); fillMask(m, K.m1); bevelSunken(m);
     for (let i = 0; i < 48; i++) { const wd = hash(i, 3) > .6 ? 2 : 1; rect(x + 4 + i * 2, y + 2, wd, 8, K.ink); }
     T('SER 0001 · 12 VOICES · FERRO', x + w + 6, y + 9, 7, 'm5', 'i'); }
   { const x0 = 470, x1 = 592, y0 = CT + 353, y1 = CT + 363; const m = mPoly(oct(x0, y0, x1 - x0, y1 - y0, 2)); fillMask(m, K.m1); each(m, (x, y) => { if ((((x + y) >> 2) & 1) === 0) p(x, y, K.ink); }); bevelSunken(m); }
-  T('> light from top left · red = plays now · bank colours A to D = voices 1–3, 4–6, 7–9, 10–12 · amber on blue = display', 6, H - 5, 8, 'white', 'm');
+  T('> light from top left · red = plays now / is being changed · bank colours A to D = voices 1–3, 4–6, 7–9, 10–12', 6, H - 5, 8, 'white', 'm');
 }
 function sunkenCircle(cx, cy, r) { for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) { const d = Math.hypot(x + .5, y + .5); if (d > r - 1.2 && d <= r + .2) { p(cx + x, cy + y, (x + y < 0) ? K.m4 : K.white); } } }
 
@@ -492,86 +505,153 @@ function fxPic(t, x, y, w, h, v) {
     case 7: for (let i = 0; i < w; i++) { p(x + i, my + Math.sin(i * .5) * (h / 2 - 1), c); p(x + i, my + Math.sin(i * .5 + i * .08 * 6 * v) * (h / 3), K.ao); } break;
   }
 }
-// Kachel
-function tile(x, y, w, h, label, v, kind, sel, i, o) {
-  o = o || {};
-  if (sel) { ob(x - 1, y - 1, w + 2, h + 2, 3, K.ab, { flat:true, out:K.ao }); }
-  ob(x, y, w, h, 2, K.ab, { flat:true, out:sel ? K.ao : K.white });
-  TD(label, x + 4, y + 8, 8, 'white', 'm');
-  const vs = o.vs !== undefined ? o.vs : pad3(Math.round(v * 127));
-  TD(vs, x + w - 4, y + 8, 8, sel ? 'ao' : 'white', 'm', 'right');
-  if (!o.compact) { if (kind && kind.startsWith('fxt')) fxPic(+kind.slice(3), x + 4, y + 13, w - 8, 18, v); else picto(kind, x + 4, y + 13, w - 8, 18, v); }
-  const bx = x + 4, bw = w - 8, by = y + h - 7;
-  rect(bx, by, bw, 5, K.white); rect(bx + 1, by + 1, bw - 2, 3, K.ink); rect(bx + 1, by + 1, Math.round(v * (bw - 2)), 3, K.ao);
-  [.382, .618].forEach(t => p(bx + Math.round(t * bw), by - 1, K.m3));
-  S.hits.push({ x, y, w, h, t:'tile', i });
+// ---- DVD Diagnostic Dither: Fenster mit roter Titelleiste, 1-Bit-Zeichnungen, ein Rot ----------
+const clampf = (v, a, b) => Math.max(a, Math.min(b, v));
+function win(x, y, w, h, title) {
+  rect(x + 2, y + 2, w, h, K.ink); rect(x, y, w, h, K.ink); rect(x + 1, y + 1, w - 2, h - 2, K.m2);
+  rect(x + 1, y + 1, w - 2, 9, K.red); line(x + 1, y + 10, x + w - 2, y + 10, K.ink);
+  line(x + 1, y + 11, x + 1, y + h - 2, K.white); line(x + 1, y + 11, x + w - 2, y + 11, K.white);
+  TD(title, x + 4, y + 8, 6.5, 'white', 'i');
 }
-function screen() {
-  const sx = SGX, sy = PT + 18, sw = SGW, sh_ = SGH, pg = S.page;
-  rect(sx, sy, sw, sh_, K.ab);
-  // Screen-Titelleiste
-  rect(sx, sy, sw, 10, K.white); line(sx, sy + 10, sx + sw - 1, sy + 10, K.ink);
-  TD('dvd.drum 1.3', sx + 4, sy + 8, 8, 'ink', 'm'); TD('FERRO · CH' + pad3(S.sel + 1).slice(1) + ' ' + VOICES[S.sel], sx + 74, sy + 8, 8, 'ink', 'm');
-  TD((S.play ? '120 BPM ' : 'STOP ') + (S.ph + 1 + '').padStart(2, '0') + '/16', sx + sw - 22, sy + 8, 8, 'ink', 'm', 'right');
-  rect(sx + sw - 18, sy + 1, 7, 7, K.ink); rect(sx + sw - 17, sy + 2, 5, 5, K.white); rect(sx + sw - 14, sy + 3, 7, 6, K.ink); rect(sx + sw - 13, sy + 4, 5, 4, K.ao);
-  S.hits.push({ x:sx + sw - 18, y:sy, w:18, h:10, t:'next' });
-  // Fenster
-  const wx = sx + 3, wy = sy + 13, ww = sw - 6, wh = sh_ - 16;
-  rect(wx, wy, ww, wh, K.ab); line(wx, wy, wx + ww - 1, wy, K.white); line(wx, wy, wx, wy + wh - 1, K.white); line(wx + ww - 1, wy, wx + ww - 1, wy + wh - 1, K.white); line(wx, wy + wh - 1, wx + ww - 1, wy + wh - 1, K.white);
-  line(wx + 1, wy + wh, wx + ww, wy + wh, K.ink); line(wx + ww, wy + 1, wx + ww, wy + wh, K.ink);
-  rect(wx + 1, wy + 1, ww - 2, 9, K.white);
-  for (const yy of [2, 4, 6]) line(wx + 12, wy + yy, wx + ww - 13, wy + yy, K.ink);
-  const title = PAGES[pg] + ['  DEEP / KICK', '  FX1 → FX2 → DIST → SRR', '  AMD → EQ → FILTER → PAN', '  ' + CHARS[S.mc], '  JOYSTICK + 6 FADERS', '  DISCS'][pg], tw = title.length * 4.5 + 8;
-  rect(wx + 14, wy + 1, tw, 8, K.white); TD(title, wx + 17, wy + 8, 8, 'ink', 'm');
-  rect(wx + 2, wy + 1, 8, 8, K.ink); rect(wx + 3, wy + 2, 6, 6, K.white); rect(wx + 5, wy + 4, 2, 2, K.ink);
-  rect(wx + ww - 11, wy + 1, 9, 8, K.ink); rect(wx + ww - 10, wy + 2, 7, 6, K.white); rect(wx + ww - 8, wy + 3, 5, 4, K.ao);
-  const cx0 = wx + 3, cy0 = wy + 12, iw = ww - 6;
-  const sel = S.ti[pg];
-  if (pg === 0 || pg === 1) {
-    const names = pg === 0 ? VP8 : FP8, kinds = pg === 0 ? VK8 : FK8, vals = pg === 0 ? S.v.voice : S.v.fx;
-    for (let i = 0; i < 8; i++) {
-      const tx0 = cx0 + (i % 4) * 59, ty0 = cy0 + ((i / 4) | 0) * 44;
-      let kind = kinds[i], opts = {};
-      if (pg === 1 && kind === 'fxt') { const t = Math.min(7, Math.floor(vals[i] * 8)); kind = 'fxt' + t; opts.vs = FXT[t]; }
-      tile(tx0, ty0, 56, 41, names[i], vals[i], kind, sel === i, i, opts);
-    }
-  } else if (pg === 2) {
-    const bw = 25;
-    CBOX.forEach((n, k) => { const x = cx0 + 1 + k * 29.4 | 0, on = CMAP[sel] === k; ob(x, cy0, bw, 12, 2, on ? K.ao : K.ab, { flat:true, out:K.white }); TD(n, x + bw / 2, cy0 + 9, 8, on ? 'ink' : 'white', 'm', 'center'); if (k < 7) { line(x + bw + 1, cy0 + 6, x + bw + 3, cy0 + 6, K.white); } });
-    for (let i = 0; i < 8; i++) tile(cx0 + (i % 4) * 59, cy0 + 16 + ((i / 4) | 0) * 34, 56, 31, CP8[i], S.v.chain[i], 'tone', sel === i, i, { compact:true });
-  } else if (pg === 3) {
-    CHARS.forEach((n, i) => { const y = cy0 + i * 12, on = S.mc === i; if (on) rect(cx0, y, 92, 11, K.ao); else line(cx0, y + 11, cx0 + 91, y + 11, K.abD); circ(cx0 + 6, y + 5, 2.5, on ? K.ink : K.white); if (on) rect(cx0 + 5, y + 4, 2, 2, K.ink);
-      TD(n, cx0 + 14, y + 9, 8, on ? 'ink' : 'white', 'm'); S.hits.push({ x:cx0, y, w:92, h:12, t:'char', i }); });
-    MBARS.forEach((n, i) => { const y = cy0 + i * 12, on = sel === i, bx = cx0 + 142, bw = 56;
-      TD(n, cx0 + 100, y + 9, 8, on ? 'ao' : 'white', 'm'); rect(bx, y + 2, bw, 6, on ? K.ao : K.white); rect(bx + 1, y + 3, bw - 2, 4, K.ink); rect(bx + 1, y + 3, Math.round(S.v.master[i] * (bw - 2)), 4, K.ao);
-      TD(pad3(Math.round(S.v.master[i] * 127)), cx0 + iw - 1, y + 9, 8, on ? 'ao' : 'white', 'm', 'right'); S.hits.push({ x:cx0 + 96, y, w:iw - 96, h:12, t:'tile', i }); });
-    TD('> ' + MTEXT[S.mc], cx0, cy0 + 82, 8, 'aoL', 'm');
-  } else if (pg === 4) {
-    for (let i = 0; i < 7; i++) {
-      const y = cy0 + i * 12, on = sel === i, v = i < 6 ? S.tw[i] : S.twAll, bx = cx0 + 54, bw = 70;
-      TD(TWF[i], cx0 + 2, y + 9, 8, on ? 'ao' : 'white', 'm'); rect(bx, y + 2, bw, 6, on ? K.ao : K.white); rect(bx + 1, y + 3, bw - 2, 4, K.ink); rect(bx + 1, y + 3, Math.round(v * (bw - 2)), 4, K.ao);
-      TD(pad3(Math.round(v * 127)), bx + bw + 20, y + 9, 8, on ? 'ao' : 'white', 'm', 'right'); S.hits.push({ x:cx0, y, w:150, h:12, t:'tile', i });
-    }
-    const dx = cx0 + 192, dy = cy0 + 41, R = 33;
-    const vx = k => dx + Math.cos(-Math.PI / 2 + k * Math.PI / 3) * R, vy = k => dy + Math.sin(-Math.PI / 2 + k * Math.PI / 3) * R;
-    for (let k = 0; k < 6; k++) { line(vx(k), vy(k), vx(k + 1), vy(k + 1), K.white); for (let r = 6; r < R; r += 3) p(dx + (vx(k) - dx) * r / R, dy + (vy(k) - dy) * r / R, K.m3); }
-    circ(dx, dy, R / PHI, K.m3); circ(dx, dy, R / PHI ** 2, K.m3);
-    const q = (S.jx < -.35 && S.jy < -.35) ? 0 : (S.jx > .35 && S.jy < -.35) ? 1 : (S.jx < -.35 && S.jy > .35) ? 2 : (S.jx > .35 && S.jy > .35) ? 3 : -1;
-    [['GHO', -1, -1], ['FLD', 1, -1], ['SKP', -1, 1], ['WRP', 1, 1]].forEach(([n, sx2, sy2], i) => TD(n, dx + sx2 * 38, dy + sy2 * 36 + (sy2 > 0 ? 6 : 0), 8, i === q ? 'ao' : 'm3', 'm', 'center'));
-    const jx = dx + S.jx * 18, jy = dy + S.jy * 18; rect(jx - 2, jy - 2, 5, 5, K.ao); line(dx, dy, jx, jy, K.ao);
-  } else if (pg === 5) {
-    DISCS.forEach((n, i) => { const y = cy0 + i * 13, on = S.disc === i; if (on) rect(cx0, y, 140, 12, K.ao); else line(cx0, y + 12, cx0 + 139, y + 12, K.abD);
-      TD(n, cx0 + 4, y + 9, 8, on ? 'ink' : 'white', 'm'); TD(i === S.disc && S.read < 1 ? '...' : (i === 0 ? 'FACTORY' : 'USER'), cx0 + 136, y + 9, 8, on ? 'ink' : 'm3', 'm', 'right'); S.hits.push({ x:cx0, y, w:140, h:13, t:'disc', i }); });
-    const dx = cx0 + 190, dy = cy0 + 33;
-    for (let y = -30; y <= 30; y++) for (let x = -30; x <= 30; x++) { const r = Math.hypot(x, y); if (r > 30 || r < 5) continue; const a = Math.atan2(y, x) + S.t * 1.2;
-      if (r > 28) p(dx + x, dy + y, K.white); else if (Math.abs(r - 30 / PHI) < .7 || Math.abs(r - 30 / PHI ** 2) < .7) p(dx + x, dy + y, K.m3); else if (Math.sin(a * 3) > .6 && ((x + y) & 1) === 0) p(dx + x, dy + y, K.white); }
-    circ(dx, dy, 5, K.white);
-    const bx = cx0, by = cy0 + 68; rect(bx, by, 140, 7, K.white); rect(bx + 1, by + 1, 138, 5, K.ink); rect(bx + 1, by + 1, Math.round(S.read * 138), 5, K.ao);
-    ob(cx0 + 150, cy0 + 68, 40, 11, 2, K.ab, { flat:true, out:K.white }); TD('WRITE', cx0 + 170, cy0 + 77, 8, 'white', 'm', 'center'); S.hits.push({ x:cx0 + 150, y:cy0 + 68, w:40, h:11, t:'write' });
+function lcd(x, y, w, h) { rect(x - 1, y - 1, w + 2, h + 2, K.m4); rect(x, y, w, h, K.ink); }
+function cross(x, y, c) { line(x - 2, y, x + 2, y, c); line(x, y - 2, x, y + 2, c); }
+function tag(x, y, label, xmax) {
+  cross(x, y, K.red); const w = Math.round(label.length * 3.9 + 5), tx0 = Math.min(x + 3, xmax - w), ty0 = y - 10 < 0 ? y + 3 : y - 10;
+  rect(tx0, ty0, w, 8, K.red); TD(label, tx0 + 2.5, ty0 + 6.3, 6, 'white', 'i');
+}
+function paper(x, y, w, h) { rect(x, y, w, h, K.white); srect(x, y, w, h, .1, K.m3); [[3, 3], [w - 4, 3], [3, h - 4], [w - 4, h - 4]].forEach(([a, b]) => cross(x + a, y + b, K.red)); }
+const dot = (x, y, c) => p(x, y, c);
+function knobD(cx, cy, r, v, sel) {
+  circ(cx, cy, r, K.ink); for (let j = -r + 1; j < r; j++) for (let i = -r + 1; i < r; i++) if (Math.hypot(i, j) < r - .3) { p(cx + i, cy + j, K.m1); sh(cx + i, cy + j, .25 + (i + j) / (3 * r), K.m3); }
+  const a = -Math.PI * 1.25 + v * Math.PI * 1.5; line(cx, cy, cx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1), sel ? K.red : K.ink);
+  for (let k = 0; k <= 6; k++) { const b = -Math.PI * 1.25 + k / 6 * Math.PI * 1.5; p(cx + Math.cos(b) * (r + 3), cy + Math.sin(b) * (r + 3), k / 6 <= v + .01 ? (sel ? K.red : K.white) : K.m4); }
+}
+function voiceWave(x, y, w, h, v, si) {
+  const mid = y + h / 2, A = h / 2 - 3, L = .3 + .7 * v[3], hv = v[4] * .3, k = 10 - 8 * v[1], base = 2 + v[0] * 6, sw = v[2] * 6;
+  for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
+  let first = -1, pts = [], decI = -1;
+  for (let i = 0; i < w; i++) {
+    const u = i / (w * L); let a = 0, s = 0;
+    if (u <= 1) { a = u < hv ? 1 : Math.exp(-(u - hv) * k); const ph = base * (u + sw * (1 - Math.exp(-8 * u)) / 8); s = clampf(Math.sin(ph * 6.2832) * a * (1 + v[5] * 4), -1, 1); if (i < 2) s = clampf(s + v[6] * 1.2, -1, 1); if (Math.abs(s) >= .999 && first < 0) first = i; if (decI < 0 && u > hv && a < .35) decI = i; }
+    pts.push([i, s, a]);
   }
-  // Statuszeile
-  line(wx + 3, wy + wh - 13, wx + ww - 4, wy + wh - 13, K.abD);
-  TD(S.lbl, cx0 + 1, wy + wh - 4, 8, 'white', 'm'); TD(S.val, cx0 + iw - 1, wy + wh - 4, 8, 'ao', 'm', 'right');
+  pts.forEach(([i, s, a]) => { const ey = a * A; for (let yy = Math.round(mid - Math.abs(s) * A); yy <= mid + Math.abs(s) * A; yy++) sh(x + i, yy, .08 + .3 * v[7], K.m3); if (a > 0) { p(x + i, mid - ey, K.m3); p(x + i, mid + ey, K.m3); } });
+  for (let i = 1; i < w; i++) line(x + i - 1, mid - pts[i - 1][1] * A, x + i, mid - pts[i][1] * A, K.white);
+  const px_ = [x + w * .12, x + (decI < 0 ? w * .5 : decI), x + 2, x + Math.min(w - 2, w * L), x + w * hv * L, x + (first < 0 ? 8 : first), x + 1, x + w * .62][si];
+  const py_ = [mid - A, mid - A * .35, mid, mid, mid - A, mid - A, mid - A, mid + A * .6][si];
+  return { x:px_, y:py_ };
+}
+const HELP = ['PITCH: HOW OFTEN THE KICK WAVE TURNS OVER', 'DECAY: HOW FAST THE LEVEL FALLS AWAY', 'SWEEP: HOW FAR THE PITCH DROPS AT THE START', 'TIME: LENGTH OF THE WHOLE HIT', 'HOLD: HOW LONG IT STAYS AT FULL LEVEL', 'DRIVE: PUSHES THE WAVE INTO THE CLIP LINE', 'CLICK: THE SPIKE AT THE BEGINNING', 'TONE: HOW MUCH DARK MASS FILLS THE WAVE'];
+const PHELP = ['', 'FX: PICK A TYPE ON THE LCD, TURN A AND B', 'CHAIN: EACH WINDOW DRAWS WHAT IT DOES TO THE SOUND', 'MASTER: PICK A CHARACTER, SHAPE THE BUS', 'TWIST: EACH STRIP SHOWS HOW THE PATTERN MUTATES', 'DISC: READ OR WRITE A WHOLE SOUND SET'];
+function screen() {
+  const sx = SGX, sy = PT + 18, sw = SGW, sh_ = SGH, pg = S.page, sel = S.ti[pg];
+  for (let y = 0; y < sh_; y++) for (let x = 0; x < sw; x++) p(sx + x, sy + y, ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? K.dot : K.desk);
+  rect(sx, sy, sw, 10, K.ink);
+  TD('DVD DIAGNOSTIC', sx + 4, sy + 7.5, 6.5, 'white', 'i'); TD('FERRO · CH' + pad3(S.sel + 1).slice(1) + ' ' + VOICES[S.sel] + ' · ' + PAGES[pg], sx + 62, sy + 7.5, 6.5, 'm1', 'i');
+  TD((S.play ? '120 BPM ' : 'STOP ') + String(S.ph + 1).padStart(2, '0') + '/16', sx + sw - 24, sy + 7.5, 6.5, 'white', 'i', 'right');
+  rect(sx + sw - 20, sy + 1, 18, 8, K.red); TD(String(pg + 1) + '/6', sx + sw - 11, sy + 7.3, 6, 'white', 'i', 'center');
+  S.hits.push({ x:sx + sw - 20, y:sy, w:20, h:10, t:'next' });
+  const x0 = sx + 3, y0 = sy + 13, W0 = sw - 6, H0 = sh_ - 26;
+  const edit = (x, y, w, h, i, bx, bw) => S.hits.push({ x, y, w, h, t:'tile', i, edit:true, bx:bx === undefined ? x : bx, bw:bw === undefined ? w : bw });
+  const sv = (arr, i) => arr[i];
+  if (pg === 0) {
+    const v = S.v.voice, ww = 150;
+    win(x0, y0, ww, H0, 'DEEP / KICK  ·  ' + VP8[sel]);
+    lcd(x0 + 3, y0 + 13, ww - 6, H0 - 17);
+    const wv = voiceWave(x0 + 4, y0 + 14, ww - 8, H0 - 19, v, sel); tag(wv.x, wv.y, VP8[sel] + ' ' + pad3(Math.round(v[sel] * 127)), x0 + ww - 3);
+    const cx = x0 + ww + 4, cw = W0 - ww - 4; win(cx, y0, cw, H0, 'PARAM');
+    VP8.forEach((n, i) => { const y = y0 + 13 + i * 10, on = sel === i; if (on) rect(cx + 2, y - 1, cw - 4, 10, K.red); TD(n, cx + 5, y + 6.5, 6.5, on ? 'white' : 'ink', 'i'); TD(pad3(Math.round(v[i] * 127)), cx + cw - 5, y + 6.5, 6.5, on ? 'white' : 'ink', 'i', 'right'); edit(cx + 2, y - 1, cw - 4, 10, i); });
+  } else if (pg === 1) {
+    const v = S.v.fx, mw = 57;
+    [['FX1', 0, 1, 2], ['FX2', 3, 4, 5], ['DIST', 6], ['SRR', 7]].forEach(([n, a, b, c], m) => {
+      const x = x0 + m * 61, on = [a, b, c].includes(sel);
+      win(x, y0, mw, H0, n); lcd(x + 4, y0 + 13, mw - 8, 34);
+      if (m < 2) { const t = Math.min(7, Math.floor(v[a] * 8)); fxPic(t, x + 6, y0 + 15, mw - 12, 26, v[b]); TD(FXT[t], x + mw / 2, y0 + 44.5, 6, 'white', 'i', 'center');
+        knobD(x + 16, y0 + 63, 7, v[b], sel === b); knobD(x + 41, y0 + 63, 7, v[c], sel === c); TD('A', x + 16, y0 + 80, 6, 'ink', 'i', 'center'); TD('B', x + 41, y0 + 80, 6, 'ink', 'i', 'center');
+        edit(x + 4, y0 + 13, mw - 8, 34, a); edit(x + 6, y0 + 53, 20, 22, b); edit(x + 31, y0 + 53, 20, 22, c); }
+      else { if (m === 2) picto('drive', x + 6, y0 + 15, mw - 12, 28, v[a]); else picto('steps', x + 6, y0 + 15, mw - 12, 28, v[a]);
+        rect(x + 8, y0 + 56, mw - 16, 22, K.ink); rect(x + 9, y0 + 57, mw - 18, 20, K.m3); srect(x + 9, y0 + 57, mw - 18, 20, .3, K.m5); circ(x + mw / 2, y0 + 68, 6, K.ink); circ(x + mw / 2, y0 + 68, 3, K.m1); p(x + 12, y0 + 60, K.m1); p(x + mw - 13, y0 + 60, K.m1);
+        rect(x + 12, y0 + 72, 3, 3, sel === a ? K.red : K.m5); edit(x + 4, y0 + 13, mw - 8, 34, a); edit(x + 8, y0 + 56, mw - 16, 22, a); }
+      if (sel === a) { rect(x + 3, y0 + 12, mw - 6, 1, K.red); rect(x + 3, y0 + 47, mw - 6, 1, K.red); }
+    });
+  } else if (pg === 2) {
+    const v = S.v.chain, cw = 118, ch_ = 48;
+    const cell = (m, title, fn) => { const x = x0 + (m % 2) * 122, y = y0 + ((m / 2) | 0) * 52; win(x, y, cw, ch_, title); lcd(x + 3, y + 13, cw - 6, ch_ - 17); fn(x + 4, y + 14, cw - 8, ch_ - 19, x, y); };
+    cell(0, 'AMD · RING', (x, y, w, h, wx, wy) => { const mid = y + h / 2, dep = v[0], rate = 1 + v[1] * 6;
+      for (let i = 0; i < w; i++) { const a = 1 - dep * (.5 + .5 * Math.sin(i / w * 6.2832 * rate)), yy = Math.sin(i * .9) * a * (h / 2 - 2); line(x + i, mid, x + i, mid - yy, K.m3); p(x + i, mid - yy, K.white); p(x + i, mid - a * (h / 2 - 2), sel === 0 ? K.red : K.m3); }
+      if (sel === 1) for (let k = 0; k < Math.round(rate); k++) cross(x + (k + .25) / rate * w, y + 2, K.red);
+      edit(wx + 3, wy + 13, 56, ch_ - 17, 0); edit(wx + 59, wy + 13, 56, ch_ - 17, 1); });
+    cell(1, 'EQ', (x, y, w, h, wx, wy) => { const mid = y + h / 2, cx = x + w * (.1 + .8 * v[2]), g = (v[3] - .5) * 2; let py = mid;
+      for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
+      let pv = mid; for (let i = 0; i < w; i++) { const yy = mid - g * (h * .4) * Math.exp(-((((x + i) - cx) / (w * .12)) ** 2)); for (let j = Math.min(yy, mid); j <= Math.max(yy, mid); j++) sh(x + i, j, .35, K.m3); if (i) line(x + i - 1, pv, x + i, yy, K.white); pv = yy; if (Math.abs(x + i - cx) < 1) py = yy; }
+      if (sel === 2) line(cx, y, cx, y + h - 1, K.red); if (sel === 3) { cross(cx, py, K.red); line(cx - 8, py, cx + 8, py, K.red); }
+      edit(wx + 3, wy + 13, 56, ch_ - 17, 2); edit(wx + 59, wy + 13, 56, ch_ - 17, 3); });
+    cell(2, 'FILTER', (x, y, w, h, wx, wy) => { const cx = x + w * (.15 + .6 * v[4]), sl = w * (.4 - .3 * v[5]), q = v[6]; let pv = y + 4, cy_ = y + 4;
+      for (let i = 0; i < w; i++) { const dx = x + i - cx; let yy = y + 4 + (dx > 0 ? (1 - Math.exp(-dx / sl)) * (h - 8) : 0) - q * h * .35 * Math.exp(-((dx / 4) ** 2)); if (i) line(x + i - 1, pv, x + i, yy, (sel === 5 && dx > 2 && dx < 22) ? K.red : K.white); for (let j = Math.round(yy); j < y + h - 1; j += 2) sh(x + i, j, .22, K.m3); pv = yy; if (Math.abs(dx) < 1) cy_ = yy; }
+      if (sel === 4) line(cx, y, cx, y + h - 1, K.red); if (sel === 6) tag(cx, cy_, 'Q', x + w);
+      edit(wx + 3, wy + 13, 38, ch_ - 17, 4); edit(wx + 41, wy + 13, 38, ch_ - 17, 5); edit(wx + 79, wy + 13, 36, ch_ - 17, 6); });
+    cell(3, 'PAN · MONITORS', (x, y, w, h, wx, wy) => { const pan = v[7]; [[x + 8, 1 - pan], [x + w - 22, pan]].forEach(([sx2, lv]) => { rect(sx2, y + 6, 14, h - 12, K.m4); circ(sx2 + 7, y + h / 2, 4, K.white); circ(sx2 + 7, y + h / 2, 1, K.white);
+        for (let k = 1; k <= 3; k++) if (lv > k * .22) for (let a = -.9; a <= .9; a += .12) p(sx2 + 7 + (sx2 < x + w / 2 ? 1 : -1) * Math.cos(a) * (6 + k * 4), y + h / 2 + Math.sin(a) * (6 + k * 4), K.m1); });
+      line(x + 26, y + h - 3, x + w - 26, y + h - 3, K.m4); const mx = x + 26 + pan * (w - 52); rect(mx - 1, y + h - 6, 3, 6, sel === 7 ? K.red : K.white); edit(wx + 3, wy + 13, cw - 6, ch_ - 17, 7); });
+  } else if (pg === 3) {
+    const lw = 112; win(x0, y0, lw, H0, 'CHARACTER'); const ic = (i, x, y, c) => { const cx = x + 15, cy = y + 11;
+      if (i === 0) { line(x + 3, cy, x + 28, cy, c); } if (i === 1) { circ(cx - 8, cy, 5, c); circ(cx + 8, cy, 5, c); line(cx - 8, cy + 5, cx + 8, cy + 5, c); line(cx - 8, cy - 5, cx + 8, cy - 5, c); }
+      if (i === 2) for (let k = 0; k < 3; k++) { line(x + 6 + k * 9, y + 3, x + 6 + k * 9, y + 19, c); rect(x + 4 + k * 9, y + 6 + ((k * 5) % 9), 5, 3, c); }
+      if (i === 3) for (let k = 0; k < 5; k++) { line(x + 3 + k * 5, y + 18 - k * 3, x + 8 + k * 5, y + 18 - k * 3, c); line(x + 8 + k * 5, y + 18 - k * 3, x + 8 + k * 5, y + 15 - k * 3, c); }
+      if (i === 4) { for (let k = 1; k < 4; k++) for (let a = -Math.PI / 2; a <= 0; a += .05) p(x + 3 + Math.cos(a) * k * 6.5, y + 19 + Math.sin(a) * k * 6.5, c); }
+      if (i === 5) { const pz = [[3, 17], [8, 4], [12, 15], [16, 3], [21, 17], [25, 6], [29, 15]]; for (let k = 1; k < pz.length; k++) line(x + pz[k - 1][0], y + pz[k - 1][1], x + pz[k][0], y + pz[k][1], c); } };
+    CHARS.forEach((n, i) => { const x = x0 + 3 + (i % 3) * 35, y = y0 + 13 + ((i / 3) | 0) * 43, on = S.mc === i;
+      paper(x, y, 33, 24); ic(i, x + 1, y + 1, K.ink); if (on) { rect(x - 1, y - 1, 35, 1, K.red); rect(x - 1, y + 24, 35, 1, K.red); rect(x - 1, y, 1, 24, K.red); rect(x + 33, y, 1, 24, K.red); }
+      rect(x, y + 26, 33, 9, on ? K.red : K.ink); TD(n, x + 16.5, y + 33, 6, 'white', 'i', 'center'); S.hits.push({ x, y, w:33, h:35, t:'char', i }); });
+    const rx = x0 + lw + 4, rw = W0 - lw - 4; win(rx, y0, rw, H0, 'MASTER BUS');
+    const gl = (i, x, y, w, h, vv, c) => { const mid = y + h / 2;
+      if (i === 0) for (let k = 0; k < w; k++) if (hash(k, 3) < vv * .6) p(x + k, y + Math.floor(hash(k, 9) * h), c);
+      if (i === 1) for (let k = 0; k < w; k++) p(x + k, mid - clampf(Math.sin(k * .4) * (.6 + vv * 2.4), -1, 1) * (h / 2 - 1), c);
+      if (i === 2) { line(x, y + h - 1, x + w * .45, mid, c); line(x + w * .45, mid, x + w - 1, mid - (1 - vv) * (h / 2 - 1) + (h / 2 - 1) * .4 - (h / 2 - 1) * .0, c); }
+      if (i === 3) for (let k = 0; k < 4; k++) { const yy = y + 1 + k * (h / 4); for (let q = 0; q < w; q++) if (q < w * (.3 + vv * .7) && (q + k) % 3) p(x + q, yy, c); }
+      if (i === 4) for (let a = 0; a < 63; a++) { const t = a / 10; p(x + w / 2 + Math.sin(t) * (w * .12 + vv * w * .36), mid + Math.sin(t * 2) * (h / 2 - 1), c); }
+      if (i === 5) { rect(x, mid - 2, 4, 5, c); line(x + 4, mid - 2, x + 8, mid - 5, c); line(x + 4, mid + 2, x + 8, mid + 5, c); line(x + 8, mid - 5, x + 8, mid + 5, c); for (let k = 0; k < 4; k++) if (vv > k * .25) for (let a = -.8; a <= .8; a += .15) p(x + 9 + k * 3 + Math.cos(a) * 3, mid + Math.sin(a) * (3 + k * 2), c); } };
+    MBARS.forEach((n, i) => { const y = y0 + 13 + i * 14, on = sel === i; if (on) rect(rx + 2, y, rw - 4, 13, K.red);
+      TD(n, rx + 5, y + 8.5, 6.5, on ? 'white' : 'ink', 'i'); lcd(rx + 42, y + 1, 56, 11); gl(i, rx + 44, y + 2, 52, 9, S.v.master[i], on ? K.redh : K.white);
+      TD(pad3(Math.round(S.v.master[i] * 127)), rx + rw - 5, y + 8.5, 6.5, on ? 'white' : 'ink', 'i', 'right'); edit(rx + 2, y, rw - 4, 13, i, rx + 44, 52); });
+  } else if (pg === 4) {
+    const lw = 156; win(x0, y0, lw, H0, 'TWIST STRIPS  ·  ' + VOICES[S.sel] + ' PATTERN');
+    const pat = S.pat[S.sel];
+    for (let i = 0; i < 7; i++) { const y = y0 + 13 + i * 12, on = sel === i, vv = i < 6 ? S.tw[i] : S.twAll, c = on ? K.redh : K.white, bx = x0 + 44;
+      if (on) rect(x0 + 2, y, 40, 11, K.red); TD(TWF[i], x0 + 4, y + 7.5, 6, on ? 'white' : 'ink', 'i'); lcd(bx, y, 108, 11);
+      for (let s = 0; s < 16; s++) { const sx2 = bx + 2 + s * 6.6, h1 = 7; const isOn = pat[s];
+        if (i === 0 && isOn) { const n = 1 + Math.floor(vv * 3); for (let k = 0; k < n; k++) rect(sx2 + k * (4 / n | 0 || 1) * 1.5, y + 2, 1, h1, c); }
+        else if (i === 1) { if (isOn) rect(sx2, y + 2, 2, h1, c); if (isOn && vv > .1) for (let q = 0; q < h1; q++) sh(sx2 + 3, y + 2 + q, vv * .7, c); }
+        else if (i === 2) { if (isOn) { if (hash(s, 5) < vv) { rect(sx2, y + 2, 2, 1, K.m3); rect(sx2, y + 8, 2, 1, K.m3); } else rect(sx2, y + 2, 2, h1, c); } }
+        else if (i === 3 && isOn) { const j = Math.round((hash(s, 2) - .5) * vv * 6), hh = Math.max(2, Math.round(h1 * (1 - vv * hash(s, 8) * .6))); rect(sx2 + j * .5, y + 2 + (h1 - hh), 2, hh, c); }
+        else if (i === 4) { if (isOn) rect(sx2, y + 2, 2, h1, c); else if (hash(s, 7) < vv) rect(sx2, y + 6, 2, 3, c); }
+        else if (i === 5 && isOn) { const n = 1 + Math.floor(vv * 3); for (let k = 0; k < n + 1; k++) p(sx2 + (hash(s, k) * 3 | 0), y + 2 + (hash(k, s) * h1 | 0), c); }
+        else if (i === 6) { for (let q = 0; q < h1; q++) if (s / 16 <= vv) p(sx2 + 1, y + 2 + q, c); }
+      }
+      TD(pad3(Math.round(vv * 127)), x0 + lw - 3, y + 7.5, 6, 'ink', 'i', 'right'); edit(x0 + 2, y, lw - 4, 11, i, bx, 108); }
+    const rx = x0 + lw + 4, rw = W0 - lw - 4; win(rx, y0, rw, H0, 'VECTOR'); paper(rx + 3, y0 + 13, rw - 6, H0 - 17);
+    const dx = rx + rw / 2, dy = y0 + 13 + (H0 - 17) / 2, R = 27;
+    const vx = k => dx + Math.cos(-Math.PI / 2 + k * Math.PI / 3) * R, vy = k => dy + Math.sin(-Math.PI / 2 + k * Math.PI / 3) * R;
+    for (let k = 0; k < 6; k++) { line(vx(k), vy(k), vx(k + 1), vy(k + 1), K.ink); for (let r = 4; r < R; r += 3) p(dx + (vx(k) - dx) * r / R, dy + (vy(k) - dy) * r / R, K.m3); }
+    circ(dx, dy, R / PHI, K.m3); circ(dx, dy, R / PHI ** 2, K.m3);
+    [['GHO', -1, -1], ['FLD', 1, -1], ['SKP', -1, 1], ['WRP', 1, 1]].forEach(([n, a, b]) => TD(n, dx + a * 24, dy + b * 22 + (b > 0 ? 6 : -2), 6, 'ink', 'i', 'center'));
+    const jx = dx + S.jx * 16, jy = dy + S.jy * 16; line(dx, dy, jx, jy, K.red); rect(jx - 1, jy - 1, 3, 3, K.red);
+  } else if (pg === 5) {
+    const lw = 128; win(x0, y0, lw, H0, 'DISCS');
+    DISCS.forEach((n, i) => { const y = y0 + 13 + i * 16, on = S.disc === i; if (on) rect(x0 + 2, y, lw - 4, 15, K.red); circ(x0 + 10, y + 7, 5, on ? K.white : K.ink); circ(x0 + 10, y + 7, 2, on ? K.white : K.ink);
+      TD(n, x0 + 19, y + 9, 6.5, on ? 'white' : 'ink', 'i'); TD(i === 0 ? 'FACTORY' : 'USER', x0 + lw - 5, y + 9, 5.5, on ? 'white' : 'm5', 'i', 'right'); S.hits.push({ x:x0 + 2, y, w:lw - 4, h:15, t:'disc', i }); });
+    const rx = x0 + lw + 4, rw = W0 - lw - 4; win(rx, y0, rw, H0, S.read < 1 ? 'READING' : 'LASER SLED'); paper(rx + 3, y0 + 13, rw - 6, H0 - 17);
+    const dx = rx + rw / 2, dy = y0 + 13 + (H0 - 17) / 2 + 4, R = 30;
+    for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) { const r = Math.hypot(x, y); if (r > R || r < 4) continue; const a = Math.atan2(y, x) + S.t * 1.2;
+      if (r > R - 1.5) p(dx + x, dy + y, K.ink); else if (Math.abs(r - R / PHI) < .6 || Math.abs(r - R / PHI ** 2) < .6) p(dx + x, dy + y, K.ink); else if (Math.sin(a * 3) > .55) sh(dx + x, dy + y, .5, K.m3); }
+    const a0 = -Math.PI / 2, a1 = a0 + S.read * Math.PI * 2; for (let a = a0; a < a1; a += .03) { p(dx + Math.cos(a) * (R + 3), dy + Math.sin(a) * (R + 3), K.red); p(dx + Math.cos(a) * (R + 4), dy + Math.sin(a) * (R + 4), K.red); }
+    rect(dx - 5, dy - R - 10, 11, 5, K.ink); line(dx, dy - R - 5, dx, dy - R * .55, K.red);
+    ob(rx + rw - 34, y0 + H0 - 14, 30, 10, 2, K.m2, { thick:false }); TD('WRITE', rx + rw - 19, y0 + H0 - 6.5, 6, 'ink', 'i', 'center'); S.hits.push({ x:rx + rw - 34, y:y0 + H0 - 14, w:30, h:10, t:'write' });
+  }
+  // Statuszeile: ein Hilfesatz
+  rect(sx, sy + sh_ - 12, sw, 12, K.ink);
+  const help = pg === 0 ? HELP[sel] : pg === 3 ? MTEXT[S.mc].toUpperCase() : PHELP[pg];
+  TD('> ' + help, sx + 4, sy + sh_ - 4, 6.5, 'white', 'i'); TD(S.val, sx + sw - 4, sy + sh_ - 4, 6.5, 'redh', 'i', 'right');
 }
 
 function drawDynamic() {
@@ -622,7 +702,7 @@ function drawDynamic() {
   }
   // Seitentasten + Modustasten
   PKEY.forEach((n, i) => { const x = SGX + i * 41, y = PT + 167, act = S.page === i;
-    ob(x, y, 38, 14, 3, act ? K.ao : K.m2, { thick:!act, hi:act ? K.aoL : K.white }); TD(n, x + 19, y + 10, 7, 'ink', 'i', 'center'); S.hits.push({ x, y, w:38, h:14, t:'page', i }); });
+    ob(x, y, 38, 14, 3, act ? K.red : K.m2, { thick:!act, hi:act ? K.redh : K.white }); TD(n, x + 19, y + 10, 7, act ? 'white' : 'ink', 'i', 'center'); S.hits.push({ x, y, w:38, h:14, t:'page', i }); });
   [['PLAY', 50], ['<', 32], ['>', 32], ['LINK', 50], ['SHFT', 50]].forEach(([n, w], i, a) => {
     let x = SGX; for (let k = 0; k < i; k++) x += a[k][1] + 8; const y = PT + 188, act = n === 'PLAY' && S.play;
     ob(x, y, w, 14, 3, act ? K.red : K.m2, { thick:!act, hi:act ? K.redh : K.white }); TD(n, x + w / 2, y + 10, 7, act ? 'white' : 'ink', 'i', 'center'); S.hits.push({ x, y, w, h:14, t:'mode', n });
@@ -667,7 +747,7 @@ function setCur(v) {
 }
 function setPage(i) { S.page = (i + 6) % 6; S.lbl = PAGES[S.page]; S.val = 'PAGE ' + (S.page + 1); document.querySelectorAll('[data-pg]').forEach(b => b.classList.toggle('on', +b.dataset.pg === S.page)); }
 function tap(h, x, y) {
-  if (h.t === 'tile') { S.ti[S.page] = h.i; S.lbl = 'SELECT'; S.val = [VP8, FP8, CP8, MBARS, TWF][S.page][h.i]; drag = { t:'tilev', h }; if (S.page === 3 || S.page === 4) mv(x, y); }
+  if (h.t === 'tile') { S.ti[S.page] = h.i; S.lbl = 'SELECT'; S.val = [VP8, FP8, CP8, MBARS, TWF][S.page][h.i]; drag = { t:'tilev', h }; if (h.edit) mv(x, y); }
   else if (h.t === 'page') setPage(h.i);
   else if (h.t === 'next') setPage(S.page + 1);
   else if (h.t === 'char') { S.mc = h.i; S.lbl = 'CHARACTER'; S.val = CHARS[h.i]; }
@@ -702,7 +782,7 @@ function mv(x, y) {
   }
   else if (drag.t === 'pfm') { S.pfm[drag.i] = clamp(drag.v0 + (drag.y0 - y) * .012, 0, 1); S.lbl = ['PITCH', 'DECAY', 'MORPH'][drag.i]; S.val = pad3(Math.round(S.pfm[drag.i] * 127)); }
   else if (drag.t === 'tw') { S.tw[drag.i] = clamp(1 - (y - (PT + 22)) / 36 + .0, 0, 1); S.lbl = TWF[drag.i]; S.val = pad3(Math.round(S.tw[drag.i] * 127)); }
-  else if (drag.t === 'tilev') { const h = drag.h, pg = S.page; if (pg === 3 || pg === 4) { const bx = pg === 3 ? h.x + 46 : h.x + 54, bw = pg === 3 ? 56 : 70; setCur((x - bx) / bw); } }
+  else if (drag.t === 'tilev') { const h = drag.h; if (h.edit) setCur((x - h.bx) / h.bw); }
 }
 function toggleTransport() { S.play = !S.play; const b = document.getElementById('bPlay'); b.classList.toggle('on', S.play); b.textContent = S.play ? 'Transport läuft' : 'Transport gestoppt'; }
 document.getElementById('bPlay').onclick = toggleTransport;
