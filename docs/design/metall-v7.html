@@ -188,7 +188,7 @@ const metalFace = (x0, y0) => (i, j) => { const r = Math.abs(n1(y0 + j)); return
 // ---- Layout -------------------------------------------------------------------------------
 const MX = 58, CW = 33, PITCH = 45, PHH = 214;
 const col = i => MX + PITCH * i;
-const LP = { x:457, w:139 }, CP = { x:191, w:262 }, RP = { x:44, w:143 };   // LP = Vektor (rechts), RP = Energie (links)
+const LP = { x:44, w:143 }, CP = { x:191, w:262 }, RP = { x:457, w:139 };   // links: Fader + Knopf, rechts: Energie + Joystick
 const SGX = 199, SGW = 246, SGH = 126;
 const EYE = 112;
 let PT, VP;
@@ -355,8 +355,6 @@ function drawStatic() {
 
   // Kopfzeile: nur Wortmarke, Orbit-Gravur, Disc-Anzeige
   logoT(40, CT + 13, 1.15, '#e62b25'); T('drum', 98, CT + 25, 17, 'white', 'i'); T('INSTRUMENTS', 41, CT + 31, 5.5, 'white', 'i');
-  { const x = 200, y = CT + 21; ringG(x, y, 6, K.m1); ringG(x, y, 6 / PHI, K.m1, 1); for (let i = 0; i < 4; i++) p(x + 12 + i * 3, y, K.m3);
-    for (let i = 0; i < 26; i++) { const hh = Math.round(Math.abs(Math.sin(i * .5)) * 8 * Math.exp(-i / 26 * 1.2)) + 1; line(x + 28 + i, y - hh, x + 28 + i, y + hh, K.m1); } }
   glass(448, CT + 12, 120, 17);
   glyph('p5', 460, CT + 20, 5, K.redh); T('001 FERRO', 472, CT + 25, 9, 'white', 'm');
   rect(580, CT + 15, 9, 9, K.ink); rect(581, CT + 16, 7, 7, K.red);
@@ -364,7 +362,7 @@ function drawStatic() {
   hov(448, CT + 12, 120, 17, 'disc');
 
   // Panels
-  panel(RP.x, PT, RP.w, PHH, 'z2'); panel(CP.x, PT, CP.w, PHH, 'z1'); panel(LP.x, PT, LP.w, PHH, 'z0');
+  panel(LP.x, PT, LP.w, PHH, 'z0'); panel(CP.x, PT, CP.w, PHH, 'z1'); panel(RP.x, PT, RP.w, PHH, 'z2');
 
   // VECTOR: sechs Twist-Fader, Sammelschiene
   const tcx = i => LP.x + 16 + i * 22;
@@ -383,7 +381,7 @@ function drawStatic() {
     each(m, (X, Y) => { p(X, Y, K.m4); sh(X, Y, .3, K.m5); }); bevelSunken(m);
     return { cx: Math.round(cx), cy: y + EYE / 2 };
   };
-  const J = eye(LP.x + LP.w / 2), Kn = eye(RP.x + RP.w / 2);
+  const J = eye(RP.x + RP.w / 2), Kn = eye(LP.x + LP.w / 2);
   S.J = J; S.K = Kn;
   const wellR = 40;
   fillMask(mFn(J.cx - 44, J.cy - 44, J.cx + 44, J.cy + 44, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= wellR), K.m3);
@@ -719,7 +717,7 @@ function discTop(t, step) {
   const dcx = 320, dcy = CT + 40, R = 128, clip = CT - 27;
   disc(dcx, dcy, R, S.play ? t * 1.2 : 0, clip);
   ob(dcx - 66, CT - 66, 132, 36, 6, K.white, { flat:true, out:K.ink }); srect(dcx - 62, CT - 64, 124, 3, .3, K.m3);
-  logoT(dcx - 31, CT - 53, 1.3, '#e62b25', DYN); TD('INSTRUMENTS', dcx, CT - 38, 5.5, 'ink', 'i', 'center'); TD('001 / FERRO', dcx + 54, CT - 38, 6, 'm5', 'i', 'right');
+  TD('001 / FERRO', dcx, CT - 46, 8, 'ink', 'i', 'center');
   for (let k = 0; k < 16; k++) { const x = 170 + Math.round(k * 19.2), y = CT - 20; ob(x, y, 10, 4, 2, k === step ? K.red : K.m4, { flat:true, out:K.ink }); }
 }
 function drawDynamic() {
@@ -728,7 +726,8 @@ function drawDynamic() {
   discTop(t, step);
 
   // VECTOR: Twist-Fader
-  for (let i = 0; i < 6; i++) { const cx = LP.x + 16 + i * 22; pcap(cx, PT + 22 + (1 - S.tw[i]) * 36, drag && drag.t === 'tw' && drag.i === i); }
+  for (let i = 0; i < 6; i++) { const cx = LP.x + 16 + i * 22; pcap(cx, PT + 22 + (1 - S.tw[i]) * 36, (drag && drag.t === 'tw' && drag.i === i) || S.kt === 1); }
+  if (S.kt === 1) { const lit = (S.tick || 0) % 2; line(LP.x + 16, PT + 88, LP.x + 16 + 110, PT + 88, K.redh); line(LP.x + 16, PT + 89, LP.x + 16 + 110, PT + 89, K.red); for (let i = 0; i < 6; i++) glyph(TWG[i], LP.x + 16 + i * 22, PT + 78, 5, K.redh); }
   // Joystick
   const J = S.J, jx = S.jx * 9, jy = S.jy * 9;
   for (let y = -26; y <= 26; y++) for (let x = -26; x <= 26; x++) if (Math.hypot(x, y) <= 26) sh(J.cx + jx * .5 + x + 4, J.cy + jy * .5 + y + 5, .75, K.ink);
