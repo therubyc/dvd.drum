@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>dvd.drum / Metall V4: Polar Phi im Metall-Mockup-Stil</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  @font-face { font-family:Inter; font-weight:500; src:url('../../plugin/ui/fonts/inter-500.woff2') format('woff2'); }
+  @font-face { font-family:VT323; src:url('../../plugin/ui/fonts/vt323.woff2') format('woff2'); }
+  :root { --desk:#0000aa; --soft:#aaaaff; --win:#c0c0c0; --red:#aa0000; }
+  * { box-sizing:border-box; min-width:0; }
+  body { margin:0; background:var(--desk); color:#fff; font:16px/1.55 Inter, system-ui, sans-serif; overflow-x:clip; }
+  .band { padding:clamp(20px,3vw,40px) max(4vw,16px); }
+  .wrap { max-width:1280px; margin:0 auto; }
+  h1 { font-size:clamp(28px,4vw,44px); line-height:1.05; letter-spacing:-.02em; margin:0 0 8px; font-weight:500; }
+  .lead { color:var(--soft); max-width:74ch; margin:0; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; margin-top:18px; }
+  button { font:inherit; font-size:14px; color:#000; background:var(--win); border:1px solid #000; box-shadow:2px 2px 0 #000; padding:5px 12px; cursor:pointer; border-radius:0; }
+  button.on { background:var(--red); color:#fff; }
+  .scroll { overflow-x:auto; margin-top:18px; }
+  .stage { position:relative; width:960px; margin:0 auto; outline:1px solid #000; }
+  .stage canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+  #px { image-rendering:pixelated; image-rendering:crisp-edges; }
+  #tx { pointer-events:none; }
+  .cols { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:20px; margin-top:20px; }
+  .win { background:var(--win); color:#000; border:1px solid #000; box-shadow:4px 4px 0 #000; }
+  .win h2 { background:var(--red); color:#fff; font-size:15px; font-weight:500; margin:0; padding:4px 10px; border-bottom:1px solid #000; display:flex; align-items:center; gap:8px; }
+  .win h2::before { content:""; width:9px; height:9px; background:#fff; flex:none; }
+  .win .in { padding:14px 18px 16px; }
+  .win ul { margin:0; padding-left:20px; } .win li { margin-bottom:9px; } .win li:last-child { margin-bottom:0; }
+  .win b { font-weight:500; color:var(--red); }
+  .win p { margin:0 0 9px; }
+  @media(max-width:760px){ .cols{grid-template-columns:minmax(0,1fr)} }
+</style>
+</head>
+<body>
+<div class="band"><div class="wrap">
+  <h1>dvd.drum: Polar Phi im Metall-Stil</h1>
+  <p class="lead">Stil, Licht und Material wie im Metall-Mockup (gebürstetes Metall, Licht von oben links, eingelassene Panels, schwarzes Glas, ein Rot). Geometrie von Polar Phi: Oktagon-Fasen, 12-Spalten-Raster, Gesicht aus zwei gleichen Augen und einem Mund, Polar-Phi-Minidisplays über den Stimmen. Die Bankfarben (A braun, B magenta, C cyan, D grün) sind wieder da.</p>
+  <div class="bar">
+    <button id="bArch" class="on">Bogen: Laserschiene an</button>
+    <button id="bGrid">Raster zeigen</button>
+    <button id="bPlay" class="on">Transport läuft</button>
+  </div>
+  <div class="scroll"><div class="stage" id="stage"><canvas id="px"></canvas><canvas id="tx"></canvas></div></div>
+
+  <div class="cols">
+    <section class="win"><h2>Soll der Bogen bleiben?</h2><div class="in">
+      <p><b>Mein Vorschlag: ja, aber nur als Laserschiene.</b> Im Metall-Stil ist ein Bogen ohne Aufgabe nur ein Kringel, und er kostet über ein Drittel der Höhe. Mit Aufgabe ist er die Familien-Silhouette: Der rote Laserschlitten läuft mit dem Playhead über 16 Positionen die Schiene entlang und schießt auf die rotierende Disc.</p>
+      <p>Schalter „Bogen“ zeigt die Alternative: ohne Bogen steckt die Disc im Schlitz, und 16 rote LEDs unter dem Schlitz übernehmen den Playhead. Das Gerät wird 100 px niedriger, verliert aber die Silhouette.</p>
+      <p style="margin:0"><b>Entscheidung für das Plugin:</b> Der Bogen kostet Fensterhöhe. Wenn das Plugin-Fenster knapp wird, ist die Variante ohne Bogen der Notausgang; die Panels darunter bleiben identisch.</p>
+    </div></section>
+    <section class="win"><h2>Was aus dem Mockup übernommen ist</h2><div class="in"><ul>
+      <li><b>Material:</b> gebürstetes Metall aus Dither-Streifen in drei Grautönen, 1 px Weiß oben links, dunkle Kante unten rechts, schwarzer Umriss, 8 px Frontlippe, hart gedithertes Schatten auf blauem CGA-Tisch mit Punkten.</li>
+      <li><b>Panels:</b> eingelassen, mit Schrauben und schwarzer Beschriftung oben links, eine Funktion pro Panel (FIELD, EXTRACTION, ENERGY, VOICES).</li>
+      <li><b>Glas:</b> schwarzes Fenster mit zwei Glanzlinien, dahinter Weiß auf Schwarz, Rot für das, was gerade spielt.</li>
+      <li><b>Bauteile:</b> Pads als Gummiblöcke mit 3 px Seitenfläche, Knopf als kurzer Zylinder, Fader mit Kappe in Schlitz.</li>
+      <li><b>Neu aus Polar Phi:</b> Oktagon-Fasen, 12 Spalten (Auge = 3, Mund = 6, Auge = 3), Mini-Polaranzeigen mit 3 Ringen im Verhältnis φ und 6 Sektoren.</li>
+      <li><b>Bankfarben:</b> Stimmen 1–3 braun, 4–6 magenta, 7–9 cyan, 10–12 grün (Pad-Streifen und Minidisplay). Rot bleibt „spielt jetzt“.</li>
+      <li><b>Schrift:</b> Inter und VT323 aus dem Repo (statt JetBrains Mono), damit es zu den Plugins passt und offline läuft.</li>
+    </ul></div></section>
+  </div>
+</div></div>
+
+<script>
+const W = 480;
+let H = 558, CT = 200, ARCH = true;
+const stage = document.getElementById('stage'), px = document.getElementById('px'), tx = document.getElementById('tx');
+const pc = px.getContext('2d'), tc = tx.getContext('2d');
+let img, buf, sbuf, cur, ready = false;
+
+const hex = h => { const n = parseInt(h.slice(1), 16); return 0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16); };
+const C = { desk:'#0000aa', dot:'#3333cc', ink:'#000000', red:'#aa0000', redh:'#ff5555', white:'#ffffff', m1:'#e8e8e8', m2:'#c0c0c0', m3:'#8c8c8c', m4:'#5a5a5a', m5:'#2a2a2a', lcd:'#101010',
+  brown:'#aa5500', mag:'#aa00aa', cyan:'#00aaaa', green:'#00aa00', brownL:'#dd8833', magL:'#dd55dd', cyanL:'#55dddd', greenL:'#55dd55' };
+const K = {}; for (const k in C) K[k] = hex(C[k]);
+const BANK = [K.brown, K.mag, K.cyan, K.green], BANKL = [K.brownL, K.magL, K.cyanL, K.greenL];
+const BANKN = ['brown', 'mag', 'cyan', 'green'];
+const B4 = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const bay = (x, y) => (B4[(y & 3) * 4 + (x & 3)] + .5) / 16;
+const PHI = 1.618;
+
+function p(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < W && y < H) cur[y * W + x] = c; }
+function sh(x, y, l, c) { if (l > bay(x, y)) p(x, y, c); }
+function rect(x, y, w, h, c) { for (let j = Math.round(y); j < Math.round(y) + h; j++) for (let i = Math.round(x); i < Math.round(x) + w; i++) p(i, j, c); }
+function srect(x, y, w, h, l, c) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) sh(i, j, l, c); }
+function line(x0, y0, x1, y1, c) {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+  for (;;) { p(x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+}
+const n1 = y => Math.sin(y * 12.9898) * 43758.5453 % 1;
+
+// ---- Masken (für Oktagon-Formen mit sauberen Pixelkanten) -------------------------
+function mask() { const m = new Uint8Array(W * H); m.bb = [W, H, -1, -1]; return m; }
+function mset(m, x, y) { if (x < 0 || y < 0 || x >= W || y >= H) return; m[y * W + x] = 1; const b = m.bb; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; }
+function mPoly(pts) {
+  const m = mask(); let a = 1e9, b = -1e9;
+  for (const q of pts) { a = Math.min(a, q[1]); b = Math.max(b, q[1]); }
+  for (let y = Math.floor(a); y < Math.ceil(b); y++) {
+    const yy = y + .5, xs = [];
+    for (let i = 0; i < pts.length; i++) { const s = pts[i], t = pts[(i + 1) % pts.length]; if ((s[1] <= yy && t[1] > yy) || (t[1] <= yy && s[1] > yy)) xs.push(s[0] + (yy - s[1]) * (t[0] - s[0]) / (t[1] - s[1])); }
+    xs.sort((u, v) => u - v);
+    for (let j = 0; j + 1 < xs.length; j += 2) for (let x = Math.round(xs[j]); x < Math.round(xs[j + 1]); x++) mset(m, x, y);
+  }
+  return m;
+}
+function mFn(x0, y0, x1, y1, fn) { const m = mask(); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (fn(x + .5, y + .5)) mset(m, x, y); return m; }
+const at = (m, x, y) => x >= 0 && y >= 0 && x < W && y < H && m[y * W + x] === 1;
+function each(m, fn) { const [x0, y0, x1, y1] = m.bb; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (m[y * W + x]) fn(x, y); }
+const oct = (x, y, w, h, k) => [[x + k, y], [x + w - k, y], [x + w, y + k], [x + w, y + h - k], [x + w - k, y + h], [x + k, y + h], [x, y + h - k], [x, y + k]];
+function fillMask(m, c) { each(m, (x, y) => p(x, y, c)); }
+function metalMask(m, base) { each(m, (x, y) => { const r = Math.abs(n1(y)); p(x, y, base); sh(x, y, .18 + .22 * r + .08 * Math.sin(x * .05 + y * .7), K.m3); if (r > .85) sh(x, y, .35, K.m1); }); }
+function bevelRaised(m, full) {
+  each(m, (x, y) => {
+    const lit = (!at(m, x - 1, y) ? 1 : 0) + (!at(m, x, y - 1) ? 1 : 0), dark = (!at(m, x + 1, y) ? 1 : 0) + (!at(m, x, y + 1) ? 1 : 0);
+    if (lit > dark) p(x, y, K.white); else if (dark > lit) p(x, y, K.m4); else if (lit) p(x, y, K.m3);
+  });
+  const [x0, y0, x1, y1] = m.bb;
+  for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) if (!at(m, x, y)) {
+    if ((full && (at(m, x - 1, y) || at(m, x, y - 1) || at(m, x + 1, y) || at(m, x, y + 1))) || (!full && (at(m, x - 1, y) || at(m, x, y - 1)))) p(x, y, K.ink);
+  }
+}
+function bevelSunken(m) {
+  each(m, (x, y) => {
+    const lit = (!at(m, x - 1, y) ? 1 : 0) + (!at(m, x, y - 1) ? 1 : 0), dark = (!at(m, x + 1, y) ? 1 : 0) + (!at(m, x, y + 1) ? 1 : 0);
+    if (lit > dark) p(x, y, K.m4); else if (dark > lit) p(x, y, K.white); else if (lit) p(x, y, K.m3);
+    else if (!at(m, x - 2, y) || !at(m, x, y - 2)) p(x, y, K.ink);
+  });
+}
+function shadow(m, dx, dy, l) { const [x0, y0, x1, y1] = m.bb; for (let y = y0; y <= y1 + dy; y++) for (let x = x0; x <= x1 + dx; x++) if (at(m, x - dx, y - dy) && !at(m, x, y)) sh(x, y, l, K.ink); }
+function screw(x, y) { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { if (Math.hypot(i, j) <= 2.4) p(x + i, y + j, (i + j) < 0 ? K.m1 : K.m4); } line(x - 1, y, x + 1, y, K.ink); line(x, y - 1, x, y + 1, K.ink); }
+
+// ---- Text (2x-Canvas, scharf) --------------------------------------------------------
+const STAT = [], DYN = [];
+function T(s, x, y, size, col, f, al, list) {
+  (list || STAT).push({ s, x, y, size, col, f, al });
+}
+function flushText(list) {
+  for (const t of list) {
+    tc.font = t.f === 'm' ? `${Math.round(t.size * 1.3)}px VT323, monospace` : `500 ${t.size}px Inter, system-ui, sans-serif`;
+    tc.fillStyle = C[t.col] || t.col; tc.textAlign = t.al || 'left'; tc.fillText(t.s, t.x * 2, t.y * 2);
+  }
+}
+const TD = (s, x, y, size, col, f, al) => T(s, x, y, size, col, f, al, DYN);
+
+// ---- Layout --------------------------------------------------------------------------
+const MX = 44, CW = 29, PITCH = 33;
+const col = i => MX + PITCH * i;
+const LP = { x:40, w:103 }, CP = { x:147, w:186 }, RP = { x:337, w:103 };
+const EYE = 87;
+let PT, VP;
+const VOICES = ['BD','SD','CP','CH','OH','RS','LT','MT','HT','CY','PC','FX'];
+const TWN = ['RAT','GHO','DRP','MAD','FIL','SHT'];
+
+const S = { sel:0, play:true, ph:0, jx:0, jy:0, pfm:[.35, .6, .2], tw:[.2, .5, .1, .7, 0, .35], drive:15, lbl:'TWIST', val:'+048', grid:false, t:0,
+  pat:Array.from({ length:12 }, (_, v) => Array.from({ length:16 }, (_, s) => (s * (v + 2) + v) % 5 === 0 || (v === 0 && s % 4 === 0))),
+  flash:Array(12).fill(0) };
+
+function chassisPts() {
+  const L = 20, R = 460, T0 = CT, B = CT + 334, k = 22, n = 8, NA = col(2) + CW + 2, NB = col(8) + CW + 2, nw = 18, nt = 11;
+  const top = ARCH ? [[L + k, T0], [R - k, T0]] : [[L + k, T0], [64, T0], [84, T0 - 20], [396, T0 - 20], [416, T0], [R - k, T0]];
+  return [...top, [R, T0 + k], [R, B - k], [R - k, B],
+    [NB + nw, B], [NB + nt, B - n], [NB - nt, B - n], [NB - nw, B], [NA + nw, B], [NA + nt, B - n], [NA - nt, B - n], [NA - nw, B],
+    [L + k, B], [L, B - k], [L, T0 + k]];
+}
+
+const GL = [];  // Glasflächen (Glanzlinien kommen dynamisch obendrauf)
+function panel(x, y, w, h, label, cut = 6) {
+  const m = mPoly(oct(x, y, w, h, cut));
+  metalMask(m, K.m2);
+  each(m, (X, Y) => { if (!at(m, X - 1, Y) || !at(m, X - 2, Y) || !at(m, X - 3, Y) || !at(m, X, Y - 1) || !at(m, X, Y - 2) || !at(m, X, Y - 3)) sh(X, Y, .3, K.m4); });
+  bevelSunken(m);
+  screw(x + 7, y + 7); screw(x + w - 8, y + 7); screw(x + 7, y + h - 8); screw(x + w - 8, y + h - 8);
+  if (label) T(label, x + 14, y + 11, 9, 'ink', 'i');
+}
+function glass(x, y, w, h, cut = 3) {
+  const o = mPoly(oct(x - 2, y - 2, w + 4, h + 4, cut + 1)); fillMask(o, K.m3); bevelSunken(o);
+  fillMask(mPoly(oct(x, y, w, h, cut)), K.lcd);
+  GL.push([x, y, w, h]);
+}
+function rbox(x, y, w, h, c) { rect(x, y, w, h, c || K.m2); srect(x + 1, y + 1, w - 2, h - 2, .2, K.m3); line(x, y, x + w - 1, y, K.white); line(x, y, x, y + h - 1, K.white); line(x + w - 1, y, x + w - 1, y + h - 1, K.m4); line(x, y + h - 1, x + w - 1, y + h - 1, K.m4); line(x - 1, y + h, x + w, y + h, K.ink); line(x + w, y - 1, x + w, y + h, K.ink); }
+
+function drawStatic() {
+  cur = sbuf; GL.length = 0; STAT.length = 0;
+  // Tisch
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) sbuf[y * W + x] = ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? K.dot : K.desk;
+  PT = CT + 36; VP = CT + 232;
+  const ch = mPoly(chassisPts());
+
+  // Bogen (hinter dem Gehäuse): Ring, Kammer, Schiene
+  if (ARCH) {
+    const cx = 240, cy = CT, orx = 220, ory = 186, irx = 200, iry = 166;
+    const ring = mFn(18, cy - ory - 2, 462, cy + 12, (x, y) => { const ux = x - cx, uy = y - cy; if (uy > 10) return false; const o = (ux / orx) ** 2 + (uy / ory) ** 2, i = (ux / irx) ** 2 + (uy / iry) ** 2; return o <= 1 && i > 1; });
+    const chamber = mFn(38, cy - iry - 2, 442, cy + 12, (x, y) => { const ux = x - cx, uy = y - cy; return uy <= 10 && (ux / irx) ** 2 + (uy / iry) ** 2 <= 1; });
+    shadow(ring, 8, 10, .7);
+    metalMask(ring, K.m2); bevelRaised(ring, true);
+    each(chamber, (x, y) => { p(x, y, K.m4); sh(x, y, .45, K.ink); if (((y * 7) & 3) === 0) sh(x, y, .3, K.m3); });
+    bevelSunken(chamber);
+    // Schiene: eingelassene Nut in der Mitte des Rings
+    const groove = mFn(18, cy - ory, 462, cy + 8, (x, y) => { const ux = x - cx, uy = y - cy; if (uy > 8) return false; const a = (ux / 214) ** 2 + (uy / 180) ** 2, b = (ux / 206) ** 2 + (uy / 172) ** 2; return a <= 1 && b > 1; });
+    each(groove, (x, y) => p(x, y, K.m5));
+    bevelSunken(groove);
+    for (let k = 0; k <= 16; k++) { const a = Math.PI + k / 16 * Math.PI; const x = 240 + Math.cos(a) * 217, y = cy + Math.sin(a) * 184; rect(x - 1, y - 1, 2, 3, K.ink); }
+    shadow(ch, 8, 10, .7);
+  } else shadow(ch, 8, 10, .7);
+
+  // Gehäuse: Frontlippe, Metall, Fase
+  const lip = mPoly(chassisPts().map(q => [q[0], q[1] + 8]));
+  each(lip, (x, y) => { if (!at(ch, x, y)) { p(x, y, K.m4); sh(x, y, .4, K.m5); } });
+  { const [x0, y0, x1, y1] = lip.bb; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (at(lip, x, y) && !at(ch, x, y) && (!at(lip, x, y + 1) || !at(lip, x + 1, y) || !at(lip, x - 1, y))) p(x, y, K.ink); }
+  metalMask(ch, K.m2); bevelRaised(ch, true);
+  for (let i = 60; i < 420; i += 22) if (Math.abs(i - (col(2) + CW + 2)) > 24 && Math.abs(i - (col(8) + CW + 2)) > 24) rect(i, CT + 337, 8, 2, K.m5);
+
+  // Scharniere/Schrauben am Gehäuse
+  [[34, CT + 14], [446, CT + 14], [34, CT + 322], [446, CT + 322]].forEach(([x, y]) => screw(x, y));
+  // Fußkerben-LED (Rot)
+  [col(2) + CW + 2, col(8) + CW + 2].forEach(n => { rect(n - 8, CT + 334 - 6, 16, 3, K.ink); rect(n - 7, CT + 334 - 6, 14, 2, K.red); });
+
+  // Variante ohne Bogen: Disc-Schlitz im Block
+  if (!ARCH) {
+    const y = CT - 20;
+    rect(128, y - 1, 224, 5, K.ink); rect(129, y, 222, 3, K.m5); line(129, y + 3, 350, y + 3, K.m4);
+  }
+
+  // Kopfzeile
+  T('dvd.drum', 34, CT + 26, 17, 'ink', 'i');
+  T('OPTICAL PERCUSSION EXTRACTOR', 106, CT + 25, 8, 'm5', 'i');
+  glass(290, CT + 11, 110, 15);
+  T('DISC', 296, CT + 22, 9, 'redh', 'm'); T('001 FERRO', 322, CT + 22, 9, 'white', 'm');
+  rect(418, CT + 14, 8, 8, K.ink); rect(419, CT + 15, 6, 6, K.red); T('POWER', 430, CT + 22, 8, 'm5', 'i');
+
+  // Zonen-Panels
+  const PH = 190;
+  panel(LP.x, PT, LP.w, PH, '01 / FIELD');
+  panel(CP.x, PT, CP.w, PH, '02 / EXTRACTION');
+  panel(RP.x, PT, RP.w, PH, '03 / ENERGY');
+  // FIELD: 3 Fader-Schlitze
+  ['PTCH', 'DEC', 'MOR'].forEach((n, i) => {
+    const y = PT + 26 + i * 13; T(n, LP.x + 12, y + 3, 8, 'ink', 'i');
+    const m = mPoly(oct(LP.x + 34, y - 3, 59, 6, 1)); fillMask(m, K.ink); bevelSunken(m);
+    for (let k = 0; k <= 8; k++) line(LP.x + 40 + k * 6, y + 5, LP.x + 40 + k * 6, y + (k % 4 === 0 ? 8 : 6), K.ink);
+  });
+  // Augen
+  const eye = (cx, tag) => {
+    const x = cx - 43.5, y = PT + 84;
+    const m = mPoly(oct(Math.round(x), y, EYE, EYE, 24));
+    each(m, (X, Y) => { p(X, Y, K.m5); sh(X, Y, .35, K.ink); }); bevelSunken(m);
+    return { cx: Math.round(cx), cy: y + 43 };
+  };
+  const J = eye(91.5), Kn = eye(388.5);
+  S.J = J; S.K = Kn;
+  // Joystick: Mulde und Ring
+  fillMask(mFn(J.cx - 36, J.cy - 36, J.cx + 36, J.cy + 36, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= 34), K.m3);
+  fillMask(mFn(J.cx - 36, J.cy - 36, J.cx + 36, J.cy + 36, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= 31), K.ink);
+  sunkenCircle(J.cx, J.cy, 34);
+  [['GHO', -1, -1], ['FLD', 1, -1], ['SKP', -1, 1], ['WRP', 1, 1]].forEach(([n, sx, sy]) => { /* dynamisch */ });
+  // Knopf: Skala
+  S.kcx = Kn.cx; S.kcy = Kn.cy - 3;
+  T('VECTOR', J.cx, PT + 84 + EYE + 10, 8, 'm5', 'i', 'center'); T('MASTER', Kn.cx, PT + 84 + EYE + 10, 8, 'm5', 'i', 'center');
+  // ENERGY: Anzeige
+  glass(RP.x + 8, PT + 20, 87, 30);
+  T('DRIVE', RP.x + 12, PT + 38, 8, 'white', 'i');
+  // EXTRACTION: Fader-Schlitze, Glas, Zähne
+  for (let i = 0; i < 6; i++) {
+    const cx = col(3 + i) + 14.5; const m = mPoly(oct(Math.round(cx - 3), PT + 18, 6, 52, 1)); fillMask(m, K.ink); bevelSunken(m);
+    for (let k = 0; k <= 6; k++) line(cx + 6, PT + 20 + k * 8, cx + (k % 3 === 0 ? 10 : 8), PT + 20 + k * 8, K.ink);
+    T(TWN[i], cx, PT + 79, 8, 'ink', 'i', 'center');
+  }
+  glass(CP.x + 8, PT + 84, 170, 54);
+  glass(CP.x + 8, PT + 142, 170, 16, 2);
+  // VOICES
+  panel(34, VP, 412, 92, 'VOICES');
+  ['A', 'B', 'C', 'D'].forEach((b, i) => { const x = 110 + i * 34; rect(x, VP + 5, 7, 7, K.ink); rect(x + 1, VP + 6, 5, 5, BANK[i]); T(b, x + 11, VP + 12, 8, 'ink', 'i'); });
+  for (let i = 0; i < 12; i++) { glass(col(i), VP + 16, CW, 16, 2); T(VOICES[i], col(i) + CW / 2, VP + 81, 8, 'ink', 'i', 'center'); }
+  T('> light from top left · red = what plays now · bank colours A to D = voices 1–3, 4–6, 7–9, 10–12', 6, H - 5, 8, 'white', 'm');
+}
+function sunkenCircle(cx, cy, r) { for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) { const d = Math.hypot(x + .5, y + .5); if (d > r - 1.2 && d <= r + .2) { p(cx + x, cy + y, (x + y < 0) ? K.m4 : K.white); } } }
+
+// ---- Dynamische Teile ------------------------------------------------------------------
+function ball(cx, cy, r) {
+  const pal = [K.ink, K.m5, K.m4, K.m3, K.m2];
+  for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+    const nx = (x + .5 - cx) / r, ny = (y + .5 - cy) / r, d2 = nx * nx + ny * ny; if (d2 > 1) continue;
+    const nz = Math.sqrt(1 - d2), lum = -.45 * nx - .5 * ny + .75 * nz;
+    let i = Math.floor(Math.max(0, lum) * 3.6 + bay(x, y) - .15); i = Math.max(0, Math.min(4, i));
+    let c = pal[i]; if (d2 > .9) c = K.ink; if ((nx + .4) ** 2 + (ny + .5) ** 2 < .02) c = K.white;
+    p(x, y, c);
+  }
+}
+function knob(cx, cy, r, v, band) {
+  for (let j = 0; j < band; j++) for (let i = -r; i <= r; i++) { const yb = Math.sqrt(Math.max(0, 1 - (i / r) ** 2)) * r * .85; p(cx + i, cy + yb + j, j === band - 1 ? K.ink : (i < 0 ? K.m4 : K.m5)); }
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const d = Math.hypot(i, j / .85); if (d > r) continue;
+    p(cx + i, cy + j, d > r - 1 ? K.ink : K.m2);
+    if (d <= r - 1) { sh(cx + i, cy + j, .25 + (i + j) / (4 * r), K.m3); if (i + j < -r * .6) sh(cx + i, cy + j, .6, K.m1); }
+  }
+  const a = -Math.PI * 1.25 + v * Math.PI * 1.5;
+  for (let k = 3; k < r - 1; k++) { p(cx + Math.cos(a) * k, cy + Math.sin(a) * k * .85, K.red); p(cx + Math.cos(a) * k + 1, cy + Math.sin(a) * k * .85, K.red); }
+  for (let k = 0; k <= 10; k++) { const b = -Math.PI * 1.25 + k / 10 * Math.PI * 1.5; const lit = k / 10 <= v; const rr = r + 5; p(cx + Math.cos(b) * rr, cy + Math.sin(b) * rr * .85, lit ? K.red : K.ink); p(cx + Math.cos(b) * (rr + 1), cy + Math.sin(b) * (rr + 1) * .85, lit ? K.red : K.ink); }
+}
+function disc(cx, cy, R, rot, clipY) {
+  for (let y = cy - R; y < clipY; y++) for (let x = cx - R; x <= cx + R; x++) {
+    const dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy) / R; if (r > 1) continue;
+    if (r > .97) { p(x, y, K.ink); continue; }
+    if (r > .9) { p(x, y, (x + y) & 1 ? K.m2 : K.m1); continue; }
+    if (r < .2) { p(x, y, r < .1 ? K.m4 : K.ink); continue; }
+    const a = Math.atan2(dy, dx) + rot; p(x, y, K.white);
+    sh(x, y, .25 + .2 * Math.sin(a * 3) + .15 * Math.sin(r * 24), K.ink);
+  }
+}
+function polar(x, y, w, h, seed, flash, colr) {
+  const B = [1.7, 1.7 * PHI, 1.7 * PHI ** 2, 1.7 * PHI ** 3];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const dx = i + .5 - w / 2, dy = j + .5 - h / 2, r = Math.hypot(dx, dy); if (r < B[0] || r >= B[3]) continue;
+    if (Math.abs(r - B[1]) < .5 || Math.abs(r - B[2]) < .5) continue;
+    const ring = r < B[1] ? 0 : r < B[2] ? 1 : 2, a = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360, s = Math.floor(a / 60), ae = a % 60;
+    if (ae * Math.PI / 180 * r < .75 || (60 - ae) * Math.PI / 180 * r < .75) continue;
+    const lit = ((ring * 7 + s * 3 + seed * 2) % 5) < 2 || flash > (s + ring * 6) / 18;
+    p(x + i, y + j, flash > .5 ? K.red : lit ? colr : K.m5);
+  }
+}
+function glare(x, y, w, h) { for (let k = 0; k < h; k++) { const a = x + w * .62 + k * .5 | 0, b = x + w * .68 + k * .5 | 0; if (a < x + w && k % 2 === 0) p(a, y + k, K.m4); if (b < x + w && k % 3 === 0) p(b, y + k, K.m5); } }
+
+function drawDynamic() {
+  buf.set(sbuf); cur = buf; DYN.length = 0;
+  const t = S.t, step = S.ph;
+  // Disc
+  if (ARCH) {
+    const dcx = 240, dcy = CT + 14, R = 148;
+    disc(dcx, dcy, R, S.play ? t * 1.2 : 0, CT);
+    // Etikett
+    rect(dcx - 58, dcy - 106, 116, 34, K.ink); rect(dcx - 57, dcy - 105, 114, 32, K.white); srect(dcx - 57, dcy - 105, 114, 3, .3, K.m3);
+    TD('dvd', dcx, dcy - 88, 15, 'ink', 'i', 'center'); TD('001 / FERRO', dcx, dcy - 76, 9, 'm5', 'm', 'center');
+    // Laserschlitten
+    const th = Math.PI + (step + .5) / 16 * Math.PI, rx = 210, ry = 176;
+    const lx = 240 + Math.cos(th) * rx, ly = CT + Math.sin(th) * ry;
+    const ux = dcx - lx, uy = dcy - ly, ul = Math.hypot(ux, uy), tx2 = lx + ux / ul * (ul - R * .8), ty2 = ly + uy / ul * (ul - R * .8);
+    line(lx, ly, tx2, ty2, K.red); line(lx + 1, ly, tx2 + 1, ty2, K.red);
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (Math.hypot(i, j) <= 2.5) p(tx2 + i, ty2 + j, K.redh);
+    rect(lx - 5, ly - 4, 11, 9, K.ink); rect(lx - 4, ly - 3, 9, 7, K.red); line(lx - 4, ly - 3, lx + 4, ly - 3, K.redh); line(lx - 4, ly - 3, lx - 4, ly + 3, K.redh);
+  } else {
+    const dcx = 240, dcy = CT + 34, R = 110, top = CT - 20;
+    disc(dcx, dcy, R, S.play ? t * 1.2 : 0, top - 1);
+    rect(dcx - 46, dcy - 82, 92, 26, K.ink); rect(dcx - 45, dcy - 81, 90, 24, K.white);
+    TD('dvd', dcx, dcy - 67, 13, 'ink', 'i', 'center'); TD('001 / FERRO', dcx, dcy - 59, 8, 'm5', 'm', 'center');
+    for (let k = 0; k < 16; k++) { const x = 134 + Math.round(k * 14.2), y = top + 8; rect(x, y, 6, 3, K.ink); rect(x + 1, y, 4, 2, k === step ? K.red : K.m4); }
+  }
+
+  // FIELD: Fader
+  ['PTCH', 'DEC', 'MOR'].forEach((n, i) => {
+    const y = PT + 26 + i * 13, x0 = LP.x + 34, len = 59, cx = x0 + 6.5 + S.pfm[i] * (len - 13);
+    rbox(Math.round(cx - 6.5), y - 7, 13, 13); line(cx, y - 5, cx, y + 3, K.red);
+  });
+  // Joystick
+  const J = S.J, jx = S.jx * 9, jy = S.jy * 9;
+  for (let y = -21; y <= 21; y++) for (let x = -21; x <= 21; x++) if (Math.hypot(x, y) <= 21) sh(J.cx + jx * .5 + x + 3, J.cy + jy * .5 + y + 4, .75, K.ink);
+  ball(J.cx + jx, J.cy + jy, 20);
+  const q = (S.jx < -.35 && S.jy < -.35) ? 0 : (S.jx > .35 && S.jy < -.35) ? 1 : (S.jx < -.35 && S.jy > .35) ? 2 : (S.jx > .35 && S.jy > .35) ? 3 : -1;
+  [['GHO', J.cx - 27, J.cy - 27], ['FLD', J.cx + 27, J.cy - 27], ['SKP', J.cx - 27, J.cy + 32], ['WRP', J.cx + 27, J.cy + 32]].forEach(([n, x, y], i) => TD(n, x, y, 8, i === q ? 'redh' : 'white', 'i', 'center'));
+  // Knopf
+  const Kn = S.K; knob(S.kcx, S.kcy, 24, S.drive / 99, 5);
+  ['MST', 'TWS', 'ASN'].forEach((n, i) => TD(n, Kn.cx - 27 + i * 27, Kn.cy + 33, 8, i === 0 ? 'redh' : 'white', 'i', 'center'));
+  // ENERGY-Anzeige
+  TD(String(S.drive), RP.x + 91, PT + 44, 22, 'redh', 'm', 'right');
+  // EXTRACTION: Twist-Fader
+  for (let i = 0; i < 6; i++) {
+    const cx = col(3 + i) + 14.5, y0 = PT + 18, cy = y0 + 5 + (1 - S.tw[i]) * 42;
+    rbox(Math.round(cx - 8), Math.round(cy - 5), 17, 11); line(cx - 5, cy, cx + 5, cy, K.red);
+  }
+  // Mund: Display
+  const gx = CP.x + 8, gy = PT + 84;
+  TD('FERRO / CH ' + String(S.sel + 1).padStart(2, '0') + ' · ' + VOICES[S.sel], gx + 6, gy + 12, 9, 'white', 'm');
+  TD('120 BPM', gx + 164, gy + 12, 9, 'm3', 'm', 'right');
+  TD(S.lbl, gx + 85 - (S.val ? 16 : 0), gy + 41, 20, 'white', 'm', 'center');
+  if (S.val) TD(S.val, gx + 85 + 38, gy + 41, 20, 'redh', 'm', 'center');
+  // Zähne
+  for (let i = 0; i < 16; i++) {
+    const x = gx + 4 + Math.round(i * 10.1), y = PT + 145, on = S.pat[S.sel][i], head = i === step;
+    rect(x, y, 7, 10, head ? (on ? K.redh : K.red) : on ? K.white : K.m5);
+    if (!head && !on) line(x, y, x + 6, y, K.m4);
+    if (i % 4 === 0) rect(x, y - 1, 7, 1, head ? K.red : K.m4);
+  }
+  // Modus-Tasten
+  ['PLAY', 'EDIT', 'SEQ', 'MOD', 'DISC', 'SHFT'].forEach((n, i) => {
+    const x = Math.round(156 + i * 28.4), y = PT + 164, act = n === 'PLAY' && S.play;
+    rect(x + 1, y + 1, 26, 13, K.ink); rect(x, y, 26, 12, act ? K.red : K.m2); if (!act) srect(x + 1, y + 1, 24, 10, .2, K.m3);
+    line(x, y, x + 25, y, act ? K.redh : K.white); line(x, y, x, y + 11, act ? K.redh : K.white);
+    TD(n, x + 13, y + 9, 7, act ? 'white' : 'ink', 'i', 'center');
+  });
+  // VOICES: Minis + Pads
+  for (let i = 0; i < 12; i++) {
+    const b = (i / 3) | 0, x = col(i), sel = S.sel === i, hit = S.flash[i] > .5;
+    polar(x, VP + 16, CW, 16, i, S.flash[i], BANKL[b]);
+    const y = VP + 38, h = 24, d = sel ? 1 : 3, oy = sel ? 2 : 0;
+    rect(x, y + 3, CW, h, K.ink); rect(x + 1, y + h - d, CW - 2, d, K.m4);
+    rect(x, y + oy, CW, h - 3, hit ? K.red : sel ? BANK[b] : K.m2);
+    if (!hit && !sel) srect(x + 1, y + 1, CW - 2, h - 5, .2, K.m3);
+    else srect(x + 1, y + oy + 1, CW - 2, h - 6, .25, hit ? K.redh : BANKL[b]);
+    if (!hit) { rect(x + 3, y + oy + 2, CW - 6, 2, sel ? K.white : BANK[b]); }
+    if (!sel) { line(x, y, x + CW - 1, y, K.white); line(x, y, x, y + h - 4, K.white); }
+    line(x + CW - 1, y + oy, x + CW - 1, y + oy + h - 4, K.ink); line(x, y + oy + h - 4, x + CW - 1, y + oy + h - 4, K.ink);
+  }
+  // Glanz auf allen Glasflächen
+  GL.forEach(([x, y, w, h]) => glare(x, y, w, h));
+  // Raster-Overlay
+  if (S.grid) {
+    for (let i = 0; i < 12; i++) for (let y = CT; y < CT + 334; y++) for (let x = col(i); x < col(i) + CW; x++) if (((x + y) & 1) === 0) p(x, y, K.redh);
+    for (let y = CT; y < CT + 334; y += 8) for (let x = 20; x < 460; x += 2) p(x, y, K.redh);
+  }
+  pc.putImageData(img, 0, 0);
+  tc.clearRect(0, 0, tx.width, tx.height); flushText(STAT); flushText(DYN);
+}
+
+// ---- Aufbau -----------------------------------------------------------------------
+function build() {
+  CT = ARCH ? 200 : 100; H = CT + 362;
+  px.width = W; px.height = H; tx.width = W * 2; tx.height = H * 2;
+  stage.style.height = (960 * H / W) + 'px';
+  img = pc.createImageData(W, H); buf = new Uint32Array(img.data.buffer); sbuf = new Uint32Array(W * H);
+  drawStatic(); ready = true;
+}
+
+// ---- Interaktion ---------------------------------------------------------------
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function lp(e) { const r = px.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; }
+let drag = null;
+px.addEventListener('pointerdown', e => {
+  const [x, y] = lp(e); px.setPointerCapture(e.pointerId);
+  const J = S.J, Kn = S.K;
+  if (Math.hypot(x - J.cx, y - J.cy) < 34) { drag = { t:'joy' }; mv(x, y); return; }
+  if (Math.hypot(x - S.kcx, y - S.kcy) < 32) { drag = { t:'knob', y0:y, v0:S.drive }; return; }
+  for (let i = 0; i < 3; i++) if (x >= LP.x + 28 && x <= LP.x + 98 && Math.abs(y - (PT + 26 + i * 13)) < 8) { drag = { t:'pfm', i }; mv(x, y); return; }
+  for (let i = 0; i < 6; i++) if (Math.abs(x - (col(3 + i) + 14.5)) < 11 && y > PT + 12 && y < PT + 76) { drag = { t:'tw', i }; mv(x, y); return; }
+  for (let i = 0; i < 16; i++) { const tx0 = CP.x + 12 + Math.round(i * 10.1); if (x >= tx0 - 1 && x <= tx0 + 8 && y > PT + 141 && y < PT + 157) { S.pat[S.sel][i] = !S.pat[S.sel][i]; return; } }
+  for (let i = 0; i < 12; i++) if (x >= col(i) && x <= col(i) + CW && y >= VP + 38 && y <= VP + 64) { S.sel = i; S.flash[i] = 1; S.lbl = 'VOICE'; S.val = VOICES[i]; return; }
+  if (x >= 156 && x <= 182 && y >= PT + 164 && y <= PT + 178) toggleTransport();
+});
+px.addEventListener('pointermove', e => { if (drag) { const [x, y] = lp(e); mv(x, y); } });
+px.addEventListener('pointerup', () => { if (drag && drag.t === 'joy') { S.jx = 0; S.jy = 0; S.lbl = 'TWIST'; S.val = '+048'; } drag = null; });
+function mv(x, y) {
+  const J = S.J, pad3 = n => String(n).padStart(3, '0');
+  if (drag.t === 'joy') { let dx = x - J.cx, dy = y - J.cy; const d = Math.hypot(dx, dy), m = 9; if (d > m) { dx *= m / d; dy *= m / d; } S.jx = dx / m; S.jy = dy / m; S.lbl = 'MORPH'; S.val = pad3(Math.round((S.jx + 1) * 63.5)) + '/' + pad3(Math.round((1 - S.jy) * 63.5)); }
+  else if (drag.t === 'knob') { S.drive = clamp(Math.round(drag.v0 + (drag.y0 - y) * 1.2), 0, 99); S.lbl = 'DRIVE'; S.val = pad3(S.drive); }
+  else if (drag.t === 'pfm') { S.pfm[drag.i] = clamp((x - (LP.x + 34) - 6.5) / 46, 0, 1); S.lbl = ['PITCH', 'DECAY', 'MORPH'][drag.i]; S.val = pad3(Math.round(S.pfm[drag.i] * 127)); }
+  else if (drag.t === 'tw') { S.tw[drag.i] = clamp(1 - (y - (PT + 23)) / 42, 0, 1); S.lbl = ['RATCHET', 'GHOST', 'DROP', 'MADNESS', 'FILL', 'SHATTER'][drag.i]; S.val = pad3(Math.round(S.tw[drag.i] * 127)); }
+}
+function toggleTransport() { S.play = !S.play; const b = document.getElementById('bPlay'); b.classList.toggle('on', S.play); b.textContent = S.play ? 'Transport läuft' : 'Transport gestoppt'; }
+document.getElementById('bPlay').onclick = toggleTransport;
+document.getElementById('bGrid').onclick = e => { e.target.classList.toggle('on'); S.grid = !S.grid; };
+document.getElementById('bArch').onclick = e => { ARCH = !ARCH; e.target.classList.toggle('on', ARCH); e.target.textContent = ARCH ? 'Bogen: Laserschiene an' : 'Bogen: aus (Disc im Schlitz)'; build(); };
+
+// 120 BPM: 16tel = 125 ms. Display-Regel: höchstens 20 FPS
+let lastStep = 0;
+setInterval(() => {
+  S.t += .05;
+  const now = performance.now();
+  if (S.play && now - lastStep >= 125) { lastStep = now; S.ph = (S.ph + 1) % 16; for (let v = 0; v < 12; v++) if (S.pat[v][S.ph]) S.flash[v] = 1; }
+  S.flash = S.flash.map(v => Math.max(0, v - .12));
+  if (ready) drawDynamic();
+}, 50);
+
+(async () => {
+  try { await document.fonts.load('500 16px Inter'); await document.fonts.load('16px VT323'); } catch (e) {}
+  build();
+})();
+</script>
+</body>
+</html>
