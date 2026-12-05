@@ -212,10 +212,27 @@ bool setParamByName (VoiceParams& params, std::string_view key, float value)
     return false;
 }
 
-std::array<VoiceParams, kNumVoices> defaultKit()
+namespace
+{
+// Kits are written in the older 16-voice layout and folded into 12 voices (see kKeep).
+constexpr int kBuild = 16;
+struct KitBuild
+{
+    const char* name = "";
+    std::array<VoiceParams, kBuild> voices;
+    std::vector<KitLink> links;
+    std::array<bool, 6> twistOn {};
+    std::array<int, 6> twistDepth { 4, 5, 3, 4, 3, 2 };
+    int masterMode = 0;
+    int badKeys = 0;
+};
+// which of the 16 build voices survive, in their new order: A kick, sub, snare | B clap, tom, tabla | C hat, open, ride | D crash, bell, chip
+constexpr std::array<int, kNumVoices> kKeep { 0, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14 };
+
+std::array<VoiceParams, kBuild> defaultKit16()
 {
     // The CLASSIC kit: a straight, classic drum machine kit, no links, nothing in the way.
-    std::array<VoiceParams, kNumVoices> kit;
+    std::array<VoiceParams, kBuild> kit;
     auto set = [&kit] (int v, MachineType m, int variant, std::initializer_list<std::pair<const char*, float>> values) {
         auto& p = kit[static_cast<size_t> (v)];
         p.setMachine (m);
@@ -243,11 +260,11 @@ std::array<VoiceParams, kNumVoices> defaultKit()
     return kit;
 }
 
-Kit makeKit (int index)
+KitBuild makeKit16 (int index)
 {
     // Banks keep their roles in every kit: A low end, B skins/claps, C hats/cymbals, D metal and bits.
-    Kit kit;
-    kit.voices = defaultKit();
+    KitBuild kit;
+    kit.voices = defaultKit16();
     auto set = [&kit] (int v, MachineType m, int variant, std::initializer_list<std::pair<const char*, float>> values) {
         auto& p = kit.voices[static_cast<size_t> (v)];
         p.setMachine (m);
@@ -589,6 +606,39 @@ Kit makeKit (int index)
         for (const auto& kv : c.values)
             kit.badKeys += setParamByName (p, kv.first, kv.second) ? 0 : 1;
     }
+    return kit;
+}
+} // namespace
+
+std::array<VoiceParams, kNumVoices> defaultKit()
+{
+    const auto k16 = defaultKit16();
+    std::array<VoiceParams, kNumVoices> kit;
+    for (int v = 0; v < kNumVoices; ++v)
+        kit[static_cast<size_t> (v)] = k16[static_cast<size_t> (kKeep[static_cast<size_t> (v)])];
+    return kit;
+}
+
+Kit makeKit (int index)
+{
+    const auto b = makeKit16 (index);
+    Kit kit;
+    kit.name = b.name;
+    std::array<int, kBuild> newIndex;
+    newIndex.fill (-1);
+    for (int v = 0; v < kNumVoices; ++v)
+    {
+        const int old = kKeep[static_cast<size_t> (v)];
+        kit.voices[static_cast<size_t> (v)] = b.voices[static_cast<size_t> (old)];
+        newIndex[static_cast<size_t> (old)] = v;
+    }
+    for (const auto& l : b.links) // a cable survives when both ends do
+        if (l.source >= 0 && l.source < kBuild && l.target >= 0 && l.target < kBuild && newIndex[static_cast<size_t> (l.source)] >= 0 && newIndex[static_cast<size_t> (l.target)] >= 0)
+            kit.links.push_back ({ newIndex[static_cast<size_t> (l.source)], newIndex[static_cast<size_t> (l.target)], l.type, l.amount });
+    kit.twistOn = b.twistOn;
+    kit.twistDepth = b.twistDepth;
+    kit.masterMode = b.masterMode;
+    kit.badKeys = b.badKeys;
     return kit;
 }
 

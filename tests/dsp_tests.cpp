@@ -109,8 +109,8 @@ int main()
         engine.prepare (kSr);
         check (engine.noteOn (36, 1.0f) == 0, "note 36 (C1) triggers voice 1");
         check (engine.noteOn (43, 1.0f) == 7, "note 43 (G1) triggers voice 8");
-        check (engine.noteOn (51, 1.0f) == 15, "note 51 (D#2) triggers voice 16");
-        check (engine.noteOn (52, 1.0f) == -1 && engine.noteOn (35, 1.0f) == -1, "notes outside C1..D#2 are ignored");
+        check (engine.noteOn (47, 1.0f) == 11, "note 47 (B1) triggers voice 12");
+        check (engine.noteOn (48, 1.0f) == -1 && engine.noteOn (35, 1.0f) == -1, "notes outside C1..B1 are ignored");
         check (engine.noteOn (36, 0.0f) == -1, "velocity 0 is not a trigger");
     }
 

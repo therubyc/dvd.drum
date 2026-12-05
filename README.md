@@ -9,7 +9,7 @@ modulare Verschaltung der Voices und eine direkte Verbindung zu TouchDesigner.
 
 ## Was schon da ist
 
-- **16 Voices** auf den MIDI-Noten **C1–D#2** (36–51), passend zu Push im Drum-Modus (16 Pads).
+- **12 Voices** in vier Bänken à 3 auf den MIDI-Noten **C1–B1** (36–47).
 - **Machines:**
   - `PULSE BD`: harter synthetischer Kick
   - `DEEP BD`: analoger Kick mit langem, weichem Pitch-Sweep

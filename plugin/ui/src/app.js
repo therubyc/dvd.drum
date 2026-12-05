@@ -6,6 +6,7 @@
 // =============================================================================================
 LOOKS.mono = ['#efeee6', '#c9c8c0', '#8a8983', '#111111', '#c41e12'];
 LOOKS.inv = ['#111111', '#3a3a3a', '#777777', '#efeee6', '#ff5a4e'];
+var NV = 12, BS = 3; // twelve voices in four banks of three
 var BANKCOL = ['#aa5500', '#aa00aa', '#00aaaa', '#00aa00'], BANKNAME = ['bottom', 'skin', 'hats + cym', 'metal + bits'];
 var FXN = { OFF: ['A', 'B'], DRIVE: ['GAIN', 'TONE'], FUZZ: ['GAIN', 'MIX'], FOLD: ['FOLD', 'BIAS'], CRUSH: ['BITS', 'MIX'], COMB: ['FREQ', 'FDBK'], RING: ['FREQ', 'MIX'], ECHO: ['TIME', 'FDBK'], XMOD: ['SRC', 'MIX'] };
 var TW = ['FILL', 'SHATTER', 'RATCHET', 'GHOST', 'DROP', 'MADNESS'];
@@ -14,8 +15,7 @@ var DIVS = [4, 2, 4 / 3, 1, 2 / 3, 0.5, 1 / 3], DIVN = ['1/4', '1/8', '1/8T', '1
 var KITS = ['CLASSIC', 'MODULAR SWAMP'], kitIx = 0;
 var LINKT = ['OFF', 'TRIG', 'CHOKE', 'DUCK', 'XMOD', 'FM', 'SYNC', 'LFO', 'STEAL'], LINKON = 9, patchFrom = -1;
 var HITX = { DEEP: 'sweep', PULSE: 'sweep', BOOM: 'pitch', SKIN: 'strike point', CLAP: 'width', SIX: 'closed→open', CYM: 'edge→bell', METAL: 'ratio', CHIP: 'arp note', PING: 'pitch', OFF: '' };
-var DEMO = ['x.......x.......', '......x.......x.', '..........x.....', '....x.......x...', '....x.......x..x', '...........x....', '.x....x...x..x..', '..x.....x....x..',
-  'x.x.x.x.x.x.x.x.', '..x.......x.....', 'x...x...x...x...', 'x...............', '..............x.', '......x.......x.', '....x.......x...', '.x.....x.....x..'];
+var DEMO = ['x.......x.......', '..........x.....', '....x.......x...', '....x.......x..x', '...........x....', '..x.....x....x..', 'x.x.x.x.x.x.x.x.', '..x.......x.....', 'x...x...x...x...', 'x...............', '......x.......x.', '....x.......x...'];
 var GLYPH = {
   FILL: ['............', '..........##', '..........##', '.......##.##', '.......##.##', '....##.##.##', '....##.##.##', '.##.##.##.##', '.##.##.##.##', '.##.##.##.##', '............', '############'],
   SHATTER: ['............', '.###....##..', '.###....##..', '.###..#.....', '......#..###', '..##.....###', '..##..#..###', '.........#..', '.##..##.....', '.##..##..#..', '.....##.....', '............'],
@@ -28,13 +28,13 @@ var GLYPH = {
 var tw = TW.map(function (n, i) { return { on: i === 2, d: [4, 5, 3, 4, 3, 2][i], held: false }; }), twSel = 2;
 var alle = 1, ribbon = 0, ribbonHeld = false, morphMode = 'sound', jx = 0.5, jy = 0.5, rec = { on: false, data: [], len: 2, playing: false, t0: 0 };
 var playMode = 0, grabbing = false, hitMarks = [], roll = null, lastPt = null, demoOn = true, page = 0, focus = 2, drag = null, outLvl = 0;
-var mods = []; for (var mv = 0; mv < 16; mv++) mods.push({ rnd: new Array(8).fill(0), steps: [0, 1, 2, 3, 4, 5, 6, 7].map(function () { return new Array(16).fill(0); }), rat: new Array(16).fill(1) });
-var qmod = new Array(16).fill(null), modDirty = {};
+var mods = []; for (var mv = 0; mv < NV; mv++) mods.push({ rnd: new Array(8).fill(0), steps: [0, 1, 2, 3, 4, 5, 6, 7].map(function () { return new Array(16).fill(0); }), rat: new Array(16).fill(1) });
+var qmod = new Array(NV).fill(null), modDirty = {};
 function sendMods() { if (!JB) return; for (var i in modDirty) { var m = mods[i]; send({ op: 'mod', voice: +i, steps: m.steps, rnd: m.rnd, rat: m.rat }); } modDirty = {}; }
 
 function $(id) { return document.getElementById(id); }
 function mk(tag, cls, html) { var e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }
-function bankOf(i) { return i >> 2; }
+function bankOf(i) { return Math.floor(i / BS); }
 function stripId2(i, b) { var info = mInfo(i), idx = [info.pitch, info.decay, info.modify][b]; return idx >= 0 ? vid(i, 'syn' + (idx + 1)) : null; }
 
 // ---- 1-bit canvases sized from their box --------------------------------------------------------
@@ -67,9 +67,9 @@ function grab(ev, id, sc) { ev.preventDefault(); send({ op: 'begin', id: id }); 
 function build() {
   var banks = $('banks');
   for (var b = 0; b < 4; b++) {
-    var sc = mk('div', 'scr'); sc.innerHTML = '<div class="bar"><i style="background:' + BANKCOL[b] + '"></i><span>' + 'ABCD'[b] + ' ' + BANKNAME[b].toUpperCase() + '</span><span class="sp"></span><span style="font-size:15px">' + noteName(b * 4) + '-' + noteName(b * 4 + 3) + '</span></div>';
-    var body = mk('div'); body.style.cssText = 'display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:4px;flex-grow:1;min-height:0;align-items:start';
-    for (var j = 0; j < 4; j++) (function (i) {
+    var sc = mk('div', 'scr'); sc.innerHTML = '<div class="bar"><i style="background:' + BANKCOL[b] + '"></i><span>' + 'ABCD'[b] + ' ' + BANKNAME[b].toUpperCase() + '</span><span class="sp"></span><span style="font-size:15px">' + noteName(b * BS) + '-' + noteName(b * BS + BS - 1) + '</span></div>';
+    var body = mk('div'); body.style.cssText = 'display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding:4px;flex-grow:1;min-height:0;align-items:start';
+    for (var j = 0; j < BS; j++) (function (i) {
       var v = mk('div', 'vc'); v.id = 'v' + i;
       var nm = mk('span', 'nm'); nm.id = 'nm' + i; nm.style.background = BANKCOL[bankOf(i)]; v.appendChild(nm);
       var chn = mk('div', 'cchan'); chn.id = 'ch' + i; v.appendChild(chn);   // cable channel
@@ -83,7 +83,7 @@ function build() {
       v.onpointerenter = function () { hoverVoice = i; drawCables(); }; v.onpointerleave = function () { hoverVoice = -1; drawCables(); };
       v.onpointerdown = function () { sel = i; focus = mInfo(i).modify >= 0 ? mInfo(i).modify : 0; trig2(i, 0.85); dirty = true; };
       body.appendChild(v);
-    })(b * 4 + j);
+    })(b * BS + j);
     sc.appendChild(body); banks.appendChild(sc);
   }
   // master
@@ -155,7 +155,7 @@ function build() {
   $('kitName').onclick = function () { kitOpen($('kitlist').style.display === 'none'); };
   $('kitName').dataset.tip = 'KIT: click opens the list of all kits.';
   // pads
-  for (var i = 0; i < 16; i++) (function (i) {
+  for (var i = 0; i < NV; i++) (function (i) {
     var pd = mk('button', 'pad', '<span class="led"></span><span>' + (i + 1) + '</span><span style="font-size:14px;opacity:.7">' + noteName(i) + '</span><span class="s" style="background:' + BANKCOL[bankOf(i)] + '"></span>');
     pd.onpointerdown = function (ev) { var r = pd.getBoundingClientRect(); sel = i; if (page === 5) patchFrom = i; trig2(i, 0.45 + 0.55 * cl(1 - (ev.clientY - r.top) / r.height * 0.8)); pd.classList.add('down'); dirty = true; };
     pd.onpointerup = pd.onpointerleave = function () { pd.classList.remove('down'); };
@@ -204,14 +204,14 @@ var morphBase = null, morphOut = null, vbase = {}, vout = {};
 function moved(a, b) { if (!a || !b) return true; for (var i = 0; i < a.length; i++) for (var k = 0; k < a[i].length; k++) if (Math.abs(a[i][k] - b[i][k]) > 0.5) return true; return false; }
 function morphDist(x, y) { return Math.min(1, Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5)) * 2); }
 function morphCapture() {
-  var cur = []; for (var i = 0; i < 16; i++) cur.push(synOf(i));
+  var cur = []; for (var i = 0; i < NV; i++) cur.push(synOf(i));
   if (!morphBase || moved(cur, morphOut)) { morphBase = cur; scenes = [0, 1, 2, 3].map(function (c) { return cur.map(function (b, i) { return varied(b, 0.35, c * 31 + i + 1); }); }); }
 }
 function applyMorph() {
   if (morphMode !== 'sound') { dirty = true; return; }
   if (!morphBase) morphCapture();
   var w = [(1 - jx) * (1 - jy), jx * (1 - jy), (1 - jx) * jy, jx * jy], d = morphDist(jx, jy); morphOut = [];
-  for (var i = 0; i < 16; i++) { var o = []; for (var k = 0; k < 8; k++) { var m = 0; for (var c = 0; c < 4; c++) m += scenes[c][i][k] * w[c]; var v = Math.round(morphBase[i][k] + (m - morphBase[i][k]) * d); o.push(v); setQuiet(vid(i, 'syn' + (k + 1)), v); } morphOut.push(o); }
+  for (var i = 0; i < NV; i++) { var o = []; for (var k = 0; k < 8; k++) { var m = 0; for (var c = 0; c < 4; c++) m += scenes[c][i][k] * w[c]; var v = Math.round(morphBase[i][k] + (m - morphBase[i][k]) * d); o.push(v); setQuiet(vid(i, 'syn' + (k + 1)), v); } morphOut.push(o); }
   dirty = true;
 }
 function voiceMorph(x, y, first) {
@@ -246,7 +246,7 @@ function demoTick(dt) {
     var st = demo.step, src = st, e = TW.map(function (n, k) { return eff(k) / 10; });
     if (e[1] > 0 && Math.random() < e[1]) tw[1].fire = t;
     if (e[1] > 0 && Math.random() < e[1]) src = [0, 1, 0, 1, 4, 4, 6, 7, 8, 9, 8, 9, 15, 14, 13, 12][(st + Math.round(e[1] * 9) * 3) % 16];
-    for (var i = 0; i < 16; i++) {
+    for (var i = 0; i < NV; i++) {
       var on = DEMO[i][src] === 'x', vel = 0.85;
       if (e[4] > 0 && bankOf(i) >= 4 - Math.round(e[4] * 3)) { if (on) tw[4].fire = t; on = false; }
       if (e[3] > 0 && !on && (i === 3 || i === 4 || i === 8) && Math.random() < e[3] * 0.5) { on = true; vel = 0.3; tw[3].fire = t; }
@@ -268,7 +268,7 @@ function vobj2(i) { var v = vobj(i); if (qmod[i]) v.q = v.q.map(function (x, k) 
 // FIREWORKS: one field per voice, right under its cell; a hit drops in from the voice above. Only loud
 // moments may leave the field, drawn as a difference (inverted) so you see they come from elsewhere.
 // The field under MASTER mixes every figure by XOR, so the voices interfere there.
-var FW = { bits: null, cbits: null, xbits: null, w: 0, h: 0, events: [], energy: new Array(16).fill(0), lanes: null, master: null, clip: null, loud: false };
+var FW = { bits: null, cbits: null, xbits: null, w: 0, h: 0, events: [], energy: new Array(NV).fill(0), lanes: null, master: null, clip: null, loud: false };
 function tg(x, y) {
   x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= FW.w || y >= FW.h) return; var k = y * FW.w + x;
   if (FW.clip && (x < FW.clip[0] || x >= FW.clip[1])) { if (FW.loud) FW.xbits[k] = 1; return; }
@@ -276,12 +276,12 @@ function tg(x, y) {
 }
 function fwLanes(w) {
   var fr = $('fw').getBoundingClientRect(), f = w / fr.width, L = [];
-  for (var i = 0; i < 16; i++) { var r = $('v' + i).getBoundingClientRect(); L.push([Math.round((r.left - fr.left) * f), Math.round((r.right - fr.left) * f)]); }
+  for (var i = 0; i < NV; i++) { var r = $('v' + i).getBoundingClientRect(); L.push([Math.round((r.left - fr.left) * f), Math.round((r.right - fr.left) * f)]); }
   var m = $('banks').lastElementChild.getBoundingClientRect(); FW.master = [Math.round((m.left - fr.left) * f), Math.round((m.right - fr.left) * f)];
   FW.lanes = L;
   // field per column: 0..3 = bank, 4 = MASTER, -1 = gap
   FW.field = new Int8Array(w).fill(-1);
-  for (var b = 0; b < 4; b++) for (var x = Math.max(0, L[b * 4][0]); x < Math.min(w, L[b * 4 + 3][1]); x++) FW.field[x] = b;
+  for (var b = 0; b < 4; b++) for (var x = Math.max(0, L[b * BS][0]); x < Math.min(w, L[b * BS + BS - 1][1]); x++) FW.field[x] = b;
   for (var x2 = Math.max(0, FW.master[0]); x2 < Math.min(w, FW.master[1]); x2++) FW.field[x2] = 4;
 }
 function ln(x0, y0, x1, y1, step) { var n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1); for (var k = 0; k <= n; k += (step || 1)) tg(x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n); }
@@ -324,7 +324,7 @@ function drawFW(p, w, h) {
     (RULES[e.m] || RULES.PING)(e, a, mc + (e.i - 7.5) * 2, h, e.v * 0.55);
   });
   FW.col = -1; FW.clip = null;
-  for (var i = 0; i < 16; i++) FW.energy[i] *= 0.985;
+  for (var i = 0; i < NV; i++) FW.energy[i] *= 0.985;
   // fields in the bank colour (MASTER black), figures in white; what breaks out of its field inverts
   var BG = BANKCOL.map(hx).concat([hx('#141414')]), WH = hx('#ffffff'), INK = hx('#141414');
   for (var y = 0; y < h; y++) for (var x = 0; x < w; x++) {
@@ -342,7 +342,7 @@ function drawFW(p, w, h) {
   FW.pk.forEach(function (q) { var L = FW.lanes[q.i], x0 = (L[0] + L[1]) / 2, a = (t - q.t) / 0.5, x = Math.round(x0 + (FW.master[0] + 4 - x0) * a * a);
     for (var dy = -1; dy <= 1; dy++) for (var dx = -1; dx <= 1; dx++) { var xx = x + dx; if (xx >= 0 && xx < w) p.set(xx, ry + dy, FW.field[xx] < 0 ? INK : WH); } });
   // dotted lane dividers inside a bank
-  FW.lanes.forEach(function (L, i) { if (i % 4) for (var y = 1; y < h - 1; y += 3) p.set(L[0] - 1, y, WH); });
+  FW.lanes.forEach(function (L, i) { if (i % BS) for (var y = 1; y < h - 1; y += 3) p.set(L[0] - 1, y, WH); });
 }
 
 // ---- edit pages ----------------------------------------------------------------------------------------
@@ -394,7 +394,7 @@ function drawCables() {
   var c0 = rel($('ch0')), b0 = rel($('banks').children[0]), b3 = rel($('banks').children[3]), dx0 = b0.x + 4, dx1 = b3.x + b3.w - 4, dy0 = c0.y, dy1 = c0.y + c0.h;
   h += '<rect x="' + dx0 + '" y="' + dy0 + '" width="' + (dx1 - dx0) + '" height="' + (dy1 - dy0) + '" fill="#161616" stroke="#000" stroke-width="2"/>';
   for (var gx = dx0 + 6; gx < dx1; gx += 8) for (var gy = dy0 + 5; gy < dy1 - 2; gy += 8) h += '<rect x="' + gx + '" y="' + gy + '" width="1" height="1" fill="#3c3c3a"/>';
-  for (var vi = 0; vi < 16; vi++) { var cv = rel($('ch' + vi)); h += '<rect x="' + (cv.x + cv.w / 2 - 3) + '" y="' + (dy1 - 3) + '" width="6" height="3" fill="' + BANKCOL[bankOf(vi)] + '"/>'; }
+  for (var vi = 0; vi < NV; vi++) { var cv = rel($('ch' + vi)); h += '<rect x="' + (cv.x + cv.w / 2 - 3) + '" y="' + (dy1 - 3) + '" width="6" height="3" fill="' + BANKCOL[bankOf(vi)] + '"/>'; }
   for (var k = 1; k <= 8; k++) {
     var ty = Math.round(val('pt_type' + k)); if (!ty) continue;
     var a = Math.round(val('pt_src' + k)) - 1, b = Math.round(val('pt_dst' + k)) - 1; if (a === b) continue;
@@ -420,7 +420,7 @@ function cableDots() {
 function cableHit(i) { if (!RG.pt_type1) return; for (var k = 1; k <= 8; k++) if (Math.round(val('pt_type' + k)) > 0 && Math.round(val('pt_src' + k)) - 1 === i) cableFire.push({ k: k, t: t }); }
 function patchStep(k, f, dir) {
   var id = 'pt_' + f + k, v = Math.round(val(id));
-  if (f === 'type') v = (v + dir + LINKON) % LINKON; else v = (v - 1 + dir + 16) % 16 + 1;
+  if (f === 'type') v = (v + dir + LINKON) % LINKON; else v = (v - 1 + dir + NV) % NV + 1;
   setVal(id, v, true);
 }
 function patchAdd(a, b) {
@@ -447,7 +447,7 @@ function patchInit() {
 function twvRows() {
   if (!RG.tw_v1_on) { $('twvbx').innerHTML = '<div class="chain">TWIST per voice only in the plugin.</div>'; return; }
   var h = '<div class="twv">';
-  for (var i = 0; i < 16; i++) { var on = val('tw_v' + (i + 1) + '_on') > 0.5, a = val('tw_v' + (i + 1) + '_amt');
+  for (var i = 0; i < NV; i++) { var on = val('tw_v' + (i + 1) + '_on') > 0.5, a = val('tw_v' + (i + 1) + '_amt');
     h += '<div class="tv' + (on ? '' : ' off') + '"><i style="background:' + BANKCOL[bankOf(i)] + '"></i><span data-v="' + (i + 1) + '" data-f="on">' + (on ? 'ON' : 'OFF') + '</span><b>' + (i < 9 ? '0' : '') + (i + 1) + ' ' + voiceName(i) + '</b><span class="pa" data-v="' + (i + 1) + '" data-f="amt"><i style="width:' + Math.round(a * 100) + '%"></i></span><em>' + Math.round(a * 100) + '</em></div>'; }
   $('twvbx').innerHTML = h + '</div>';
 }
@@ -495,7 +495,7 @@ function drawPlay(p, w, h) {
 function refresh() {
   pullTw();
   var info = mInfo(sel), name = voiceName(sel);
-  for (var i = 0; i < 16; i++) { $('v' + i).classList.toggle('sel', i === sel); var nm = voiceName(i); if ($('nm' + i).textContent !== nm) $('nm' + i).textContent = nm; var mi = mInfo(i), vn = variantOf(i), mt = mi.name + (mi.variants.length > 1 && mi.name.indexOf(vn) < 0 ? ' ' + vn : ''); if ($('mach' + i).textContent !== mt) $('mach' + i).textContent = mt; }
+  for (var i = 0; i < NV; i++) { $('v' + i).classList.toggle('sel', i === sel); var nm = voiceName(i); if ($('nm' + i).textContent !== nm) $('nm' + i).textContent = nm; var mi = mInfo(i), vn = variantOf(i), mt = mi.name + (mi.variants.length > 1 && mi.name.indexOf(vn) < 0 ? ' ' + vn : ''); if ($('mach' + i).textContent !== mt) $('mach' + i).textContent = mt; }
   VALS.forEach(drawVal);
   CRS.forEach(function (o) { var id = o.idFn(); o.el.classList.toggle('dis', !id); o.bar.style.width = (id ? norm(id) * 100 : 0) + '%'; });
   var mm = Math.round(val('master_mode')); Array.prototype.forEach.call(UI.mtabs, function (s, k) { s.classList.toggle('on', k === mm); }); $('mmode').textContent = D.masterModes[mm]; $('polV').textContent = Math.round(norm('master_polish') * 100);
@@ -534,13 +534,13 @@ function frame(ts) {
   if (rec.on && drag && drag.kind === 'joy') rec.data.push([(t - rec.t0) % (rec.len * 4 * 60 / 122), jx, jy]);
   if (rec.playing && rec.data.length && !(drag && drag.kind === 'joy')) { var L = rec.len * 4 * 60 / 122, ph = (t - rec.t0) % L, best = rec.data[0]; rec.data.forEach(function (d) { if (Math.abs(d[0] - ph) < Math.abs(best[0] - ph)) best = d; }); jx = best[1]; jy = best[2]; applyMorph(); }
   outLvl = Math.max(0, outLvl - dt * 2.5);
-  for (var i = 0; i < 16; i++) { ages[i] += dt; if (ledT[i] > 0) ledT[i] -= dt; if (grabbing && i === sel) ages[i] = 99; }
+  for (var i = 0; i < NV; i++) { ages[i] += dt; if (ledT[i] > 0) ledT[i] -= dt; if (grabbing && i === sel) ages[i] = 99; }
   if (dirty) { dirty = false; refresh(); }
   Array.prototype.forEach.call($('pads').children, function (pd, k) { pd.firstChild.classList.toggle('on', ledT[k] > 0); pd.classList.toggle('hit', ledT[k] > 0); pd.classList.toggle('cur', k === sel); });
   // voice pictures: 1-bit with the bank colour as the accent, inverted for the selected voice
   // voice icons: bank colour as background, figure mostly white, details dark; the hit accent is red where it
   // reads (cyan, green) and yellow on brown and magenta, where red would drown
-  for (i = 0; i < 16; i++) (function (i) { var v = vobj2(i), save = IDCOL[v.m], b = bankOf(i); LOOKS['bk' + b] = [BANKCOL[b], '#ffffff', '#e4e4e0', '#ffffff', b < 2 ? '#ffe600' : '#e62b25']; IDCOL[v.m] = '#141414'; flat('pic' + i, 'bk' + b, function (p, w, h) { if (v.m === 'OFF') ell(p, w / 2, h / 2, w * 0.3, h * 0.2, C.dim, 3); else artFor(p, v, ages[i], 0, 0, w, h, t, false); }); IDCOL[v.m] = save; })(i);
+  for (i = 0; i < NV; i++) (function (i) { var v = vobj2(i), save = IDCOL[v.m], b = bankOf(i); LOOKS['bk' + b] = [BANKCOL[b], '#ffffff', '#e4e4e0', '#ffffff', b < 2 ? '#ffe600' : '#e62b25']; IDCOL[v.m] = '#141414'; flat('pic' + i, 'bk' + b, function (p, w, h) { if (v.m === 'OFF') ell(p, w / 2, h / 2, w * 0.3, h * 0.2, C.dim, 3); else artFor(p, v, ages[i], 0, 0, w, h, t, false); }); IDCOL[v.m] = save; })(i);
   var v0 = vobj2(sel), e = Math.exp(-ages[sel] / decayT(v0)), save0 = IDCOL[v0.m]; IDCOL[v0.m] = BANKCOL[bankOf(sel)];
   flat('art', 'mono', function (p, w, h) { if (page === 0 || page === 3) { if (v0.m !== 'OFF') artFor(p, v0, ages[sel], 0, 0, w, h, t, true); } else if (page === 2) drawChainBig(p, sel); });
   IDCOL[v0.m] = save0;
@@ -606,7 +606,7 @@ function dropTarget(el, i) {
 function initTips() {
   TIPS.forEach(function (t) { var e = document.querySelector(t[0]); if (e) e.dataset.tip = t[1]; });
   TIPLIST.forEach(function (t) { var e = document.querySelector(t[0]); if (e) Array.prototype.forEach.call(e.children, function (c, k) { if (t[1][k]) c.dataset.tip = t[1][k]; }); });
-  for (var i = 0; i < 16; i++) { var v = $('v' + i); if (v) v.dataset.tip = 'VOICE ' + (i + 1) + ': click selects and plays. Drag the bars: pitch, decay, volume. Drop an audio file here = SAMPLE.'; }
+  for (var i = 0; i < NV; i++) { var v = $('v' + i); if (v) v.dataset.tip = 'VOICE ' + (i + 1) + ': click selects and plays. Drag the bars: pitch, decay, volume. Drop an audio file here = SAMPLE.'; }
   Array.prototype.forEach.call($('pads').children, function (p, k) { p.dataset.tip = 'PAD ' + (k + 1) + ': plays the voice, height = velocity. On the PATCH page: drag onto another pad = cable.'; });
   var def = 'Hover over anything to see what it does.';
   $('tip').textContent = def;
@@ -625,7 +625,7 @@ function setup() {
 function start() {
   build();
   initTips();
-  for (var di = 0; di < 16; di++) { dropTarget($('v' + di), di); dropTarget($('pads').children[di], di); }
+  for (var di = 0; di < NV; di++) { dropTarget($('v' + di), di); dropTarget($('pads').children[di], di); }
   document.addEventListener('dragover', function (ev) { ev.preventDefault(); }); document.addEventListener('drop', function (ev) { ev.preventDefault(); });
   if (JB) [4].forEach(function (k) { $('pages').children[k].style.display = 'none'; });
   requestAnimationFrame(function () {
@@ -633,7 +633,7 @@ function start() {
     // TWIST: the ALLE row starts exactly where the second tile row starts (section border 2 + bar 20 + padding 8)
     $('playcol').style.gridTemplateRows = ((te.top - pc.top) / scale - 10 - 30) + 'px 1fr';
     requestAnimationFrame(function () {
-      for (var i = 0; i < 16; i++) cvs('pic' + i);
+      for (var i = 0; i < NV; i++) cvs('pic' + i);
       ['art', 'play', 'fw', 'mview', 'joy', 'rib', 'outc'].forEach(cvs);
       for (var k = 0; k < 8; k++) cvs('tile' + k);
       TW.forEach(function (n, k) { var c = $('twg' + k); c.parentElement.style.minHeight = '28px'; CV['twg' + k] = { c: c, B: mkbuf(16, 14), w: 16, h: 14 }; c.width = 32; c.height = 28; c.style.width = '32px'; c.style.height = '28px'; });

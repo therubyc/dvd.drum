@@ -135,11 +135,12 @@ struct VoiceParams
     name of the current machine ("ramp"). Case-insensitive. Returns false for unknown keys. */
 bool setParamByName (VoiceParams& params, std::string_view key, float value);
 
-/** The default kit: eight voices that show off the available machines. */
-constexpr int kNumVoices = 16;
+/** The default kit: twelve voices in four banks of three (A low end, B skins, C hats / cymbals, D metal and bits). */
+constexpr int kNumVoices = 12;
+constexpr int kBankSize = 3;
 std::array<VoiceParams, kNumVoices> defaultKit();
 
-/** A kit: 16 voices plus PATCH links and TWIST settings. Kit 0 is CLASSIC (no links, TWIST off). */
+/** A kit: 12 voices plus PATCH links and TWIST settings. Kit 0 is CLASSIC (no links, TWIST off). */
 struct KitLink { int source, target, type; float amount; }; // 0-based voices; type = LinkType index (1 TRIG, 2 CHOKE, 3 DUCK)
 struct Kit
 {

@@ -1,6 +1,6 @@
 # Next steps (agreed plan)
 
-Layers: event layer in the processor (TWIST, PATCH event links TRIG/CHOKE) -> 16 voices in the DSP
+Layers: event layer in the processor (TWIST, PATCH event links TRIG/CHOKE) -> 12 voices (4 banks of 3) in the DSP
 engine (machine -> chain; PATCH links driven by audio or by source hits: DUCK/LFO/XMOD/FM/SYNC/STEAL) -> MASTER (9 modes, CIRCUIT bus filter).
 
 Each step: engine + test, then a plain UI, then commit + push. Mouse-playable. CI only via tag.

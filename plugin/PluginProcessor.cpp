@@ -338,7 +338,7 @@ float DvdDrumProcessor::twistAmount (int mode) const
 void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primary, int numSamples, float semis)
 {
     juce::ignoreUnused (numSamples);
-    const int bank = voice / 4;
+    const int bank = voice / dvd::kBankSize;
     twVoice = juce::jlimit (0, dvd::kNumVoices - 1, voice);
     twBar = static_cast<int> (std::floor ((barStart + static_cast<double> (offset) / sixteenth) / 16.0)) & 3;
     if (primary)
@@ -354,7 +354,7 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
         const float mad = twistAmount (5);
         if (mad > 0.0f && rng.nextFloat() < mad * 0.6f)
         {
-            voice = bank * 4 + rng.nextInt (4);
+            voice = bank * dvd::kBankSize + rng.nextInt (dvd::kBankSize);
             vel = 0.4f + 0.6f * rng.nextFloat();
             fire (5);
         }

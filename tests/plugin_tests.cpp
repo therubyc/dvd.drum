@@ -88,7 +88,7 @@ int main (int argc, char** argv)
     p.prepareToPlay (48000.0, 512);
 
     check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 13 + 6 + 6 + 2 * dvd::kNumVoices + 2 + 4 * dvd::kNumLinks,
-           "parameter count matches 16 voices + master + twist + patch + OSC settings");
+           "parameter count matches 12 voices + master + twist + patch + OSC settings");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
     renderPeak (p, -1, 200); // let voice 1 ring out (~2 s)
@@ -128,67 +128,67 @@ int main (int argc, char** argv)
 
     // TWIST: RATCHET at full depth repeats a hit; DROP takes bank D away.
     auto setP = [&p] (const char* id, float v) { auto* q = p.getState().getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
-    p.loadMachine (14, static_cast<int> (dvd::MachineType::Chip));
+    p.loadMachine (10, static_cast<int> (dvd::MachineType::Chip));
     renderPeak (p, -1, 200);
-    const auto before = p.hitCount (14);
+    const auto before = p.hitCount (10);
     setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
-    for (int k = 0; k < 8; ++k) renderPeak (p, 50, 20);
-    check (p.hitCount (14) > before + 8, "RATCHET adds repeats to played hits");
+    for (int k = 0; k < 8; ++k) renderPeak (p, 46, 20);
+    check (p.hitCount (10) > before + 8, "RATCHET adds repeats to played hits");
     check (p.twistFired (2) > 0, "RATCHET reports that it acted (for the editor)");
     setP ("tw_on3", 0.0f);
     // SHATTER: one hit breaks into several repeats
     setP ("tw_on2", 1.0f); setP ("tw_d2", 10.0f);
-    const auto beforeSh = p.hitCount (14);
-    for (int k = 0; k < 8; ++k) renderPeak (p, 50, 20);
-    check (p.hitCount (14) > beforeSh + 8, "SHATTER adds stutter repeats");
+    const auto beforeSh = p.hitCount (10);
+    for (int k = 0; k < 8; ++k) renderPeak (p, 46, 20);
+    check (p.hitCount (10) > beforeSh + 8, "SHATTER adds stutter repeats");
     setP ("tw_on2", 0.0f);
     // FILL: over several bars, hits in the last quarter get extra hits, so more than one per played hit
     setP ("tw_on1", 1.0f); setP ("tw_d1", 10.0f);
-    const auto beforeFill = p.hitCount (14);
-    for (int k = 0; k < 160; ++k) renderPeak (p, 50, 20);
-    check (p.hitCount (14) > beforeFill + 190, "FILL adds extra hits towards the bar end");
+    const auto beforeFill = p.hitCount (10);
+    for (int k = 0; k < 160; ++k) renderPeak (p, 46, 20);
+    check (p.hitCount (10) > beforeFill + 190, "FILL adds extra hits towards the bar end");
     setP ("tw_on1", 0.0f);
     // bar gate: RATCHET only in bar 1 of 4 -> far fewer repeats than in every bar
     setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
-    auto ratchetHits = [&] { const auto b0 = p.hitCount (14); for (int k = 0; k < 64; ++k) renderPeak (p, 50, 8); return p.hitCount (14) - b0; };
+    auto ratchetHits = [&] { const auto b0 = p.hitCount (10); for (int k = 0; k < 64; ++k) renderPeak (p, 46, 8); return p.hitCount (10) - b0; };
     const auto everyBar = ratchetHits();
     setP ("tw_g3", 1.0f);
     const auto firstBar = ratchetHits();
     check (firstBar < everyBar - 20, "TWIST bar gate: a mode acts only in the bars whose dot is on");
     setP ("tw_g3", 15.0f);
-    // per voice: TWIST off for voice 15 -> no repeats at all
-    setP ("tw_v15_on", 0.0f);
+    // per voice: TWIST off for voice 11 -> no repeats at all
+    setP ("tw_v11_on", 0.0f);
     check (ratchetHits() == 64, "TWIST per voice: switched off, the voice plays only its own hits");
-    setP ("tw_v15_on", 1.0f); setP ("tw_on3", 0.0f);
+    setP ("tw_v11_on", 1.0f); setP ("tw_on3", 0.0f);
     // push (RIBBON / MORPH): a mode that is off still acts while it is pushed
     setP ("tw_x3", 10.0f);
     check (ratchetHits() > 64 + 20, "TWIST push: RIBBON/MORPH drive a mode that is switched off");
     setP ("tw_x3", 0.0f);
     setP ("tw_on5", 1.0f); setP ("tw_d5", 10.0f);
     renderPeak (p, -1, 300);
-    const auto beforeDrop = p.hitCount (14);
-    check (renderPeak (p, 50, 20) < 1.0e-4f && p.hitCount (14) == beforeDrop, "DROP silences bank D");
+    const auto beforeDrop = p.hitCount (10);
+    check (renderPeak (p, 46, 20) < 1.0e-4f && p.hitCount (10) == beforeDrop, "DROP silences bank D");
     setP ("tw_on5", 0.0f);
 
-    // PATCH: TRIG (voice 1 plays voice 13), CHOKE (cuts it again), DUCK (voice 1 pulls voice 14 down)
-    setP ("pt_src1", 1.0f); setP ("pt_dst1", 13.0f); setP ("pt_type1", 1.0f);
-    const auto beforeTrig = p.hitCount (12);
+    // PATCH: TRIG (voice 1 plays voice 10), CHOKE (cuts it again), DUCK (voice 1 pulls voice 11 down)
+    setP ("pt_src1", 1.0f); setP ("pt_dst1", 10.0f); setP ("pt_type1", 1.0f);
+    const auto beforeTrig = p.hitCount (9);
     renderPeak (p, 36, 20);
-    check (p.hitCount (12) == beforeTrig + 1, "PATCH TRIG: a hit on the source plays the target");
+    check (p.hitCount (9) == beforeTrig + 1, "PATCH TRIG: a hit on the source plays the target");
     setP ("pt_type1", 2.0f);
-    renderPeak (p, 48, 4); // voice 13 rings
+    renderPeak (p, 45, 4); // voice 10 rings
     renderPeak (p, 36, 40); // voice 1 chokes it
     check (renderPeak (p, -1, 40) < 1.0e-3f, "PATCH CHOKE: the target is cut");
     setP ("pt_type1", 0.0f);
-    // DUCK: voice 1 pulls voice 14 down while it sounds
+    // DUCK: voice 1 pulls voice 11 down while it sounds
     auto duckPeak = [&] (bool duck)
     {
-        setP ("pt_src2", 3.0f); setP ("pt_dst2", 14.0f); setP ("pt_type2", duck ? 3.0f : 0.0f); setP ("pt_amt2", 1.0f);
+        setP ("pt_src2", 3.0f); setP ("pt_dst2", 11.0f); setP ("pt_type2", duck ? 3.0f : 0.0f); setP ("pt_amt2", 1.0f);
         renderPeak (p, -1, 300);
         juce::AudioBuffer<float> buf (2, 512);
         juce::MidiBuffer midi;
         midi.addEvent (juce::MidiMessage::noteOn (10, 38, static_cast<juce::uint8> (127)), 0); // source, muted in the mix
-        midi.addEvent (juce::MidiMessage::noteOn (10, 49, static_cast<juce::uint8> (127)), 0);
+        midi.addEvent (juce::MidiMessage::noteOn (10, 46, static_cast<juce::uint8> (127)), 0);
         p.processBlock (buf, midi);
         buf.clear();
         juce::MidiBuffer none; p.processBlock (buf, none); // second block: the duck has settled
@@ -201,26 +201,26 @@ int main (int argc, char** argv)
     setP ("pt_type2", 0.0f);
     // HIT roll: 1/16 at 120 bpm (6000 samples) over 48000 samples = 8 hits, on the grid
     {
-        const auto r0 = p.hitCount (14);
-        p.setRoll (14, 1.0f, 0.7f);
+        const auto r0 = p.hitCount (10);
+        p.setRoll (10, 1.0f, 0.7f);
         renderPeak (p, -1, 94); // 94 * 512 = 48128 samples
         p.setRoll (-1, 1.0f, 0.7f);
-        const auto n = p.hitCount (14) - r0;
+        const auto n = p.hitCount (10) - r0;
         check (n >= 8 && n <= 9, "HIT roll repeats on the 1/16 grid");
     }
 
     // MOD: a step ratchet of 4 on every step -> 4 hits per played hit; survives save/restore
     {
         DvdDrumProcessor::VoiceMod m; m.rat.fill (4);
-        p.setMod (14, m);
-        const auto m0 = p.hitCount (14);
-        for (int k = 0; k < 8; ++k) renderPeak (p, 50, 20);
-        check (p.hitCount (14) - m0 >= 30, "MOD step ratchet repeats played hits");
+        p.setMod (10, m);
+        const auto m0 = p.hitCount (10);
+        for (int k = 0; k < 8; ++k) renderPeak (p, 46, 20);
+        check (p.hitCount (10) - m0 >= 30, "MOD step ratchet repeats played hits");
         juce::MemoryBlock blk; p.getStateInformation (blk);
-        p.setMod (14, DvdDrumProcessor::VoiceMod {});
+        p.setMod (10, DvdDrumProcessor::VoiceMod {});
         p.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
-        check (p.getMod (14).rat[3] == 4, "MOD data is saved with the plugin state");
-        p.setMod (14, DvdDrumProcessor::VoiceMod {});
+        check (p.getMod (10).rat[3] == 4, "MOD data is saved with the plugin state");
+        p.setMod (10, DvdDrumProcessor::VoiceMod {});
     }
 
     // SAMPLE: a WAV in memory loads, plays and survives save/restore
