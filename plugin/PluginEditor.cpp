@@ -242,6 +242,39 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
                            payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.7f);
         return;
     }
+    if (op == "folder")
+    {
+        // SAMPLE folder for a role: picked with the system's folder dialog, kept for every project
+        const int role = juce::jlimit (0, DvdDrumProcessor::kNumRoles - 1, static_cast<int> (payload["role"]));
+        chooser = std::make_unique<juce::FileChooser> (juce::String ("Folder for ") + DvdDrumProcessor::roleName (role) + " samples", processor.sampleFolder (role));
+        chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories, [this, role] (const juce::FileChooser& fc) {
+            const auto dir = fc.getResult();
+            if (dir.isDirectory())
+            {
+                processor.setSampleFolder (role, dir);
+                sendFull();
+                status (juce::String (DvdDrumProcessor::roleName (role)) + " FOLDER: " + dir.getFileName());
+            }
+        });
+        return;
+    }
+    if (op == "rnd" || op == "rndall")
+    {
+        // RND: a random file from the voice's role folder; ALL: for every voice that has a folder
+        int loaded = 0, tried = 0;
+        for (int v = 0; v < dvd::kNumVoices; ++v)
+            if (op == "rndall" || v == static_cast<int> (payload["voice"]))
+            {
+                ++tried;
+                loaded += processor.loadRandomSample (v) ? 1 : 0;
+            }
+        sendFull();
+        if (loaded == 0)
+            status (tried == 1 ? juce::String ("NO ") + DvdDrumProcessor::roleName (DvdDrumProcessor::voiceRole (static_cast<int> (payload["voice"]))) + " FOLDER SET (SMPL PAGE: FOLDER)" : juce::String ("NO SAMPLE FOLDERS SET"));
+        else
+            status (juce::String (loaded) + (loaded == 1 ? " SAMPLE LOADED" : " SAMPLES LOADED"));
+        return;
+    }
     if (op == "style")
     {
         processor.loadStyle (static_cast<int> (payload["k"]), static_cast<uint32_t> (static_cast<int> (payload["var"])));
@@ -387,6 +420,20 @@ void DvdEditor::sendFull()
         q->setProperty ("steps", steps); q->setProperty ("len", lens); q->setProperty ("swing", pat.swing);
         q->setProperty ("style", processor.styleIndex()); q->setProperty ("styles", styles); q->setProperty ("morph", morph);
         o->setProperty ("seq", juce::var (q));
+    }
+    {
+        juce::Array<juce::var> folders, roles;
+        for (int r = 0; r < DvdDrumProcessor::kNumRoles; ++r)
+        {
+            auto* f = new juce::DynamicObject();
+            const auto dir = processor.sampleFolder (r);
+            f->setProperty ("role", DvdDrumProcessor::roleName (r));
+            f->setProperty ("name", dir.isDirectory() ? dir.getFileName() : juce::String());
+            folders.add (juce::var (f));
+        }
+        for (int v = 0; v < dvd::kNumVoices; ++v) roles.add (DvdDrumProcessor::voiceRole (v));
+        o->setProperty ("folders", folders);
+        o->setProperty ("roles", roles);
     }
     browser.emitEventIfBrowserIsVisible ("full", juce::var (o));
 }

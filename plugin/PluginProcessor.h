@@ -60,6 +60,17 @@ public:
     juce::String sampleName (int voice) const { return sampleNames[static_cast<size_t> (juce::jlimit (0, dvd::kNumVoices - 1, voice))]; }
     /** Peak outline of a voice's sample (n points, 0..1) for the editor; empty without a sample. */
     std::vector<float> samplePeaks (int voice, int n) const;
+    /** SAMPLE folders: one folder per sound role (KICK, SNARE, ...), kept in the user settings for every project.
+        Each voice has a fixed role by its place in the banks. Message thread. */
+    static constexpr int kNumRoles = 8;
+    static const char* roleName (int role);
+    static int voiceRole (int voice);
+    juce::File sampleFolder (int role) const;
+    void setSampleFolder (int role, const juce::File& dir);
+    /** Loads an audio file into a voice and switches it to the SAMPLE machine. */
+    bool loadSampleFile (int voice, const juce::File& file);
+    /** RND: a random audio file from the voice's role folder; false if there is none. */
+    bool loadRandomSample (int voice);
     /** Loads a kit: all voices, PATCH links and TWIST settings. */
     void loadKit (int index);
 

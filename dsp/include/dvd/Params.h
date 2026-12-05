@@ -152,7 +152,7 @@ struct Kit
     int masterMode = 0; // MasterMode index
     int badKeys = 0;    // parameter names the kit uses that do not exist (kept at 0 by a test)
 };
-constexpr int kNumKits = 22;
+constexpr int kNumKits = 32;
 Kit makeKit (int index);
 
 } // namespace dvd

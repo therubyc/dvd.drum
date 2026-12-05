@@ -513,6 +513,65 @@ void DvdDrumProcessor::loadMachine (int voice, int machine)
         set (synId (voice, i), info.defaults[static_cast<size_t> (i)]);
 }
 
+namespace
+{
+const char* const kRoles[] = { "KICK", "SNARE", "CLAP", "HAT", "TOM", "PERC", "CYM", "FX" };
+// role of each voice by its place: A kick, sub, snare | B clap, tom, perc | C hat, open hat, cymbal | D cymbal, perc, fx
+const int kVoiceRole[dvd::kNumVoices] = { 0, 0, 1, 2, 4, 5, 3, 3, 6, 6, 5, 7 };
+std::unique_ptr<juce::PropertiesFile> settingsFile()
+{
+    juce::PropertiesFile::Options o;
+    o.applicationName = "dvd.drum";
+    o.filenameSuffix = "settings";
+    o.folderName = "dvd.drum";
+    o.osxLibrarySubFolder = "Application Support";
+    return std::make_unique<juce::PropertiesFile> (o);
+}
+} // namespace
+
+const char* DvdDrumProcessor::roleName (int role) { return kRoles[juce::jlimit (0, kNumRoles - 1, role)]; }
+int DvdDrumProcessor::voiceRole (int voice) { return kVoiceRole[juce::jlimit (0, dvd::kNumVoices - 1, voice)]; }
+
+juce::File DvdDrumProcessor::sampleFolder (int role) const
+{
+    const auto path = settingsFile()->getValue (juce::String ("folder_") + roleName (role));
+    return path.isEmpty() ? juce::File() : juce::File (path);
+}
+
+void DvdDrumProcessor::setSampleFolder (int role, const juce::File& dir)
+{
+    auto f = settingsFile();
+    f->setValue (juce::String ("folder_") + roleName (role), dir.getFullPathName());
+    f->saveIfNeeded();
+}
+
+bool DvdDrumProcessor::loadSampleFile (int voice, const juce::File& file)
+{
+    juce::MemoryBlock mb;
+    if (! file.existsAsFile() || ! file.loadFileAsData (mb) || ! loadSample (voice, mb.getData(), mb.getSize(), file.getFileName()))
+        return false;
+    if (auto* p = state.getParameter (machineId (voice)))
+        if (static_cast<int> (p->convertFrom0to1 (p->getValue())) != static_cast<int> (dvd::MachineType::Sample))
+            loadMachine (voice, static_cast<int> (dvd::MachineType::Sample));
+    return true;
+}
+
+bool DvdDrumProcessor::loadRandomSample (int voice)
+{
+    const auto dir = sampleFolder (voiceRole (voice));
+    if (! dir.isDirectory())
+        return false;
+    auto files = dir.findChildFiles (juce::File::findFiles, true, "*.wav;*.aif;*.aiff;*.flac;*.ogg;*.mp3");
+    for (int tries = 0; tries < 6 && ! files.isEmpty(); ++tries)
+    {
+        const int i = juce::Random::getSystemRandom().nextInt (files.size());
+        if (loadSampleFile (voice, files[i]))
+            return true;
+        files.remove (i); // not readable: try another one
+    }
+    return false;
+}
+
 bool DvdDrumProcessor::loadSample (int voice, const void* data, size_t size, const juce::String& name)
 {
     if (voice < 0 || voice >= dvd::kNumVoices || data == nullptr || size == 0 || size > 64u * 1024u * 1024u)

@@ -284,6 +284,31 @@ int main (int argc, char** argv)
         check (r.getState().getParameter ("seq_on")->getValue() > 0.5f && r.getPattern().len[0] == 3 && r.styleIndex() == 6, "SEQ: loading a style switches the sequencer on");
     }
 
+    // SAMPLE folders: RND picks a file from the voice's role folder and turns the voice into a SAMPLE voice
+    {
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.prepareToPlay (48000.0, 512);
+        const auto dir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("dvd-drum-test-kicks");
+        dir.createDirectory();
+        juce::AudioBuffer<float> wavBuf (1, 4410);
+        for (int i = 0; i < 4410; ++i) wavBuf.setSample (0, i, 0.5f * std::sin (0.05f * static_cast<float> (i)));
+        {
+            juce::WavAudioFormat wav;
+            const auto f = dir.getChildFile ("kick_01.wav");
+            f.deleteFile();
+            if (auto out = std::unique_ptr<juce::OutputStream> (f.createOutputStream()))
+                if (auto w = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (out.release(), 44100.0, 1, 16, {}, 0)))
+                    w->writeFromAudioSampleBuffer (wavBuf, 0, 4410);
+        }
+        const auto before = q.sampleFolder (0);
+        q.setSampleFolder (0, dir);
+        check (q.loadRandomSample (0) && q.sampleName (0) == "kick_01.wav", "SAMPLE RND: a file from the KICK folder loads into voice 1");
+        check (DvdDrumProcessor::voiceRole (2) == 1 && ! q.loadRandomSample (2) == ! q.sampleFolder (1).isDirectory(), "SAMPLE RND: each voice uses its own role folder");
+        q.setSampleFolder (0, before);
+        dir.deleteRecursively();
+    }
+
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }
