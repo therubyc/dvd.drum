@@ -242,6 +242,35 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
                            payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.7f);
         return;
     }
+    if (op == "style")
+    {
+        processor.loadStyle (static_cast<int> (payload["k"]), static_cast<uint32_t> (static_cast<int> (payload["var"])));
+        sendFull();
+        return;
+    }
+    if (op == "seqstep")
+    {
+        processor.setSeqStep (static_cast<int> (payload["voice"]), static_cast<int> (payload["step"]), static_cast<int> (payload["vel"]));
+        return;
+    }
+    if (op == "seqlen")
+    {
+        processor.setSeqLength (static_cast<int> (payload["voice"]), static_cast<int> (payload["len"]));
+        return;
+    }
+    if (op == "seqswing")
+    {
+        processor.setSeqSwing (static_cast<float> (payload["swing"]));
+        return;
+    }
+    if (op == "seqclear")
+    {
+        dvd::Pattern empty;
+        empty.len = processor.getPattern().len;
+        processor.setPattern (empty);
+        sendFull();
+        return;
+    }
     if (op == "kit")
     {
         processor.loadKit (static_cast<int> (payload["k"]));
@@ -335,6 +364,30 @@ void DvdEditor::sendFull()
             kits.add (juce::String (dvd::makeKit (k).name));
         o->setProperty ("kits", kits);
     }
+    {
+        // SEQUENCER: steps (velocity 0..127), lengths, swing, style and the 4-bar MORPH moves (null = still bar)
+        const auto pat = processor.getPattern();
+        auto* q = new juce::DynamicObject();
+        juce::Array<juce::var> steps, lens, styles, morph;
+        for (int v = 0; v < dvd::kNumVoices; ++v)
+        {
+            juce::Array<juce::var> row;
+            for (auto x : pat.vel[static_cast<size_t> (v)]) row.add (static_cast<int> (x));
+            steps.add (row);
+            lens.add (pat.len[static_cast<size_t> (v)]);
+        }
+        for (int k = 0; k < dvd::kNumStyles; ++k) styles.add (juce::String (dvd::styleName (k)));
+        for (int b = 0; b < 4; ++b)
+        {
+            if (! pat.morphOn[static_cast<size_t> (b)]) { morph.add (juce::var()); continue; }
+            juce::Array<juce::var> pts;
+            for (const auto& m : pat.morph[static_cast<size_t> (b)]) pts.add (juce::Array<juce::var> { m[0], m[1] });
+            morph.add (pts);
+        }
+        q->setProperty ("steps", steps); q->setProperty ("len", lens); q->setProperty ("swing", pat.swing);
+        q->setProperty ("style", processor.styleIndex()); q->setProperty ("styles", styles); q->setProperty ("morph", morph);
+        o->setProperty ("seq", juce::var (q));
+    }
     browser.emitEventIfBrowserIsVisible ("full", juce::var (o));
 }
 
@@ -379,5 +432,6 @@ void DvdEditor::timerCallback()
     }
     o->setProperty ("tw", tw);
     o->setProperty ("lv", levels);
+    o->setProperty ("st", processor.seqPosition());
     browser.emitEventIfBrowserIsVisible ("tick", juce::var (o));
 }

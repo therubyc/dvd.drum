@@ -10,7 +10,9 @@ var NV = 12, BS = 3; // twelve voices in four banks of three
 var BANKCOL = ['#aa5500', '#aa00aa', '#00aaaa', '#00aa00'], BANKNAME = ['bottom', 'skin', 'hats + cym', 'metal + bits'];
 var FXN = { OFF: ['A', 'B'], DRIVE: ['GAIN', 'TONE'], FUZZ: ['GAIN', 'MIX'], FOLD: ['FOLD', 'BIAS'], CRUSH: ['BITS', 'MIX'], COMB: ['FREQ', 'FDBK'], RING: ['FREQ', 'MIX'], ECHO: ['TIME', 'FDBK'], XMOD: ['SRC', 'MIX'] };
 var TW = ['FILL', 'SHATTER', 'RATCHET', 'GHOST', 'DROP', 'MADNESS'];
-var PAGES5 = ['VOICE', 'FX', 'CHAIN', 'MOD', 'ANALOG', 'PATCH', 'TWIST'];
+var PAGES5 = ['VOICE', 'FX', 'CHAIN', 'MOD', 'ANALOG', 'PATCH', 'TWIST', 'SEQ'];
+// SEQUENCER (from the plugin's full message; a demo pattern in the browser)
+var SEQ = null, seqPage = 0, seqFollow = true, seqPos = -1, seqMorphWas = false, seqPaint = -1;
 var DIVS = [4, 2, 4 / 3, 1, 2 / 3, 0.5, 1 / 3], DIVN = ['1/4', '1/8', '1/8T', '1/16', '1/16T', '1/32', '1/32T'];
 var KITS = ['CLASSIC', 'MODULAR SWAMP'], kitIx = 0;
 var LINKT = ['OFF', 'TRIG', 'CHOKE', 'DUCK', 'XMOD', 'FM', 'SYNC', 'LFO', 'STEAL'], LINKON = 9, patchFrom = -1;
@@ -151,6 +153,12 @@ function build() {
     var l = $('kitlist'); l.style.display = on ? '' : 'none'; if (!on) return;
     l.innerHTML = ''; KITS.forEach(function (n, k) { var b = mk('span', k === kitIx ? 'on' : '', ('0' + (k + 1)).slice(-2) + ' ' + n); b.onclick = function () { kitLoad(k); }; b.dataset.tip = 'KIT ' + n + ': load (voices, cables, TWIST, master).'; l.appendChild(b); });
   }
+  // style box + SEQ page
+  $('seqOn').onclick = function () { if (RG.seq_on) setVal('seq_on', seqOn() ? 0 : 1, true); else demoSeqOn = !demoSeqOn; dirty = true; };
+  $('styPrev').onclick = function () { styleLoad(seqStyle() - 1, 0); }; $('styNext').onclick = function () { styleLoad(seqStyle() + 1, 0); };
+  $('styDice').onclick = function () { styleLoad(seqStyle(), 1 + Math.floor(Math.random() * 9999)); };
+  $('styName').onclick = function () { page = 7; dirty = true; layoutPage(); };
+  $('seqbx').onpointerdown = function (ev) { ev.preventDefault(); if (ev.target.closest && ev.target.closest('.sqside')) return; drag = { kind: 'seq' }; seqPaint = -1; seqPointer(ev); };
   $('kitPrev').onclick = function () { kitLoad(kitIx - 1); }; $('kitNext').onclick = function () { kitLoad(kitIx + 1); };
   $('kitName').onclick = function () { kitOpen($('kitlist').style.display === 'none'); };
   $('kitName').dataset.tip = 'KIT: click opens the list of all kits.';
@@ -169,6 +177,7 @@ function ribbonAt(ev) { var r = drag.r; ribbon = cl(1 - (ev.clientY - r.top) / r
 function joyAt(ev) { var r = $('joy').getBoundingClientRect(); jx = cl((ev.clientX - r.left) / r.width); jy = cl((ev.clientY - r.top) / r.height); applyMorph(); }
 function move(ev) {
   if (!drag) return;
+  if (drag.kind === 'seq') { seqPointer(ev); return; }
   if (drag.kind === 'val') { var n = cl(drag.start + ((ev.clientX - drag.x) - (ev.clientY - drag.y)) / (drag.scale * scale * (ev.shiftKey ? 5 : 1))); var v = fromNorm(drag.id, n); if (drag.step) v = Math.round(v); if (v !== PV[drag.id]) { PV[drag.id] = v; send({ op: 'set', id: drag.id, v: v }); dirty = true; } }
   else if (drag.kind === 'joy') joyAt(ev);
   else if (drag.kind === 'tw') { var nd = Math.max(1, Math.min(10, Math.round(drag.start + ((ev.clientX - drag.x) - (ev.clientY - drag.y)) / (14 * scale)))); if (nd !== tw[drag.k].d) { tw[drag.k].d = nd; drag.moved = true; pushTw(drag.k); dirty = true; } }
@@ -243,11 +252,12 @@ function demoTick(dt) {
   demo.ratchets = demo.ratchets.filter(function (r) { r.t -= dt; if (r.t <= 0) { trig2(r.i, r.v); return false; } return true; });
   while (demo.acc >= sd) {
     demo.acc -= sd; demo.step = (demo.step + 1) % 16; if (demo.step === 0) demo.bar++;
+    if (demoSeqOn) seqPos = (demo.bar * 16 + demo.step) % 64; if (demoSeqOn && seqFollow) seqPage = seqPos >> 4;
     var st = demo.step, src = st, e = TW.map(function (n, k) { return eff(k) / 10; });
     if (e[1] > 0 && Math.random() < e[1]) tw[1].fire = t;
     if (e[1] > 0 && Math.random() < e[1]) src = [0, 1, 0, 1, 4, 4, 6, 7, 8, 9, 8, 9, 15, 14, 13, 12][(st + Math.round(e[1] * 9) * 3) % 16];
     for (var i = 0; i < NV; i++) {
-      var on = DEMO[i][src] === 'x', vel = 0.85;
+      var on = demoSeqOn ? seqData().steps[i][(demo.bar * 16 + st) % seqData().len[i]] > 0 : DEMO[i][src] === 'x', vel = 0.85;
       if (e[4] > 0 && bankOf(i) >= 4 - Math.round(e[4] * 3)) { if (on) tw[4].fire = t; on = false; }
       if (e[3] > 0 && !on && (i === 3 || i === 4 || i === 8) && Math.random() < e[3] * 0.5) { on = true; vel = 0.3; tw[3].fire = t; }
       if (e[0] > 0 && demo.bar % 2 === 1 && st >= 16 - Math.round(e[0] * 8) && (i === 3 || i === 5 || i === 6) && !on && Math.random() < 0.4 + e[0] * 0.4) { on = true; tw[0].fire = t; }
@@ -354,7 +364,7 @@ function slots2() {
   if (page === 2) return mk2(CHP);
   return ['ROUT', 'ACUT', 'ARES', 'AENV', 'MTNZ', 'MTLV', 'FDEC', 'VDEC'].map(function (n) { return { label: n, kind: 'none', id: null, opts: null, dis: true }; });
 }
-function layoutPage() { var isMod = page === 3, isPat = page === 5, isTw = page === 6; UI.tiles.forEach(function (tl) { tl.style.display = (isMod || isPat || isTw) ? 'none' : ''; }); $('twvbx').style.display = isTw ? '' : 'none'; $('modbx').style.display = isMod ? '' : 'none'; $('patbx').style.display = isPat ? '' : 'none'; if (isMod) requestAnimationFrame(function () { cvs('modc'); dirty = true; }); }
+function layoutPage() { var isMod = page === 3, isPat = page === 5, isTw = page === 6, isSeq = page === 7; UI.tiles.forEach(function (tl) { tl.style.display = (isMod || isPat || isTw || isSeq) ? 'none' : ''; }); $('twvbx').style.display = isTw ? '' : 'none'; $('seqbx').style.display = isSeq ? '' : 'none'; if (isSeq) requestAnimationFrame(function () { cvs('seqc'); seqOverlay(); dirty = true; }); $('modbx').style.display = isMod ? '' : 'none'; $('patbx').style.display = isPat ? '' : 'none'; if (isMod) requestAnimationFrame(function () { cvs('modc'); dirty = true; }); }
 function modGeom(w, h) { var rows = 9, top = 6, rh = Math.floor((h - top - 2) / rows), lx = 26, rx = lx + 20, cw = (w - rx - 2) / 16; return { rows: rows, top: top, rh: rh, lx: lx, rx: rx, cw: cw }; }
 function drawMod(p, w, h) {
   var g = modGeom(w, h), mo = mods[sel], info = mInfo(sel), r, s, x, y;
@@ -498,7 +508,7 @@ function refresh() {
   for (var i = 0; i < NV; i++) { $('v' + i).classList.toggle('sel', i === sel); var nm = voiceName(i); if ($('nm' + i).textContent !== nm) $('nm' + i).textContent = nm; var mi = mInfo(i), vn = variantOf(i), mt = mi.name + (mi.variants.length > 1 && mi.name.indexOf(vn) < 0 ? ' ' + vn : ''); if ($('mach' + i).textContent !== mt) $('mach' + i).textContent = mt; }
   VALS.forEach(drawVal);
   CRS.forEach(function (o) { var id = o.idFn(); o.el.classList.toggle('dis', !id); o.bar.style.width = (id ? norm(id) * 100 : 0) + '%'; });
-  var mm = Math.round(val('master_mode')); Array.prototype.forEach.call(UI.mtabs, function (s, k) { s.classList.toggle('on', k === mm); }); $('mmode').textContent = D.masterModes[mm]; $('polV').textContent = Math.round(norm('master_polish') * 100);
+  var mm = Math.round(val('master_mode')); Array.prototype.forEach.call(UI.mtabs, function (s, k) { s.classList.toggle('on', k === mm); }); $('mmode').textContent = D.masterModes[mm]; { var sq = seqData(), sn = ('0' + (sq.style + 1)).slice(-2) + ' ' + sq.styles[sq.style]; if ($('styName').textContent !== sn) $('styName').textContent = sn; $('seqOn').classList.toggle('on', seqOn()); } $('polV').textContent = Math.round(norm('master_polish') * 100);
   $('editTitle').textContent = (sel < 9 ? '0' : '') + (sel + 1) + ' ' + name; $('editDot').style.background = BANKCOL[bankOf(sel)]; $('edit').style.setProperty('--acc', BANKCOL[bankOf(sel)]); $('editMach').textContent = info.name + (info.variants.length > 1 ? ' · ' + variantOf(sel) : '') + ' · ' + PAGES5[page];
   Array.prototype.forEach.call($('pages').children, function (s, k) { s.classList.toggle('on', k === page); });
   Array.prototype.forEach.call($('playtabs').children, function (s, k) { s.classList.toggle('on', k === playMode); });
@@ -532,6 +542,8 @@ function frame(ts) {
   if (JB) { pushExtras(); sendMods(); }
   if (cableFire.length) cableDots();
   if (rec.on && drag && drag.kind === 'joy') rec.data.push([(t - rec.t0) % (rec.len * 4 * 60 / 122), jx, jy]);
+  // SEQUENCER: the style's 4-bar MORPH moves drive the joystick; still bars park it in the centre (= the current sound)
+  if (SEQ && SEQ.morph && seqPos >= 0 && seqOn() && !(drag && drag.kind === 'joy')) { var mb = SEQ.morph[seqPos >> 4]; if (mb) { jx = 0.5 + 0.5 * mb[seqPos & 15][0]; jy = 0.5 + 0.5 * mb[seqPos & 15][1]; applyMorph(); } else if (seqMorphWas) { jx = 0.5; jy = 0.5; applyMorph(); } seqMorphWas = !!mb; }
   if (rec.playing && rec.data.length && !(drag && drag.kind === 'joy')) { var L = rec.len * 4 * 60 / 122, ph = (t - rec.t0) % L, best = rec.data[0]; rec.data.forEach(function (d) { if (Math.abs(d[0] - ph) < Math.abs(best[0] - ph)) best = d; }); jx = best[1]; jy = best[2]; applyMorph(); }
   outLvl = Math.max(0, outLvl - dt * 2.5);
   for (var i = 0; i < NV; i++) { ages[i] += dt; if (ledT[i] > 0) ledT[i] -= dt; if (grabbing && i === sel) ages[i] = 99; }
@@ -542,12 +554,13 @@ function frame(ts) {
   // reads (cyan, green) and yellow on brown and magenta, where red would drown
   for (i = 0; i < NV; i++) (function (i) { var v = vobj2(i), save = IDCOL[v.m], b = bankOf(i); LOOKS['bk' + b] = [BANKCOL[b], '#ffffff', '#e4e4e0', '#ffffff', b < 2 ? '#ffe600' : '#e62b25']; IDCOL[v.m] = '#141414'; flat('pic' + i, 'bk' + b, function (p, w, h) { if (v.m === 'OFF') ell(p, w / 2, h / 2, w * 0.3, h * 0.2, C.dim, 3); else artFor(p, v, ages[i], 0, 0, w, h, t, false); }); IDCOL[v.m] = save; })(i);
   var v0 = vobj2(sel), e = Math.exp(-ages[sel] / decayT(v0)), save0 = IDCOL[v0.m]; IDCOL[v0.m] = BANKCOL[bankOf(sel)];
-  flat('art', 'mono', function (p, w, h) { if (page === 0 || page === 3) { if (v0.m !== 'OFF') artFor(p, v0, ages[sel], 0, 0, w, h, t, true); } else if (page === 2) drawChainBig(p, sel); });
+  flat('art', 'mono', function (p, w, h) { if (page === 0 || page === 3 || page === 7) { if (v0.m !== 'OFF') artFor(p, v0, ages[sel], 0, 0, w, h, t, true); } else if (page === 2) drawChainBig(p, sel); });
   IDCOL[v0.m] = save0;
   flat('play', 'mono', drawPlay);
   var bc = BANKCOL[bankOf(sel)]; LOOKS.monoA = LOOKS.mono.slice(0, 4).concat([bc]); LOOKS.invA = LOOKS.inv.slice(0, 4).concat([bc]);
   if (page !== 3) { var sl = slots2(); for (var k = 0; k < 8; k++) (function (k) { var s = sl[k]; flat('tile' + k, k === focus && !s.dis ? 'invA' : 'monoA', function (p) { if (!s.dis && s.id) drawSlotBare(p, s, norm(s.id), v0, e); }); })(k); }
   else if (CV.modc) flat('modc', 'mono', drawMod);
+  if (page === 7 && CV.seqc) { flat('seqc', 'mono', drawSeq); seqOverlayUpdate(); }
   flat('fw', 'mono', drawFW);
   flat('mview', 'mono', masterView);
   flat('joy', 'mono', drawJoy);
@@ -558,12 +571,13 @@ function frame(ts) {
 }
 // tile drawings without their own frame (the tile already has one)
 function drawSlotBare(p, s, n, v, e) { drawSlot(p, s, n, v, e); var W = p.w, H = p.h; for (var x = 0; x < W; x++) { p.set(x, 0, C.bg); p.set(x, H - 1, C.bg); } for (var y = 0; y < H; y++) { p.set(0, y, C.bg); p.set(W - 1, y, C.bg); } }
-function applyFull(full) { if (full && full.mods) full.mods.forEach(function (m, i) { if (mods[i]) { mods[i].steps = m.steps; mods[i].rnd = m.rnd; mods[i].rat = m.rat; } }); D = full; PV = {}; RG = {}; full.params.forEach(function (e) { PV[e.id] = e.v; RG[e.id] = { min: e.min, max: e.max, def: e.def }; }); dirty = true; }
+function applyFull(full) { if (full && full.seq) SEQ = full.seq; if (full && full.mods) full.mods.forEach(function (m, i) { if (mods[i]) { mods[i].steps = m.steps; mods[i].rnd = m.rnd; mods[i].rat = m.rat; } }); D = full; PV = {}; RG = {}; full.params.forEach(function (e) { PV[e.id] = e.v; RG[e.id] = { min: e.min, max: e.max, def: e.def }; }); dirty = true; }
 
 function applyTick(tk) {
   if (tk.p) { for (var id in tk.p) if (!drag || drag.id !== id) PV[id] = tk.p[id]; dirty = true; }
   if (tk.hits) tk.hits.forEach(function (n, i) { if (n > 0) shown(i, 0.85); });
   if (tk.tw) tk.tw.forEach(function (n, k) { if (n > 0) tw[k].fire = t; });
+  if (tk.st !== undefined) { seqPos = tk.st; if (seqFollow && seqPos >= 0) seqPage = seqPos >> 4; }
   if (tk.lv) outLvl = Math.max(outLvl, Math.min(1, Math.max.apply(null, tk.lv) * 1.5));
 }
 // ---- tooltip bar: every element with data-tip explains itself at the bottom ---------------------------
@@ -574,6 +588,7 @@ var TIPS = [
   ['#ribbx', 'RIBBON: pushes the active TWIST modes up while you hold it; with none active, all of them.'], ['#twbar', 'TWIST: click opens the per-voice settings in EDIT.'], ['#alle', 'ALL: overall strength of the active TWIST modes (0-200 %).'],
   ['#joybx', 'MORPH: drag = four states around the centre. Double-click = back to the centre (current sound).'], ['#mSound', 'SOUND: the corners are four sound scenes of the kit.'], ['#mPlay', 'PLAY: the corners turn up FILL, SHATTER, RATCHET and MADNESS.'],
   ['#rec', 'REC: record the joystick movement and play it as a loop.'], ['#recLen', 'Length of the recording in bars.'],
+  ['#seqbx', 'SEQ: click a step = on / off, shift-click = ghost. Drag paints. P1-P4: the four pages of 64 steps.'], ['#seqOn', 'SEQ: the built-in sequencer plays with the host transport.'], ['#styPrev', 'STYLE: previous pattern style (only the pattern changes, the sound stays).'], ['#styNext', 'STYLE: next pattern style (only the pattern changes, the sound stays).'], ['#styDice', 'DICE: a new variation of the style: other ghost notes and other bars that move.'], ['#styName', 'STYLE: open the SEQ page.'],
   ['#patbx', 'PATCH: drag pad onto pad = cable. Click a field: next, right-click: back, drag the bar: amount.'],
   ['#fw', 'FIREWORKS: every voice draws into its field below; only loud hits break out (inverted). Under MASTER everything mixes.'], ['#outc', 'OUT: Ausgangspegel.']
 ];
@@ -642,3 +657,65 @@ function start() {
   });
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', setup); else setup();
+
+// ---- SEQUENCER page -----------------------------------------------------------------------------------
+var demoSeqOn = false;
+function seqOn() { return RG.seq_on ? val('seq_on') > 0.5 : demoSeqOn; }
+function seqStyle() { return SEQ ? SEQ.style : 0; }
+function seqData() {
+  if (SEQ) return SEQ;
+  // browser preview: the demo pattern, repeated over 64 steps
+  SEQ = { steps: DEMO.map(function (d) { var a = []; for (var s = 0; s < 64; s++) a.push(d[s % 16] === 'x' ? 100 : 0); return a; }), len: DEMO.map(function () { return 16; }), swing: 0, style: 0,
+    styles: ['FOUR FLOOR', 'BROKEN 2STEP', 'ELECTRO', 'JUNGLE', 'HALFTIME', 'DUB SPACE', 'POLY 3:4:5', 'TOM MACHINE', 'TRAP ROLLS', 'BOOM BAP', 'AFRO 6', 'DEMBOW', 'BREAKBEAT', 'INDUSTRIAL', 'GLITCH', 'MINIMAL'], morph: [null, null, null, null] };
+  return SEQ;
+}
+function styleLoad(k, variation) { var q = seqData(), n = q.styles.length; k = (k % n + n) % n; if (JB) send({ op: 'style', k: k, var: variation }); else { q.style = k; demoSeqOn = true; } dirty = true; }
+function seqGeom(w, h) { var lx = 18, top = 7, rw = 37, rh = Math.floor((h - top - 2) / NV), cw = (w - lx - rw - 2) / 16; return { lx: lx, top: top, rh: rh, cw: cw, gw: w - lx - rw - 2 }; }
+function drawSeq(p, w, h) {
+  var q = seqData(), g = seqGeom(w, h), r, s, x, y, yy, base = seqPage * 16, playing = seqPos >= 0 && (seqPos >> 4) === seqPage;
+  for (s = 0; s <= 16; s++) { x = Math.round(g.lx + s * g.cw); if (s % 4 === 0) for (y = 1; y < g.top + NV * g.rh; y += 2) p.set(x, y, C.lg); }
+  if (playing) { x = Math.round(g.lx + (seqPos & 15) * g.cw); for (var xx = x + 1; xx < x + g.cw - 1; xx++) { p.set(xx, 1, C.acc); p.set(xx, 2, C.acc); } }
+  for (r = 0; r < NV; r++) {
+    y = g.top + r * g.rh; var L = q.len[r];
+    if (r === sel) for (x = 1; x < g.lx - 2; x++) for (yy = y + 1; yy < y + g.rh - 1; yy++) p.set(x, yy, C.ink);
+    for (s = 0; s < 16; s++) {
+      // a voice shorter than the page loops: its steps repeat there, drawn lighter
+      var st = base + s, rep = st >= L, x1 = Math.round(g.lx + s * g.cw + 1), x2 = Math.round(g.lx + (s + 1) * g.cw - 1), v = q.steps[r][st % L], hot = playing && s === (seqPos & 15);
+      if (rep && v > 0) { for (x = x1; x < x2; x++) for (yy = y + g.rh - 4; yy < y + g.rh - 2; yy++) p.set(x, yy, C.lg); continue; }
+      if (rep) continue;
+      if (v > 0) { var hh = Math.max(2, Math.round((g.rh - 3) * (v >= 120 ? 1 : v >= 80 ? 0.75 : 0.4))); for (x = x1; x < x2; x++) for (yy = y + g.rh - 2 - hh; yy < y + g.rh - 2; yy++) p.set(x, yy, hot ? C.acc : C.ink); }
+      else { for (x = x1; x < x2; x++) p.set(x, y + g.rh - 2, hot ? C.acc : C.lg); }
+    }
+  }
+}
+function seqOverlay() {
+  var d = CV.seqc; if (!d) return; var g = seqGeom(d.w, d.h), html = '';
+  for (var r = 0; r < NV; r++) html += '<span class="modl sqn" data-v="' + r + '" style="top:' + ((g.top + r * g.rh + g.rh / 2) * 2 - 8) + 'px;pointer-events:auto;cursor:pointer">' + voiceName(r).slice(0, 5) + '</span>';
+  html += '<div class="sqside"><div class="sqrow"><span data-pg="0">P1</span><span data-pg="1">P2</span></div><div class="sqrow"><span data-pg="2">P3</span><span data-pg="3">P4</span></div>' +
+    '<span id="sqFollow">FOLLOW</span><span class="v" id="sqLenV">LEN 16</span><div class="sqrow"><span id="sqLenM">-</span><span id="sqLenP">+</span></div>' +
+    '<span class="v" id="sqSwV">SWING 0</span><div class="sqrow"><span id="sqSwM">-</span><span id="sqSwP">+</span></div><span id="sqClr">CLEAR</span></div>';
+  $('seqov').innerHTML = html;
+  Array.prototype.forEach.call($('seqov').querySelectorAll('.sqn'), function (e) { e.onpointerdown = function (ev) { ev.stopPropagation(); sel = +e.dataset.v; dirty = true; }; });
+  Array.prototype.forEach.call($('seqov').querySelectorAll('[data-pg]'), function (e) { e.onclick = function () { var k = +e.dataset.pg; seqFollow = seqPage === k && !seqFollow ? true : false; seqPage = k; dirty = true; }; });
+  $('sqFollow').onclick = function () { seqFollow = !seqFollow; dirty = true; };
+  var setLen = function (d) { var q = seqData(), n = Math.max(1, Math.min(64, q.len[sel] + d)); q.len[sel] = n; send({ op: 'seqlen', voice: sel, len: n }); dirty = true; };
+  $('sqLenM').onclick = function (ev) { setLen(ev.shiftKey ? -16 : -1); }; $('sqLenP').onclick = function (ev) { setLen(ev.shiftKey ? 16 : 1); };
+  var setSw = function (d) { var q = seqData(); q.swing = Math.max(0, Math.min(1, Math.round((q.swing + d) * 20) / 20)); send({ op: 'seqswing', swing: q.swing }); dirty = true; };
+  $('sqSwM').onclick = function () { setSw(-0.05); }; $('sqSwP').onclick = function () { setSw(0.05); };
+  $('sqClr').onclick = function () { var q = seqData(); q.steps.forEach(function (row) { for (var s = 0; s < row.length; s++) row[s] = 0; }); send({ op: 'seqclear' }); dirty = true; };
+}
+function seqOverlayUpdate() {
+  var q = seqData(); if (!$('sqLenV')) return;
+  Array.prototype.forEach.call($('seqov').querySelectorAll('[data-pg]'), function (e) { var k = +e.dataset.pg; e.classList.toggle('on', k === seqPage); e.textContent = 'P' + (k + 1) + (seqPos >= 0 && (seqPos >> 4) === k ? ' •' : ''); });
+  $('sqFollow').classList.toggle('on', seqFollow);
+  $('sqLenV').textContent = 'LEN ' + q.len[sel]; $('sqSwV').textContent = 'SWING ' + Math.round(q.swing * 100);
+  Array.prototype.forEach.call($('seqov').querySelectorAll('.sqn'), function (e) { e.style.color = +e.dataset.v === sel ? '#fff' : ''; e.style.fontWeight = +e.dataset.v === sel ? '700' : ''; });
+}
+function seqPointer(ev) {
+  var d = CV.seqc; if (!d) return; var r = $('seqc').getBoundingClientRect(), x = (ev.clientX - r.left) / scale / 2, y = (ev.clientY - r.top) / scale / 2, g = seqGeom(d.w, d.h);
+  var row = Math.floor((y - g.top) / g.rh), s = Math.floor((x - g.lx) / g.cw); if (row < 0 || row >= NV || s < 0 || s > 15) return;
+  var q = seqData(), st = (seqPage * 16 + s) % q.len[row];
+  if (seqPaint < 0) seqPaint = q.steps[row][st] > 0 ? 0 : (ev.shiftKey ? 48 : 100);
+  if (q.steps[row][st] !== seqPaint) { q.steps[row][st] = seqPaint; send({ op: 'seqstep', voice: row, step: st, vel: seqPaint }); }
+  sel = row; dirty = true;
+}

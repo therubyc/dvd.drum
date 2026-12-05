@@ -148,6 +148,9 @@ canvas{image-rendering:pixelated;display:block}
 .chain .bk{padding:0 3px;border:2px solid var(--ink)}
 .chain .bk.on{background:var(--ink);color:var(--paper)}
 .chain .bk.off{border-style:dotted;opacity:.5}
+.sqside{position:absolute;right:3px;top:3px;bottom:3px;width:66px;display:flex;flex-direction:column;gap:3px;font-size:15px;line-height:1}
+.sqside span{border:2px solid var(--ink);text-align:center;padding:2px 0;cursor:pointer;background:#fff}.sqside span.on{background:var(--ink);color:#fff}.sqside .v{border:0;background:transparent;cursor:default;font-size:14px}
+.sqrow{display:flex;gap:3px}.sqrow span{flex:1}
 .modl{position:absolute;left:4px;font-size:15px;line-height:1;pointer-events:none}
 </style>
 </head>
@@ -165,6 +168,7 @@ canvas{image-rendering:pixelated;display:block}
   <!-- blue top bar: name, kit, demo, out (like the host strip of the family look) -->
   <div class="tbar"><span class="nm">dvd.drum</span><span class="ver">v0.1</span>
     <div class="scr" style="flex-direction:row;align-items:center;width:280px;margin-left:16px"><span class="tabs"><span id="kitPrev">&#9666;</span></span><span style="flex-grow:1;font-size:20px;padding-left:4px;cursor:pointer" id="kitName">01 CLASSIC &#9662;</span><span class="tabs"><span id="kitNext">&#9656;</span></span></div>
+    <div class="scr" id="styBox" style="flex-direction:row;align-items:center;width:330px"><span class="tabs"><span id="seqOn">SEQ</span><span id="styPrev">&#9666;</span></span><span style="flex-grow:1;font-size:20px;padding-left:4px;white-space:nowrap;overflow:hidden" id="styName">FOUR FLOOR</span><span class="tabs"><span id="styNext">&#9656;</span><span id="styDice">DICE</span></span></div>
     <span class="sp"></span>
     <div class="scr" id="demoBox" style="flex-direction:row;align-items:center"><span class="tabs"><span id="demo" class="on">&#9654; DEMO</span></span><span style="font-size:24px;padding:0 8px">122</span><span style="font-size:14px;padding-right:6px">BPM</span></div>
     <span style="display:flex;align-items:center;gap:6px"><span class="silk">out</span><div class="box" style="width:140px;height:20px;background:#e8e8e5"><canvas id="outc"></canvas></div></span>
@@ -199,6 +203,7 @@ canvas{image-rendering:pixelated;display:block}
           <div class="box" id="playbx" style="flex-grow:1;border:0;cursor:crosshair;touch-action:none"><canvas id="play"></canvas><div id="playov" style="position:absolute;left:4px;right:4px;bottom:3px;font-size:14px;line-height:1"></div></div>
         </div>
         <div id="tiles" style="display:contents"></div>
+        <div class="box" id="seqbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;cursor:pointer;touch-action:none"><canvas id="seqc"></canvas><div id="seqov"></div></div>
         <div class="box" id="modbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;cursor:crosshair;touch-action:none"><canvas id="modc"></canvas><div id="modov"></div></div>
         <div class="box" id="twvbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;overflow:hidden;touch-action:none"></div>
         <div class="box" id="patbx" style="display:none;grid-column:2 / 6;grid-row:1 / 3;overflow:hidden;touch-action:none"></div>
