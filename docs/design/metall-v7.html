@@ -354,7 +354,7 @@ function drawStatic() {
   { const y = CT - 26; ob(150, y - 3, 340, 8, 4, K.ink, { flat:true, out:K.m3 }); [118, 502].forEach(x => { ob(x, y + 4, 22, 9, 4, K.m5, { thick:true }); circ(x + 11, y + 8, 2, K.m1); }); }
 
   // Kopfzeile: nur Wortmarke, Orbit-Gravur, Disc-Anzeige
-  logoT(40, CT + 13, 1.15, '#e62b25'); T('drum', 98, CT + 25, 17, 'white', 'i'); T('INSTRUMENTS', 41, CT + 31, 5.5, 'white', 'i');
+  logoT(44, CT + 17.3, 1.0, '#e62b25'); T('drum', 98, CT + 26, 16, 'white', 'i'); T('INSTRUMENTS', 45, CT + 34, 5.5, 'white', 'i');
   glass(448, CT + 12, 120, 17);
   glyph('p5', 460, CT + 20, 5, K.redh); T('001 FERRO', 472, CT + 25, 9, 'white', 'm');
   rect(580, CT + 15, 9, 9, K.ink); rect(581, CT + 16, 7, 7, K.red);
@@ -425,7 +425,7 @@ function drawStatic() {
     glyph('v' + i, col(i) + CW / 2, VP + 82, 6, K.ink); hov(col(i), VP + 19, CW, 18, 'v' + i); hov(col(i) - 3, VP + 40, CW + 6, 31, 'v' + i);
   }
   // Warnstreifen
-  { const x0 = 490, x1 = 592, y0 = CT + 353, y1 = CT + 363; const m = mPoly(oct(x0, y0, x1 - x0, y1 - y0, 4)); fillMask(m, K.m1); each(m, (x, y) => { if ((((x + y) >> 2) & 1) === 0) p(x, y, K.ink); }); bevelSunken(m); }
+  { const x0 = 484, x1 = 580, y0 = CT + 353, y1 = CT + 363; const m = mPoly(oct(x0, y0, x1 - x0, y1 - y0, 4)); fillMask(m, K.m1); each(m, (x, y) => { if ((((x + y) >> 2) & 1) === 0) p(x, y, K.ink); }); bevelSunken(m); }
   { const x = 60, y = CT + 352, w = 96, h = 12; const m = mPoly(oct(x, y, w, h, 4)); fillMask(m, K.m1); bevelSunken(m); for (let i = 0; i < 34; i++) { const wd = hash(i, 3) > .6 ? 2 : 1; rect(x + 4 + i * 2.6, y + 2, wd, 8, K.ink); } }
 }
 function sunkenCircle(cx, cy, r) { for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) { const d = Math.hypot(x + .5, y + .5); if (d > r - 1.2 && d <= r + .2) { p(cx + x, cy + y, (x + y < 0) ? K.m4 : K.white); } } }
@@ -716,8 +716,6 @@ function key(x, y, w, h, act, g, R, pos) {
 function discTop(t, step) {
   const dcx = 320, dcy = CT + 40, R = 128, clip = CT - 27;
   disc(dcx, dcy, R, S.play ? t * 1.2 : 0, clip);
-  ob(dcx - 66, CT - 66, 132, 36, 6, K.white, { flat:true, out:K.ink }); srect(dcx - 62, CT - 64, 124, 3, .3, K.m3);
-  TD('001 / FERRO', dcx, CT - 46, 8, 'ink', 'i', 'center');
   for (let k = 0; k < 16; k++) { const x = 170 + Math.round(k * 19.2), y = CT - 20; ob(x, y, 10, 4, 2, k === step ? K.red : K.m4, { flat:true, out:K.ink }); }
 }
 function drawDynamic() {
