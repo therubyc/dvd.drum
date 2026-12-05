@@ -360,11 +360,11 @@ void MachineVoice::updateDerived()
                 sqInc_[static_cast<size_t> (k)] = (cym ? plates : hats)[static_cast<size_t> (k)] * scale * (1.0f + (static_cast<float> (k) - 2.5f) * spread * 0.05f) / static_cast<float> (sr);
             const float d = norm127 (p[1]), choke = norm127 (p[6]);
             float seconds;
-            classic_ = (! cym && (variant_ == 3 || variant_ == 4)) || (cym && variant_ >= 5);
+            classic_ = (! cym && (variant_ == 3 || variant_ == 4)) || (cym && variant_ >= 3);
             rom_ = type_ == MachineType::Tin;
             romOpen_ = rom_ && variant_ == 1;
             if (classic_ && cym) // classic ride / crash
-                seconds = variant_ == 5 ? 0.8f + d * 2.5f : 1.0f + d * 3.0f;
+                seconds = variant_ == 3 ? 0.8f + d * 2.5f : 1.0f + d * 3.0f;
             else if (classic_) // classic drum-machine hats: short closed, longer open
                 seconds = variant_ == 3 ? 0.025f + d * 0.09f : 0.18f + d * 0.9f;
             else if (rom_)
@@ -373,8 +373,8 @@ void MachineVoice::updateDerived()
                 seconds = variant_ == 0 ? 0.02f + d * 0.12f : variant_ == 1 ? 0.06f + d * 0.25f : 0.2f + d * 1.2f;
             else
             {
-                static constexpr std::array<float, 5> lo { 1.5f, 1.5f, 1.0f, 0.3f, 0.6f }, hi { 4.0f, 5.0f, 3.5f, 1.0f, 2.0f };
-                const auto v = static_cast<size_t> (std::clamp (variant_, 0, 4));
+                static constexpr std::array<float, 3> lo { 1.5f, 1.5f, 0.6f }, hi { 4.0f, 5.0f, 2.0f };
+                const auto v = static_cast<size_t> (std::clamp (variant_, 0, 2));
                 seconds = lo[v] + d * (hi[v] - lo[v]);
             }
             ampCoef_ = decayCoef (seconds * (1.0f - choke * 0.85f), sr);
@@ -398,7 +398,7 @@ void MachineVoice::updateDerived()
             {
                 // two bright bands instead of one, a steeper high-pass, a short noise click on the attack
                 const float centre = cym ? 1.0f : expMap (p[3], 0.7f, 1.4f);
-                const bool crash = cym && variant_ == 6;
+                const bool crash = cym && variant_ == 4;
                 bp_.setCutoff (sr, std::min ((cym ? (crash ? 6000.0f : 5200.0f) : 7200.0f) * centre, static_cast<float> (sr) * 0.45f), cym ? 2.5f : 3.0f);
                 bp2_.setCutoff (sr, std::min ((cym ? (crash ? 9800.0f : 7600.0f) : 10400.0f) * centre, static_cast<float> (sr) * 0.45f), cym ? 2.5f : 3.0f);
                 hp_.setCutoff (sr, cym ? expMap (p[5], 2500.0f, 8000.0f) : expMap (p[2], 4000.0f, 9000.0f), 0.7f);
@@ -409,31 +409,29 @@ void MachineVoice::updateDerived()
                 attackCoef_ = 0.0f;
                 clickCoef_ = decayCoef (0.0025f, sr);
             }
-            bellAmp_ = cym ? norm127 (p[2]) * (variant_ == 4 ? 1.5f : variant_ == 0 ? 0.8f : 0.3f) : 0.0f;
+            bellAmp_ = cym ? norm127 (p[2]) * (variant_ == 2 ? 1.5f : variant_ == 0 ? 0.8f : 0.3f) : 0.0f;
             for (int k = 0; k < 3; ++k)
                 bellInc_[static_cast<size_t> (k)] = 700.0f * scale * std::array<float, 3> { 1.0f, 2.76f, 5.4f }[static_cast<size_t> (k)] / static_cast<float> (sr);
-            bellCoef_ = decayCoef (variant_ == 4 ? 1.5f : 0.6f, sr);
+            bellCoef_ = decayCoef (cym && variant_ == 2 ? 1.5f : 0.6f, sr);
             shimInc_ = cym ? expMap (p[4], 0.5f, 8.0f) / static_cast<float> (sr) : 0.0f;
             shimDepth_ = cym ? norm127 (p[4]) * 0.5f : 0.0f;
-            china_ = cym && variant_ == 2;
+            china_ = false;
             attackCoef_ = (cym && variant_ == 1) ? decayCoef (0.03f, sr) : 0.0f;
             const float drive = norm127 (p[7]);
             driveK_ = 1.0f + drive * drive * drive * 10.0f;
             driveNorm_ = 1.0f / softSat (driveK_);
-            metalGain_ = cym ? (variant_ == 2 ? 1.4f : 2.6f) : 1.8f;
+            metalGain_ = cym ? 2.6f : 1.8f;
             cymNew_ = cym && ! classic_;
             if (cymNew_)
             {
                 // each cymbal its own recipe: pitch, ring products, noise, body band, wash band, which part rings longer
                 struct R { float scale, ring, noise, bodyHz, bodyQ, washHz, washQ, bodyLen, washLen, bloom, click, gb, gw; };
-                static constexpr std::array<R, 5> recipes { {
+                static constexpr std::array<R, 3> recipes { {
                     { 0.90f, 0.20f, 0.20f, 3400.0f, 1.4f,  8500.0f, 0.9f, 1.00f, 0.40f, 0.000f, 1.00f, 1.05f, 0.6f }, // RIDE: ping + stick, the wash fades first
                     { 0.95f, 0.60f, 0.55f, 3900.0f, 0.7f, 10500.0f, 0.6f, 0.70f, 1.00f, 0.020f, 0.00f, 1.4f, 2.6f }, // CRASH: broad, blooms, bright tail
-                    { 0.72f, 1.00f, 0.35f, 2300.0f, 1.8f,  6200.0f, 1.1f, 1.00f, 0.45f, 0.000f, 0.35f, 1.25f, 0.55f }, // CHINA: trashy mids, ring-modulated
-                    { 1.40f, 0.50f, 0.60f, 5600.0f, 0.8f, 12500.0f, 0.6f, 0.55f, 1.00f, 0.004f, 0.25f, 1.2f, 2.6f }, // SPLASH: small, fast, very bright
                     { 1.00f, 0.10f, 0.10f, 3000.0f, 2.0f,  8000.0f, 1.2f, 1.00f, 0.30f, 0.000f, 0.60f, 1.0f, 0.4f }, // BELL: the bell carries it
                 } };
-                const auto& rc = recipes[static_cast<size_t> (std::clamp (variant_, 0, 4))];
+                const auto& rc = recipes[static_cast<size_t> (std::clamp (variant_, 0, 2))];
                 for (int k = 0; k < 6; ++k)
                     sqInc_[static_cast<size_t> (k)] *= rc.scale;
                 cymRing_ = rc.ring;

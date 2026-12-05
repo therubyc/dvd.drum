@@ -25,7 +25,7 @@ function rS(p, x0, y0, w, h, c, pat) {
   } for (var y = Math.round(y0); y < y0 + h; y++) for (var x = Math.round(x0); x < x0 + w; x++) if (!pat || (pat === 1 ? (x + y) % 2 === 0 : pat === 2 ? (x - y) % 3 === 0 : (x % 2 === 0 && y % 2 === 0))) p.set(x, y, c); }
 function rO(p, x0, y0, w, h, c, th) { for (var k = 0; k < (th || 1); k++) p.frame(Math.round(x0) + k, Math.round(y0) + k, Math.round(w) - 2 * k, Math.round(h) - 2 * k, c); }
 function cO(p, cx, cy, r, c, th, dash) { if (RING) { for (var kk = 0; kk < (th || 1); kk++) ell(p, cx, cy, r - kk, (r - kk) * 0.62, c, dash); return; } for (var k = 0; k < (th || 1); k++) ell(p, cx, cy, r - k, r - k, c, dash); }
-function decayVis(v) { var d = v.q[1]; if (v.m === 'CYM') return v.type === 'CHINA' ? 0.25 + d * 0.45 : v.type === 'CRASH' ? 0.6 + d * 1.2 : 0.5 + d * 1.0; return decayT(v); }
+function decayVis(v) { var d = v.q[1]; if (v.m === 'CYM') return v.type === 'CRASH' ? 0.6 + d * 1.2 : 0.5 + d * 1.0; return decayT(v); }
 
 function art2(p, v, age, ox, oy, W, H, t, big) {
   var K = C.ink, G = C.dim, L = C.lg, R = C.acc, ID = hx(IDCOL[v.m] || '#000000'), q = v.q;

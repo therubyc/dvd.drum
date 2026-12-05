@@ -486,11 +486,11 @@ int main()
         const auto k = renderVoice ([] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::DeepKick); p.variant = 5; }, 1.0);
         const double early = zeroCrossingHz (k.l, 0, 1200), late = zeroCrossingHz (k.l, 4800, 9600);
         check (early > late * 1.3 && late > 30.0 && late < 120.0, "DEEP CL: fast pitch drop (" + std::to_string (early) + " -> " + std::to_string (late) + " Hz)");
-        for (int v : { 5, 6 })
+        for (int v : { 3, 4 })
         {
             const auto c = renderVoice ([v] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Cym); p.variant = v; }, 2.0);
             bool fin = true; for (float x : c.l) fin = fin && std::isfinite (x);
-            check (fin && peakAbs (c.l) < 1.5f && rms (c.l, 24000, 48000) > 1.0e-3, std::string ("CYM ") + (v == 5 ? "CL RIDE" : "CL CRASH") + " rings and stays in range");
+            check (fin && peakAbs (c.l) < 1.5f && rms (c.l, 24000, 48000) > 1.0e-3, std::string ("CYM ") + (v == 3 ? "CL RIDE" : "CL CRASH") + " rings and stays in range");
         }
     }
 
@@ -547,9 +547,10 @@ int main()
             for (size_t i = 0; i < 9600 && i < x.size(); ++i) { const double yy = c * (y + x[i] - xp); xp = x[i]; y = yy; eh += y * y; et += static_cast<double> (x[i]) * x[i]; }
             return eh / (et + 1e-12); };
         auto run = [] (int variant) { return renderVoice ([variant] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Cym); p.variant = variant; }, 2.0); };
-        const auto ride = run (0), crash = run (1), splash = run (3);
+        const auto ride = run (0), crash = run (1);
+        const auto splash = renderVoice ([] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Cym); p.variant = 1; dvd::setParamByName (p, "chok", 110.0f); dvd::setParamByName (p, "ptch", 90.0f); }, 2.0);
         check (hiShare (crash.l) > 2.0 * hiShare (ride.l), "CYM: CRASH is brighter than RIDE (" + std::to_string (hiShare (crash.l)) + " vs " + std::to_string (hiShare (ride.l)) + ")");
-        check (rms (splash.l, 48000, 72000) < 0.2 * rms (crash.l, 48000, 72000), "CYM: SPLASH is gone when the CRASH still rings");
+        check (rms (splash.l, 48000, 72000) < 0.2 * rms (crash.l, 48000, 72000), "CYM: a choked, high CRASH (splash) is gone when the CRASH still rings");
         check (peakAbs (ride.l) < 1.5f && peakAbs (crash.l) < 1.5f, "CYM: levels stay in range");
     }
 
