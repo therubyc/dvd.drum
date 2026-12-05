@@ -187,7 +187,8 @@ const metalFace = (x0, y0) => (i, j) => { const r = Math.abs(n1(y0 + j)); return
 
 // ---- Layout -------------------------------------------------------------------------------
 const MX = 58, CW = 33, PITCH = 45, PHH = 214;
-const col = i => MX + PITCH * i;
+// four equal bank sections of 143 px inside the voice panel (34..606); each group of three sits in the middle of its section
+const col = i => 44 + 143 * ((i / 3) | 0) + PITCH * (i % 3);
 const LP = { x:44, w:143 }, CP = { x:191, w:262 }, RP = { x:457, w:139 };   // links: Fader + Knopf, rechts: Energie + Joystick
 const SGX = 199, SGW = 246, SGH = 126;
 const EYE = 112;
@@ -408,7 +409,7 @@ function drawStatic() {
   glass(SGX, PT + 18, SGW, SGH, 8, false);
   hov(SGX, PT + 18, SGW, SGH, 'scr');
   // Tasten in Mulden
-  PGG.forEach((g, i) => { const x = SGX + i * 39 + (i >= 3 ? 12 : 0), y = PT + 167; well(x - 2, y - 2, 40, 19, 8); hov(x, y, 36, 14, g); });
+  PGG.forEach((g, i) => { const x = SGX + 1 + i * 39 + (i >= 3 ? 13 : 0), y = PT + 167; well(x - 2, y - 2, 40, 19, 8); hov(x, y, 36, 14, g); });
   { let x = SGX + 28; [['prev', 58], ['next', 58], ['shft', 58]].forEach(([n, w]) => { const y = PT + 188; well(x - 2, y - 2, w + 4, 19, 8); hov(x, y, w, 14, n); x += w + 8; }); }
 
   // VOICES
@@ -417,7 +418,7 @@ function drawStatic() {
     const x0 = col(b * 3) - 3, x1 = col(b * 3 + 2) + CW + 3, y = VP + 11, mx = (x0 + x1) / 2;
     line(x0, y + 3, x0, y, K.ink); line(x0, y, mx - 9, y, K.ink); line(mx + 9, y, x1, y, K.ink); line(x1, y, x1, y + 3, K.ink);
     ob(mx - 8, y - 4, 16, 9, 4, K.ink, { flat:true }); ob(mx - 6, y - 2, 12, 5, 2, BANK[b], { flat:true, noout:true });
-    if (b) { const x = x0 - 6; line(x, VP + 16, x, VP + 90, K.m4); line(x + 1, VP + 16, x + 1, VP + 90, K.white); }
+    if (b) { const x = col(b * 3) - 11; line(x, VP + 16, x, VP + 90, K.m4); line(x + 1, VP + 16, x + 1, VP + 90, K.white); }
   }
   for (let i = 0; i < 12; i++) {
     glass(col(i), VP + 19, CW, 18, 6);
