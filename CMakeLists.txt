@@ -18,7 +18,8 @@ add_library(dvd_dsp STATIC
     dsp/src/Chain.cpp
     dsp/src/Engine.cpp
     dsp/src/Fx.cpp
-    dsp/src/Master.cpp)
+    dsp/src/Master.cpp
+    dsp/src/Sequencer.cpp)
 target_include_directories(dvd_dsp PUBLIC dsp/include)
 set_target_properties(dvd_dsp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)

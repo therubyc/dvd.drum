@@ -1,6 +1,7 @@
 // Minimal DSP tests, no framework needed. Run: ctest, or ./dvd-tests
 
 #include "dvd/Engine.h"
+#include "dvd/Sequencer.h"
 
 #include <cmath>
 #include <cstdio>
@@ -552,6 +553,32 @@ int main()
         check (hiShare (crash.l) > 2.0 * hiShare (ride.l), "CYM: CRASH is brighter than RIDE (" + std::to_string (hiShare (crash.l)) + " vs " + std::to_string (hiShare (ride.l)) + ")");
         check (rms (splash.l, 48000, 72000) < 0.2 * rms (crash.l, 48000, 72000), "CYM: a choked, high CRASH (splash) is gone when the CRASH still rings");
         check (peakAbs (ride.l) < 1.5f && peakAbs (crash.l) < 1.5f, "CYM: levels stay in range");
+    }
+
+    {
+        // SEQUENCER styles: every style plays, lengths stay in 1..64, the morph moves leave some bars still
+        bool allPlay = true, lensOk = true, stillAndMoving = true, namesOk = true;
+        for (int k = 0; k < dvd::kNumStyles; ++k)
+        {
+            const auto pat = dvd::makeStyle (k);
+            int hits = 0, moving = 0;
+            for (int v = 0; v < dvd::kNumVoices; ++v)
+            {
+                lensOk = lensOk && pat.len[static_cast<size_t> (v)] >= 1 && pat.len[static_cast<size_t> (v)] <= dvd::kMaxSteps;
+                for (int st = 0; st < pat.len[static_cast<size_t> (v)]; ++st) hits += pat.vel[static_cast<size_t> (v)][static_cast<size_t> (st)] > 0 ? 1 : 0;
+            }
+            for (bool b : pat.morphOn) moving += b ? 1 : 0;
+            allPlay = allPlay && hits >= 8;
+            stillAndMoving = stillAndMoving && moving >= 1 && moving <= 3;
+            namesOk = namesOk && std::string (dvd::styleName (k)).size() > 2;
+        }
+        check (allPlay && namesOk, "SEQ: every style has hits and a name");
+        check (lensOk, "SEQ: voice lengths stay within 1..64");
+        check (stillAndMoving, "SEQ: each style moves the joystick in some bars and leaves others still");
+        const auto a = dvd::makeStyle (1, 0), b = dvd::makeStyle (1, 7);
+        check (a.vel != b.vel || a.morphOn != b.morphOn, "SEQ: a variation changes details");
+        const auto poly = dvd::makeStyle (6);
+        check (dvd::stepAt (poly, 0, 7) == 1 && dvd::stepAt (poly, 0, -1) == 2, "SEQ: a voice loops over its own length");
     }
 
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);

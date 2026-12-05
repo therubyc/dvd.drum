@@ -34,6 +34,8 @@ DvdDrumProcessor::DvdDrumProcessor()
     for (size_t i = 0; i < kMasterIds.size(); ++i)
         masterPtrs[i] = state.getRawParameterValue (kMasterIds[i]);
     oscEnabled = state.getRawParameterValue (kOscEnabledId);
+    seqOn = state.getRawParameterValue ("seq_on");
+    setPattern (dvd::makeStyle (0)); // a pattern is ready; the sequencer stays off until seq_on
     for (int k = 0; k < 6; ++k)
     {
         twOn[static_cast<size_t> (k)] = state.getRawParameterValue ("tw_on" + juce::String (k + 1));
@@ -160,6 +162,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayo
     }
 
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kOscEnabledId, 1 }, "OSC Out", false));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "seq_on", 1 }, "Sequencer", false));
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { kOscPortId, 1 }, "OSC Port", 1024, 65535, 7000));
 
     return layout;
@@ -249,10 +252,14 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 
     double bpm = 120.0;
+    bool hostPlaying = true; // without a host transport (standalone) the sequencer runs on its own clock
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
+        {
             if (auto b = pos->getBpm())
                 bpm = juce::jlimit (30.0, 300.0, *b);
+            hostPlaying = pos->getIsPlaying();
+        }
     sixteenth = sampleRateHz * 60.0 / bpm / 4.0;
     // bar position in sixteenths at block start (4/4): from the host if it knows, else from our own clock
     barStart = static_cast<double> (sampleClock) / sixteenth;
@@ -289,6 +296,29 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             evs[static_cast<size_t> (numEvs++)] = { juce::jmax (0, pos), rv, rollVel.load(), false, 0.0f };
         }
     }
+    // SEQUENCER: every sixteenth in this block, the off-beats pushed late by the swing
+    if (seqOn != nullptr && seqOn->load() > 0.5f && hostPlaying)
+    {
+        const double end = barStart + static_cast<double> (numSamples) / sixteenth, sw = 0.5 * static_cast<double> (seqSwing.load());
+        for (auto k = static_cast<int64_t> (std::floor (barStart)) - 1; k <= static_cast<int64_t> (std::ceil (end)); ++k)
+        {
+            const double at = static_cast<double> (k) + (((k % 2) + 2) % 2 == 1 ? sw : 0.0);
+            if (at < barStart || at >= end)
+                continue;
+            const int pos = juce::jlimit (0, numSamples - 1, static_cast<int> ((at - barStart) * sixteenth));
+            for (int v = 0; v < dvd::kNumVoices && numEvs < static_cast<int> (evs.size()); ++v)
+            {
+                const int n = juce::jlimit (1, dvd::kMaxSteps, seqLen[static_cast<size_t> (v)].load (std::memory_order_relaxed));
+                const auto vel = seqVel[static_cast<size_t> (v)][static_cast<size_t> (((k % n) + n) % n)].load (std::memory_order_relaxed);
+                if (vel > 0)
+                    evs[static_cast<size_t> (numEvs++)] = { pos, v, static_cast<float> (vel) / 127.0f, true, 0.0f };
+            }
+        }
+        const auto now = static_cast<int64_t> (std::floor (barStart));
+        seqStep.store (static_cast<int> (((now % dvd::kMaxSteps) + dvd::kMaxSteps) % dvd::kMaxSteps), std::memory_order_relaxed);
+    }
+    else
+        seqStep.store (-1, std::memory_order_relaxed);
     for (const auto metadata : midi)
     {
         const auto message = metadata.getMessage();
@@ -641,6 +671,23 @@ void DvdDrumProcessor::getStateInformation (juce::MemoryBlock& destData)
         }
     tree.removeChild (tree.getChildWithName ("SAMPLES"), nullptr);
     tree.appendChild (smpTree, nullptr);
+    juce::ValueTree seqTree ("SEQ"); // SEQUENCER: steps (hex velocity), lengths, swing, style and MORPH moves
+    {
+        const auto pat = getPattern();
+        juce::String hex, lens;
+        for (const auto& row : pat.vel) for (auto v : row) hex << juce::String::toHexString (static_cast<int> (v)).paddedLeft ('0', 2);
+        for (int n : pat.len) lens << juce::String (n) << " ";
+        juce::StringArray mv;
+        for (int b = 0; b < 4; ++b) { mv.add (pat.morphOn[static_cast<size_t> (b)] ? "1" : "0"); for (const auto& m : pat.morph[static_cast<size_t> (b)]) { mv.add (juce::String (m[0], 3)); mv.add (juce::String (m[1], 3)); } }
+        seqTree.setProperty ("steps", hex, nullptr);
+        seqTree.setProperty ("len", lens.trim(), nullptr);
+        seqTree.setProperty ("swing", pat.swing, nullptr);
+        seqTree.setProperty ("style", seqStyle, nullptr);
+        seqTree.setProperty ("variation", static_cast<juce::int64> (seqVariation), nullptr);
+        seqTree.setProperty ("morph", mv.joinIntoString (" "), nullptr);
+    }
+    tree.removeChild (tree.getChildWithName ("SEQ"), nullptr);
+    tree.appendChild (seqTree, nullptr);
     if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -676,8 +723,76 @@ void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
                     loadSample (static_cast<int> (e.getProperty ("voice")), mb.getData(), mb.getSize(), e.getProperty ("name").toString());
             }
             tree.removeChild (smpTree, nullptr);
+            const auto seqTree = tree.getChildWithName ("SEQ");
+            if (seqTree.isValid())
+            {
+                dvd::Pattern pat;
+                const auto hex = seqTree.getProperty ("steps").toString();
+                if (hex.length() == dvd::kNumVoices * dvd::kMaxSteps * 2)
+                    for (int i = 0; i < dvd::kNumVoices * dvd::kMaxSteps; ++i)
+                        pat.vel[static_cast<size_t> (i / dvd::kMaxSteps)][static_cast<size_t> (i % dvd::kMaxSteps)] = static_cast<uint8_t> (hex.substring (i * 2, i * 2 + 2).getHexValue32());
+                juce::StringArray lens; lens.addTokens (seqTree.getProperty ("len").toString(), " ", "");
+                for (int v = 0; v < dvd::kNumVoices && v < lens.size(); ++v) pat.len[static_cast<size_t> (v)] = juce::jlimit (1, dvd::kMaxSteps, lens[v].getIntValue());
+                pat.swing = static_cast<float> (seqTree.getProperty ("swing", 0.0));
+                juce::StringArray mv; mv.addTokens (seqTree.getProperty ("morph").toString(), " ", "");
+                if (mv.size() == 4 * 33)
+                    for (int b = 0, i = 0; b < 4; ++b) { pat.morphOn[static_cast<size_t> (b)] = mv[i++] == "1"; for (auto& m : pat.morph[static_cast<size_t> (b)]) { m[0] = mv[i++].getFloatValue(); m[1] = mv[i++].getFloatValue(); } }
+                setPattern (pat);
+                seqStyle = static_cast<int> (seqTree.getProperty ("style", 0));
+                seqVariation = static_cast<uint32_t> (static_cast<juce::int64> (seqTree.getProperty ("variation", 0)));
+            }
+            tree.removeChild (seqTree, nullptr);
             state.replaceState (tree);
         }
+}
+
+void DvdDrumProcessor::setSeqStep (int voice, int step, int vel)
+{
+    if (voice >= 0 && voice < dvd::kNumVoices && step >= 0 && step < dvd::kMaxSteps)
+        seqVel[static_cast<size_t> (voice)][static_cast<size_t> (step)].store (static_cast<uint8_t> (juce::jlimit (0, 127, vel)));
+}
+
+void DvdDrumProcessor::setSeqLength (int voice, int len)
+{
+    if (voice >= 0 && voice < dvd::kNumVoices)
+        seqLen[static_cast<size_t> (voice)].store (juce::jlimit (1, dvd::kMaxSteps, len));
+}
+
+void DvdDrumProcessor::setPattern (const dvd::Pattern& p)
+{
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        for (int s = 0; s < dvd::kMaxSteps; ++s)
+            seqVel[static_cast<size_t> (v)][static_cast<size_t> (s)].store (p.vel[static_cast<size_t> (v)][static_cast<size_t> (s)]);
+        setSeqLength (v, p.len[static_cast<size_t> (v)]);
+    }
+    setSeqSwing (p.swing);
+    seqMorphOn = p.morphOn;
+    seqMorph = p.morph;
+}
+
+dvd::Pattern DvdDrumProcessor::getPattern() const
+{
+    dvd::Pattern p;
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        for (int s = 0; s < dvd::kMaxSteps; ++s)
+            p.vel[static_cast<size_t> (v)][static_cast<size_t> (s)] = seqVel[static_cast<size_t> (v)][static_cast<size_t> (s)].load();
+        p.len[static_cast<size_t> (v)] = seqLen[static_cast<size_t> (v)].load();
+    }
+    p.swing = seqSwing.load();
+    p.morphOn = seqMorphOn;
+    p.morph = seqMorph;
+    return p;
+}
+
+void DvdDrumProcessor::loadStyle (int index, uint32_t variation)
+{
+    seqStyle = ((index % dvd::kNumStyles) + dvd::kNumStyles) % dvd::kNumStyles;
+    seqVariation = variation;
+    setPattern (dvd::makeStyle (seqStyle, variation));
+    if (auto* p = state.getParameter ("seq_on"))
+        p->setValueNotifyingHost (1.0f);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

@@ -2,6 +2,7 @@
 
 #include "OscBridge.h"
 #include "dvd/Engine.h"
+#include "dvd/Sequencer.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -62,6 +63,20 @@ public:
     /** Loads a kit: all voices, PATCH links and TWIST settings. */
     void loadKit (int index);
 
+    /** SEQUENCER (any thread for the setters; the audio thread reads the steps lock-free).
+        Plays while the host transport runs (or always without a host) and seq_on is set. */
+    void setSeqStep (int voice, int step, int vel);
+    void setSeqLength (int voice, int len);
+    void setSeqSwing (float swing) { seqSwing.store (juce::jlimit (0.0f, 1.0f, swing)); }
+    void setPattern (const dvd::Pattern& p);
+    dvd::Pattern getPattern() const;
+    /** Loads one of the styles: steps, lengths, swing and the 4-bar MORPH moves; switches the sequencer on. Message thread. */
+    void loadStyle (int index, uint32_t variation = 0);
+    int styleIndex() const { return seqStyle; }
+    uint32_t styleVariation() const { return seqVariation; }
+    /** The step under the playhead (absolute sixteenth modulo 64), -1 while the sequencer is stopped. */
+    int seqPosition() const { return seqStep.load (std::memory_order_relaxed); }
+
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void pullParameters();
@@ -107,6 +122,15 @@ private:
     std::array<std::array<float, 8>, dvd::kNumVoices> modOffset {}; // current per-voice offsets, 0..127 units
     juce::SpinLock modLock;
     void applyVoice (int voice); // pushes one voice's parameters (plus MOD offsets) to the engine
+    std::array<std::array<std::atomic<uint8_t>, dvd::kMaxSteps>, dvd::kNumVoices> seqVel {};
+    std::array<std::atomic<int>, dvd::kNumVoices> seqLen {};
+    std::atomic<float> seqSwing { 0.0f };
+    std::atomic<int> seqStep { -1 };
+    std::atomic<float>* seqOn = nullptr;
+    int seqStyle = 0;
+    uint32_t seqVariation = 0;
+    std::array<bool, 4> seqMorphOn {};
+    std::array<std::array<std::array<float, 2>, 16>, 4> seqMorph {};
     std::atomic<int> rollVoice { -1 };
     std::atomic<float> rollDiv { 1.0f }, rollVel { 0.7f };
 

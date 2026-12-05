@@ -87,8 +87,8 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 13 + 6 + 6 + 2 * dvd::kNumVoices + 2 + 4 * dvd::kNumLinks,
-           "parameter count matches 12 voices + master + twist + patch + OSC settings");
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 13 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 4 * dvd::kNumLinks,
+           "parameter count matches 12 voices + master + twist + patch + OSC + sequencer");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
     renderPeak (p, -1, 200); // let voice 1 ring out (~2 s)
@@ -258,6 +258,32 @@ int main (int argc, char** argv)
     check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_on3")->load() < 0.5f,
            "kit CLASSIC clears links and TWIST");
     p.releaseResources();
+    // SEQUENCER: plays the steps on its own clock (no host here), loops each voice over its length, saves with the project
+    {
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.prepareToPlay (48000.0, 512);
+        dvd::Pattern pat;
+        pat.vel[0][0] = 127; pat.vel[0][4] = 100; pat.len[0] = 8;
+        pat.vel[2][3] = 90; pat.len[2] = 16;
+        q.setPattern (pat);
+        check (renderPeak (q, -1, 20) == 0.0f && q.seqPosition() == -1, "SEQ: silent while seq_on is off");
+        q.getState().getParameter ("seq_on")->setValueNotifyingHost (1.0f);
+        const auto k0 = q.hitCount (0), s0 = q.hitCount (2);
+        renderPeak (q, -1, 188); // 188 * 512 = 96256 samples = 16 sixteenths at 120 bpm (+ a little)
+        check (q.hitCount (0) - k0 == 4 && q.hitCount (2) - s0 == 1, (std::string ("SEQ: steps play on the sixteenth grid, each voice loops over its length (")
+               + std::to_string (q.hitCount (0) - k0) + ", " + std::to_string (q.hitCount (2) - s0) + ")").c_str());
+        check (q.seqPosition() >= 0, "SEQ: the playhead position is reported while running");
+        q.setSeqStep (5, 9, 64);
+        juce::MemoryBlock blk; q.getStateInformation (blk);
+        DvdDrumProcessor r;
+        r.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        const auto back = r.getPattern();
+        check (back.vel[5][9] == 64 && back.len[0] == 8 && back.vel[0][4] == 100, "SEQ: steps and lengths are saved with the project");
+        r.loadStyle (6);
+        check (r.getState().getParameter ("seq_on")->getValue() > 0.5f && r.getPattern().len[0] == 3 && r.styleIndex() == 6, "SEQ: loading a style switches the sequencer on");
+    }
+
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }
