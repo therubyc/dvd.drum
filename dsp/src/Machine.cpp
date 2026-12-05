@@ -421,6 +421,38 @@ void MachineVoice::updateDerived()
             driveK_ = 1.0f + drive * drive * drive * 10.0f;
             driveNorm_ = 1.0f / softSat (driveK_);
             metalGain_ = cym ? (variant_ == 2 ? 1.4f : 2.6f) : 1.8f;
+            cymNew_ = cym && ! classic_;
+            if (cymNew_)
+            {
+                // each cymbal its own recipe: pitch, ring products, noise, body band, wash band, which part rings longer
+                struct R { float scale, ring, noise, bodyHz, bodyQ, washHz, washQ, bodyLen, washLen, bloom, click, gb, gw; };
+                static constexpr std::array<R, 5> recipes { {
+                    { 0.90f, 0.20f, 0.20f, 3400.0f, 1.4f,  8500.0f, 0.9f, 1.00f, 0.40f, 0.000f, 1.00f, 1.05f, 0.6f }, // RIDE: ping + stick, the wash fades first
+                    { 0.95f, 0.60f, 0.55f, 3900.0f, 0.7f, 10500.0f, 0.6f, 0.70f, 1.00f, 0.020f, 0.00f, 1.4f, 2.6f }, // CRASH: broad, blooms, bright tail
+                    { 0.72f, 1.00f, 0.35f, 2300.0f, 1.8f,  6200.0f, 1.1f, 1.00f, 0.45f, 0.000f, 0.35f, 1.25f, 0.55f }, // CHINA: trashy mids, ring-modulated
+                    { 1.40f, 0.50f, 0.60f, 5600.0f, 0.8f, 12500.0f, 0.6f, 0.55f, 1.00f, 0.004f, 0.25f, 1.2f, 2.6f }, // SPLASH: small, fast, very bright
+                    { 1.00f, 0.10f, 0.10f, 3000.0f, 2.0f,  8000.0f, 1.2f, 1.00f, 0.30f, 0.000f, 0.60f, 1.0f, 0.4f }, // BELL: the bell carries it
+                } };
+                const auto& rc = recipes[static_cast<size_t> (std::clamp (variant_, 0, 4))];
+                for (int k = 0; k < 6; ++k)
+                    sqInc_[static_cast<size_t> (k)] *= rc.scale;
+                cymRing_ = rc.ring;
+                cymNoise_ = rc.noise;
+                cymClick_ = rc.click;
+                const float tone = expMap (p[5], 0.75f, 1.35f); // TONE moves both bands
+                bp_.setCutoff (sr, std::min (rc.bodyHz * tone, static_cast<float> (sr) * 0.45f), rc.bodyQ);
+                bp2_.setCutoff (sr, std::min (rc.washHz * tone, static_cast<float> (sr) * 0.45f), rc.washQ);
+                hp_.setCutoff (sr, 1200.0f * tone, 0.7f);
+                const float len = seconds * (1.0f - choke * 0.85f);
+                coefB_ = decayCoef (len * rc.bodyLen, sr);
+                coefW_ = decayCoef (len * rc.washLen, sr);
+                gainB_ = rc.gb;
+                gainW_ = rc.gw;
+                attackCoef_ = rc.bloom > 0.0f ? decayCoef (rc.bloom, sr) : 0.0f;
+                clickCoef_ = decayCoef (0.004f, sr);
+                for (int k = 0; k < 3; ++k)
+                    bellInc_[static_cast<size_t> (k)] *= rc.scale;
+            }
             break;
         }
 
@@ -492,6 +524,7 @@ void MachineVoice::trigger (float velocity, float semitones)
     pitchMul_ = std::exp2 (clampf (semitones, -48.0f, 48.0f) * (1.0f / 12.0f));
     active_ = true;
     amp_ = velocity_;
+    envB_ = envW_ = velocity_;
     phase_ = 0.0;
     pitchEnv_ = 1.0f;
     noiseEnv_ = 1.0f;
@@ -860,6 +893,54 @@ float MachineVoice::process()
                 shimPhase_ += shimInc_;
                 shimPhase_ -= std::floor (shimPhase_);
                 x *= 1.0f - shimDepth_ * (0.5f + 0.5f * std::sin (kTwoPi * shimPhase_));
+            }
+            if (cymNew_)
+            {
+                // ring products of the plate pairs: the clangy sidebands
+                float ring = 0.0f;
+                for (int k = 0; k < 3; ++k)
+                    ring += (sqPhase_[static_cast<size_t> (k)] < 0.5 ? 1.0f : -1.0f) * (sqPhase_[static_cast<size_t> (k + 3)] < 0.5 ? 1.0f : -1.0f);
+                float src = (1.0f - cymRing_) * sq + cymRing_ * ring * (1.0f / 3.0f);
+                src = (1.0f - cymNoise_) * src + cymNoise_ * n;
+                if (china_)
+                    src = 0.6f * src + 0.6f * sq * (n > 0.0f ? 1.0f : -1.0f);
+                if (shimDepth_ > 0.0f)
+                {
+                    shimPhase_ += shimInc_;
+                    shimPhase_ -= std::floor (shimPhase_);
+                    src *= 1.0f - shimDepth_ * (0.5f + 0.5f * std::sin (kTwoPi * shimPhase_));
+                }
+                float l1, b1, h1, l2, b2, h2;
+                bp_.tick (src, l1, b1, h1);
+                bp2_.tick (src + n * clickEnv_ * cymClick_, l2, b2, h2);
+                float bloom = 1.0f;
+                if (attackCoef_ > 0.0f)
+                {
+                    attackEnv_ = 1.0f - (1.0f - attackEnv_) * attackCoef_;
+                    bloom = attackEnv_;
+                }
+                float out = hp_.highpass (b1 * gainB_ * envB_ + b2 * gainW_ * envW_ * bloom) + n * clickEnv_ * cymClick_ * 0.2f * envB_;
+                clickEnv_ *= clickCoef_;
+                if (bellAmp_ > 0.0f)
+                {
+                    float bell = 0.0f;
+                    for (int k = 0; k < 3; ++k)
+                    {
+                        auto& ph = bellPhase_[static_cast<size_t> (k)];
+                        ph += bellInc_[static_cast<size_t> (k)] * pitchMul_ * fmMul_;
+                        ph -= std::floor (ph);
+                        bell += std::sin (kTwoPi * static_cast<float> (ph)) / static_cast<float> (k + 1);
+                    }
+                    out += bell * bellAmp_ * bellEnv_ * 0.5f * envB_;
+                    bellEnv_ *= bellCoef_;
+                }
+                y = softSat (driveK_ * out) * driveNorm_;
+                envB_ *= coefB_;
+                envW_ *= coefW_;
+                amp_ = std::max (envB_, envW_);
+                if (amp_ < kSilence)
+                    active_ = false;
+                break;
             }
             float l, b, h;
             bp_.tick (x, l, b, h);

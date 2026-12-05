@@ -1,3 +1,4 @@
+#include <string>
 #include "dvd/Params.h"
 
 #include "dvd/Common.h"
@@ -520,6 +521,73 @@ Kit makeKit (int index)
             twist ({ false, true, false, false, true, true }, { 3, 4, 3, 3, 2, 3 });
             kit.masterMode = 8;
             break;
+    }
+    // cymbals: every kit gets its own ride / crash / third cymbal instead of the defaults
+    struct CymSet { const char* kit; int voice, variant; std::initializer_list<std::pair<const char*, float>> values; };
+    static const CymSet cymbals[] {
+        { "MODULAR SWAMP", 10, 0, { { "ptch", 54 }, { "dec", 80 }, { "bell", 70 }, { "shim", 20 } } },
+        { "MODULAR SWAMP", 11, 1, { { "ptch", 58 }, { "dec", 110 }, { "tone", 70 }, { "shim", 70 } } },
+        { "MODULAR SWAMP", 12, 2, { { "ptch", 50 }, { "dec", 60 } } },
+        { "CIRCUIT LAB", 10, 4, { { "ptch", 80 }, { "dec", 60 }, { "bell", 110 } } },
+        { "CIRCUIT LAB", 11, 3, { { "ptch", 76 }, { "dec", 70 }, { "tone", 100 } } },
+        { "CIRCUIT LAB", 12, 2, { { "ptch", 40 }, { "dec", 40 }, { "tone", 60 } } },
+        { "DEEP TECHNO", 10, 0, { { "ptch", 70 }, { "dec", 50 }, { "bell", 30 }, { "tone", 100 }, { "sprd", 20 } } },
+        { "DEEP TECHNO", 11, 1, { { "ptch", 60 }, { "dec", 127 }, { "shim", 90 }, { "tone", 60 } } },
+        { "DEEP TECHNO", 12, 3, { { "ptch", 72 }, { "dec", 50 } } },
+        { "ELECTRO 82", 10, 5, { { "dec", 60 } } },
+        { "ELECTRO 82", 11, 6, { { "dec", 90 } } },
+        { "ELECTRO 82", 12, 2, { { "ptch", 70 }, { "dec", 50 } } },
+        { "BIT CRUSH", 10, 0, { { "ptch", 80 }, { "dec", 40 }, { "bell", 90 }, { "tone", 110 } } },
+        { "BIT CRUSH", 11, 3, { { "ptch", 90 }, { "dec", 90 } } },
+        { "METAL WORKS", 10, 4, { { "ptch", 58 }, { "dec", 90 }, { "bell", 127 } } },
+        { "METAL WORKS", 11, 1, { { "ptch", 44 }, { "dec", 120 }, { "sprd", 127 }, { "shim", 100 } } },
+        { "TALKING SKINS", 10, 0, { { "ptch", 60 }, { "dec", 70 }, { "bell", 50 }, { "tone", 70 } } },
+        { "TALKING SKINS", 11, 1, { { "ptch", 52 }, { "dec", 100 }, { "tone", 60 }, { "shim", 30 } } },
+        { "TALKING SKINS", 12, 2, { { "ptch", 46 }, { "dec", 80 }, { "tone", 55 } } },
+        { "GLITCH HOP", 10, 0, { { "ptch", 84 }, { "dec", 35 }, { "bell", 60 }, { "tone", 110 } } },
+        { "GLITCH HOP", 11, 3, { { "ptch", 80 }, { "dec", 60 } } },
+        { "GLITCH HOP", 12, 2, { { "ptch", 66 }, { "dec", 35 } } },
+        { "DUB SPACE", 10, 0, { { "ptch", 50 }, { "dec", 127 }, { "bell", 30 }, { "shim", 80 }, { "tone", 60 } } },
+        { "DUB SPACE", 11, 1, { { "ptch", 48 }, { "dec", 127 }, { "shim", 110 }, { "tone", 50 } } },
+        { "DUB SPACE", 12, 2, { { "ptch", 40 }, { "dec", 100 }, { "shim", 90 } } },
+        { "IRON FACTORY", 10, 0, { { "ptch", 46 }, { "dec", 90 }, { "bell", 100 }, { "sprd", 110 } } },
+        { "IRON FACTORY", 11, 2, { { "ptch", 44 }, { "dec", 110 } } },
+        { "IRON FACTORY", 12, 2, { { "ptch", 34 }, { "dec", 70 }, { "sprd", 127 } } },
+        { "MINIMAL CLICK", 10, 0, { { "ptch", 90 }, { "dec", 30 }, { "bell", 50 }, { "tone", 120 } } },
+        { "MINIMAL CLICK", 11, 3, { { "ptch", 100 }, { "dec", 40 }, { "tone", 120 } } },
+        { "BOOM ROOM", 10, 0, { { "ptch", 56 }, { "dec", 100 }, { "bell", 60 }, { "tone", 70 } } },
+        { "BOOM ROOM", 11, 1, { { "ptch", 50 }, { "dec", 127 }, { "tone", 60 }, { "shim", 60 } } },
+        { "BOOM ROOM", 12, 2, { { "ptch", 44 }, { "dec", 90 } } },
+        { "GHOST GROOVE", 10, 0, { { "ptch", 66 }, { "dec", 75 }, { "bell", 45 }, { "shim", 30 }, { "tone", 75 } } },
+        { "GHOST GROOVE", 11, 1, { { "ptch", 62 }, { "dec", 90 }, { "tone", 70 } } },
+        { "GHOST GROOVE", 12, 3, { { "ptch", 74 }, { "dec", 60 }, { "tone", 70 } } },
+        { "RIOT", 10, 2, { { "ptch", 60 }, { "dec", 60 } } },
+        { "RIOT", 11, 1, { { "ptch", 70 }, { "dec", 127 }, { "tone", 127 }, { "sprd", 120 } } },
+        { "RIOT", 12, 2, { { "ptch", 56 }, { "dec", 90 }, { "sprd", 127 } } },
+        { "CHOKE CHAIN", 10, 0, { { "dec", 90 }, { "chok", 60 } } },
+        { "CHOKE CHAIN", 11, 1, { { "ptch", 60 }, { "dec", 127 }, { "chok", 40 } } },
+        { "CHOKE CHAIN", 12, 2, { { "ptch", 52 }, { "dec", 80 }, { "chok", 80 } } },
+        { "FM FOREST", 10, 4, { { "ptch", 72 }, { "dec", 100 }, { "bell", 120 }, { "shim", 40 } } },
+        { "FM FOREST", 11, 1, { { "ptch", 66 }, { "dec", 110 }, { "shim", 90 }, { "sprd", 90 } } },
+        { "SYNC STORM", 10, 0, { { "ptch", 76 }, { "dec", 50 }, { "bell", 80 } } },
+        { "SYNC STORM", 11, 3, { { "ptch", 84 }, { "dec", 70 } } },
+        { "TAPE SOUL", 10, 0, { { "ptch", 58 }, { "dec", 90 }, { "bell", 40 }, { "tone", 55 }, { "shim", 20 } } },
+        { "TAPE SOUL", 11, 1, { { "ptch", 54 }, { "dec", 110 }, { "tone", 50 } } },
+        { "TAPE SOUL", 12, 2, { { "ptch", 48 }, { "dec", 70 }, { "tone", 50 } } },
+        { "ZAP ARCADE", 10, 0, { { "ptch", 96 }, { "dec", 45 }, { "bell", 80 }, { "tone", 110 } } },
+        { "ZAP ARCADE", 11, 3, { { "ptch", 110 }, { "dec", 60 } } },
+        { "BROKEN RADIO", 10, 0, { { "ptch", 70 }, { "dec", 60 }, { "bell", 20 }, { "sprd", 127 }, { "tone", 90 } } },
+        { "BROKEN RADIO", 11, 2, { { "ptch", 64 }, { "dec", 90 } } },
+        { "BROKEN RADIO", 12, 2, { { "ptch", 58 }, { "dec", 70 }, { "shim", 120 } } },
+    };
+    for (const auto& c : cymbals)
+    {
+        auto& p = kit.voices[static_cast<size_t> (c.voice)];
+        if (std::string (c.kit) != kit.name || p.machine != MachineType::Cym)
+            continue;
+        p.variant = c.variant;
+        for (const auto& kv : c.values)
+            kit.badKeys += setParamByName (p, kv.first, kv.second) ? 0 : 1;
     }
     return kit;
 }

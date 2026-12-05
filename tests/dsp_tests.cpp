@@ -540,6 +540,19 @@ int main()
         check (rms (run (dvd::MasterMode::Space, 0.0f, true), 12000, 36000) < 1.0e-4 && rms (run (dvd::MasterMode::Space, 1.0f, true), 12000, 36000) > 1.0e-3, "SPACE amount controls the reverb");
     }
 
+    {
+        // CYM: each cymbal has its own colour - the crash is much brighter than the ride, the splash is short
+        auto hiShare = [] (const std::vector<float>& x) {
+            double y = 0, xp = 0, eh = 0, et = 0; const double c = std::exp (-2.0 * 3.14159265358979 * 9000.0 / kSr);
+            for (size_t i = 0; i < 9600 && i < x.size(); ++i) { const double yy = c * (y + x[i] - xp); xp = x[i]; y = yy; eh += y * y; et += static_cast<double> (x[i]) * x[i]; }
+            return eh / (et + 1e-12); };
+        auto run = [] (int variant) { return renderVoice ([variant] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::Cym); p.variant = variant; }, 2.0); };
+        const auto ride = run (0), crash = run (1), splash = run (3);
+        check (hiShare (crash.l) > 2.0 * hiShare (ride.l), "CYM: CRASH is brighter than RIDE (" + std::to_string (hiShare (crash.l)) + " vs " + std::to_string (hiShare (ride.l)) + ")");
+        check (rms (splash.l, 48000, 72000) < 0.2 * rms (crash.l, 48000, 72000), "CYM: SPLASH is gone when the CRASH still rings");
+        check (peakAbs (ride.l) < 1.5f && peakAbs (crash.l) < 1.5f, "CYM: levels stay in range");
+    }
+
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

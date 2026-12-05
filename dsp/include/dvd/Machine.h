@@ -111,6 +111,9 @@ private:
     float metal_ = 1.0f, bellAmp_ = 0.0f, bellEnv_ = 0.0f, bellCoef_ = 0.0f, shimInc_ = 0.0f, shimDepth_ = 0.0f, shimPhase_ = 0.0f;
     float attackEnv_ = 1.0f, attackCoef_ = 0.0f, metalGain_ = 1.0f;
     bool china_ = false;
+    // CYM (non-classic): body band + wash band with their own envelopes, ring products, stick click, bloom
+    bool cymNew_ = false;
+    float envB_ = 0.0f, envW_ = 0.0f, coefB_ = 1.0f, coefW_ = 1.0f, cymRing_ = 0.0f, cymNoise_ = 0.0f, cymClick_ = 0.0f, gainB_ = 1.0f, gainW_ = 1.0f;
 
     // CLAP
     int burstCount_ = 4, burstIndex_ = 0, burstCounter_ = 0, nextBurst_ = 0, burstGap_ = 400;

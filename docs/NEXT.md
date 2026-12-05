@@ -56,3 +56,4 @@ Done in this round: ANALOG instead of ALPHA, tooltip bar, VOL per voice, unusabl
 
 - SAMPLE machine (done): drop WAV/AIFF/FLAC onto a voice cell or pad; PTCH, DEC, STRT, LEN, TONE, BITS, DRIV; FORWARD/REVERSE; file saved in the project. Later: slices, loop, choke groups.
 - Gain staging (done): machine DRIV softer (cubic curve, soft knee, lower defaults), master modes clean at DRIVE 0 (saturation follows DRIVE/POLISH), limiter linear to -6 dBFS, SPACE amount (VERB, shown instead of OS in SPACE mode).
+- Cymbals (done): per-variant recipe (body/wash bands with own envelopes, ring products, stick click, bloom); every kit has its own cymbal settings. Next: display prototype metall-v8 (VOICE/SEQ/MASTER modes, 12 voices, software-only mode), internal sequencer with pattern presets, sample folders.
