@@ -708,10 +708,13 @@ function pknob2(cx, cy, r, v, sel) {
   const n = 9;
   for (let k = 0; k <= n; k++) { const b = (-225 + k * 30) * Math.PI / 180, lit = k / n <= v + .001, rr = r + (big ? 5 : 3); p(cx + Math.cos(b) * rr, cy + Math.sin(b) * rr, lit ? K.red : K.m4); if (big) p(cx + Math.cos(b) * (rr + 1), cy + Math.sin(b) * (rr + 1), lit ? K.red : K.m4); }
 }
+var GOFF = { prev:[0.5, 0], next:[-0.5, 0], shft:[0, 0.55] };
 function key(x, y, w, h, act, g, R, pos) {
   ob(x + 1, y + 2, w, h, 6, K.m5, { flat:true, noout:true });
   ob(x, y, w, h, 6, act ? K.red : K.m2, { thick:!act, hi:act ? K.redh : K.white });
-  glyph(g, x + w / 2, y + h / 2, R, act ? K.white : K.ink);
+  // centre the glyph by its own bounding box, not by its pivot: the sectors of prev / next and the arcs of SHIFT sit off their pivot
+  const off = GOFF[g] || [0, 0];
+  glyph(g, Math.round(x + w / 2 + off[0] * R), Math.round(y + h / 2 + off[1] * R), R, act ? K.white : K.ink);
 }
 function discTop(t, step) {
   const dcx = 320, dcy = CT + 40, R = 128, clip = CT - 27;
@@ -750,7 +753,7 @@ function drawDynamic() {
     if (i % 4 === 0) rect(x + 4, y - 3, 4, 1, head ? K.red : K.m3);
     S.hits.push({ x:x - 1, y:y - 1, w:14, h:13, t:'tooth', i }); hov(x - 1, y - 1, 14, 13, 'step');
   }
-  PGG.forEach((g, i) => { const x = SGX + i * 39 + (i >= 3 ? 12 : 0); key(x, PT + 167, 36, 14, S.page === i, g, 5); S.hits.push({ x, y:PT + 167, w:36, h:14, t:'page', i }); });
+  PGG.forEach((g, i) => { const x = SGX + 1 + i * 39 + (i >= 3 ? 13 : 0); /* symmetric around the display centre (x = 322) */ key(x, PT + 167, 36, 14, S.page === i, g, 5); S.hits.push({ x, y:PT + 167, w:36, h:14, t:'page', i }); });
   { let x = SGX + 28; [['prev', 58], ['next', 58], ['shft', 58]].forEach(([n, w]) => { key(x, PT + 188, w, 14, false, n, 5); x += w + 8; }); }
   // Pads
   for (let i = 0; i < 12; i++) {
