@@ -85,3 +85,13 @@ Instrumente sind **Layouts aus diesen Teilen**, keine Einzelentwürfe:
 - **STUDIE:** Lichtschiene verworfen, nur Disc. Der Playhead läuft als 16 Segmente am Disc-Rand, dazu Bank-Sektoren, 12 Stimm-Marker und radiale Waveform.
 - **OFFEN:** Segmentinventar der Mini-LCDs (Spirale ist Favorit), Glyphen bei Zielgröße prüfen, Palette bleibt wie im Metall-Mockup (Bible nennt Ferro, Amber, Cobalt als Varianten).
 
+
+## 7. Entscheidungen für V8 (Studie `metall-v8.html`)
+
+- **12 Stimmen** (4 Bänke × 3). Das Plugin wird von 16 auf 12 umgebaut.
+- **Drei Modi** über die drei breiten Tasten: VOICE (Klang der Stimme), SEQ (Muster), MASTER (Bus, Kabel, Morph, Discs). Die sechs Seitentasten wählen die Seite, ihre Bedeutung steht in der untersten Displayzeile (Softkeys). Zwei Ebenen, kein Menü tiefer.
+- **Sequencer:** bis 64 Steps in vier Seiten P1 bis P4 (wie beim Octatrack), Länge pro Stimme 1 bis 64, POLAR-Ansicht mit einem Ring pro Stimme. Keine Wahrscheinlichkeit, kein Ratchet, kein Mikro-Timing pro Step: Bewegung kommt über Joystick und TWIST.
+- **Stil-Presets:** Muster in vielen Stilen (Drumazone-artig, in alle Richtungen) mit einer gespeicherten 4-Takt-Joystickbewegung. Manche Takte haben bewusst keine Bewegung. Sound und Sequenz lassen sich getrennt sperren (SND / SEQ), damit sich beim Durchklicken nur eins ändert.
+- **Samples:** keine Sample-Schicht in den Presets (wir liefern keine Samples mit). Stattdessen Standard-Ordner pro Rolle (KICKS, SNARES, ...): RND holt für eine Stimme ein zufälliges Sample, ALL für alle. Später: Ordner angeben und pro Stimme von Hand schnell eine Paarung wählen.
+- **Fireworks:** oben ein Laufstreifen (FIRE: Funken pro Stimme in Bankfarbe, STEPS: 12 × 64). Über den Pads Mini-Displays mit SYM / TXT (Abkürzungen) / FIRE. PATCH-Kabel nur im großen Display.
+- **Software-Modus:** dieselben Seitenbausteine flach, alle sechs Seiten eines Modus gleichzeitig. Jede Seite zeichnet in ein Rechteck, deshalb ist der Modus fast gratis.
