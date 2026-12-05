@@ -1,0 +1,1170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>dvd.drum</title>
+<!-- dvd.drum front panel (V8 device). Built by tools/build_ui.py from plugin/ui/src8/device.html. -->
+<style>
+  @font-face { font-family:Inter; font-weight:500; src:url('fonts/inter-500.woff2') format('woff2'); }
+  @font-face { font-family:VT323; src:url('fonts/vt323.woff2') format('woff2'); }
+  html, body { margin:0; height:100%; overflow:hidden; background:#0000aa; user-select:none; -webkit-user-select:none; }
+  body { display:flex; align-items:center; justify-content:center; }
+  .stage { position:relative; }
+  .stage canvas { position:absolute; inset:0; width:100%; height:100%; touch-action:none; }
+  #px { image-rendering:pixelated; image-rendering:crisp-edges; }
+  #tx { pointer-events:none; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"><canvas id="px"></canvas><canvas id="tx"></canvas></div>
+<script>
+let W = 640;
+let H = 514, CT = 130;
+const stage = document.getElementById('stage'), px = document.getElementById('px'), tx = document.getElementById('tx');
+const pc = px.getContext('2d'), tc = tx.getContext('2d');
+let img, buf, sbuf, cur, ready = false;
+
+const hex = h => { const n = parseInt(h.slice(1), 16); return 0xff000000 | ((n & 255) << 16) | (n & 0xff00) | (n >> 16); };
+const C = { desk:'#0000aa', dot:'#3333cc', ink:'#000000', red:'#aa0000', redh:'#ff5555', white:'#ffffff', m1:'#e8e8e8', m2:'#c0c0c0', m3:'#8c8c8c', m4:'#5a5a5a', m5:'#2a2a2a', lcd:'#101010',
+  brown:'#aa5500', mag:'#aa00aa', cyan:'#00aaaa', green:'#00aa00', brownL:'#dd8833', magL:'#dd55dd', cyanL:'#55dddd', greenL:'#55dd55' };
+const K = {}; for (const k in C) K[k] = hex(C[k]);
+const BANK = [K.brown, K.mag, K.cyan, K.green], BANKL = [K.brownL, K.magL, K.cyanL, K.greenL];
+const BANKN = ['brown', 'mag', 'cyan', 'green'];
+const B4 = [0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
+const bay = (x, y) => (B4[(y & 3) * 4 + (x & 3)] + .5) / 16;
+const PHI = 1.618;
+
+function p(x, y, c) { x |= 0; y |= 0; if (x >= 0 && y >= 0 && x < W && y < H) cur[y * W + x] = c; }
+function sh(x, y, l, c) { if (l > bay(x, y)) p(x, y, c); }
+function rect(x, y, w, h, c) { for (let j = Math.round(y); j < Math.round(y) + h; j++) for (let i = Math.round(x); i < Math.round(x) + w; i++) p(i, j, c); }
+function srect(x, y, w, h, l, c) { for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) sh(i, j, l, c); }
+function line(x0, y0, x1, y1, c) {
+  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  let dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1, e = dx + dy;
+  for (;;) { p(x0, y0, c); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+}
+const n1 = y => Math.sin(y * 12.9898) * 43758.5453 % 1;
+
+// ---- Masken (für Oktagon-Formen mit sauberen Pixelkanten) -------------------------
+function mask() { const m = new Uint8Array(W * H); m.bb = [W, H, -1, -1]; return m; }
+function mset(m, x, y) { if (x < 0 || y < 0 || x >= W || y >= H) return; m[y * W + x] = 1; const b = m.bb; if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; }
+function mPoly(pts) {
+  const m = mask(); let a = 1e9, b = -1e9;
+  for (const q of pts) { a = Math.min(a, q[1]); b = Math.max(b, q[1]); }
+  for (let y = Math.floor(a); y < Math.ceil(b); y++) {
+    const yy = y + .5, xs = [];
+    for (let i = 0; i < pts.length; i++) { const s = pts[i], t = pts[(i + 1) % pts.length]; if ((s[1] <= yy && t[1] > yy) || (t[1] <= yy && s[1] > yy)) xs.push(s[0] + (yy - s[1]) * (t[0] - s[0]) / (t[1] - s[1])); }
+    xs.sort((u, v) => u - v);
+    for (let j = 0; j + 1 < xs.length; j += 2) for (let x = Math.round(xs[j]); x < Math.round(xs[j + 1]); x++) mset(m, x, y);
+  }
+  return m;
+}
+function mFn(x0, y0, x1, y1, fn) { const m = mask(); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (fn(x + .5, y + .5)) mset(m, x, y); return m; }
+const at = (m, x, y) => x >= 0 && y >= 0 && x < W && y < H && m[y * W + x] === 1;
+function each(m, fn) { const [x0, y0, x1, y1] = m.bb; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (m[y * W + x]) fn(x, y); }
+const oct = (x, y, w, h, k) => [[x + k, y], [x + w - k, y], [x + w, y + k], [x + w, y + h - k], [x + w - k, y + h], [x + k, y + h], [x, y + h - k], [x, y + k]];
+function fillMask(m, c) { each(m, (x, y) => p(x, y, c)); }
+function metalMask(m, base) { each(m, (x, y) => { const r = Math.abs(n1(y)); p(x, y, base); sh(x, y, .18 + .22 * r + .08 * Math.sin(x * .05 + y * .7), K.m3); if (r > .85) sh(x, y, .35, K.m1); }); }
+function bevelRaised(m, full) {
+  each(m, (x, y) => {
+    const lit = (!at(m, x - 1, y) ? 1 : 0) + (!at(m, x, y - 1) ? 1 : 0), dark = (!at(m, x + 1, y) ? 1 : 0) + (!at(m, x, y + 1) ? 1 : 0);
+    if (lit > dark) p(x, y, K.white); else if (dark > lit) p(x, y, K.m4); else if (lit) p(x, y, K.m3);
+  });
+  const [x0, y0, x1, y1] = m.bb;
+  for (let y = y0 - 1; y <= y1 + 1; y++) for (let x = x0 - 1; x <= x1 + 1; x++) if (!at(m, x, y)) {
+    if ((full && (at(m, x - 1, y) || at(m, x, y - 1) || at(m, x + 1, y) || at(m, x, y + 1))) || (!full && (at(m, x - 1, y) || at(m, x, y - 1)))) p(x, y, K.ink);
+  }
+}
+function bevelSunken(m) {
+  each(m, (x, y) => {
+    const lit = (!at(m, x - 1, y) ? 1 : 0) + (!at(m, x, y - 1) ? 1 : 0), dark = (!at(m, x + 1, y) ? 1 : 0) + (!at(m, x, y + 1) ? 1 : 0);
+    if (lit > dark) p(x, y, K.m4); else if (dark > lit) p(x, y, K.white); else if (lit) p(x, y, K.m3);
+    else if (!at(m, x - 2, y) || !at(m, x, y - 2)) p(x, y, K.ink);
+  });
+}
+function shadow(m, dx, dy, l) { const [x0, y0, x1, y1] = m.bb; for (let y = y0; y <= y1 + dy; y++) for (let x = x0; x <= x1 + dx; x++) if (at(m, x - dx, y - dy) && !at(m, x, y)) sh(x, y, l, K.ink); }
+function screw(x, y) { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { if (Math.hypot(i, j) <= 2.4) p(x + i, y + j, (i + j) < 0 ? K.m1 : K.m4); } line(x - 1, y, x + 1, y, K.ink); line(x, y - 1, x, y + 1, K.ink); }
+
+// ---- Text (2x-Canvas, scharf) --------------------------------------------------------
+const STAT = [], DYN = [];
+const LOGO = { d:new Path2D('M14.4 -5.3H11.2V0H4.4Q.3 0 .3 4.1V7.5Q.3 11.6 4.4 11.6H14.4Z M4.7 3H11.2V8.6H4.7Q3.5 8.6 3.5 7.3V4.3Q3.5 3 4.7 3Z'), v:new Path2D('M0 0H3.5L6.7 8.1L9.9 0H13.4L8.7 11.6H4.7Z'), p:new Path2D('M1.1 8.3H4.4V11.6H1.1Z') };
+function logoT(x, y, sc, col, list) { (list || STAT).push({ logo:1, x, y, sc, col }); }
+function T(s, x, y, size, col, f, al, list) {
+  (list || STAT).push({ s, x, y, size, col, f, al });
+}
+function flushText(list) {
+  for (const t of list) {
+    if (t.logo) { tc.save(); tc.translate(t.x * 2, t.y * 2); tc.scale(t.sc * 2, t.sc * 2); tc.fillStyle = t.col;
+      [['d', 0], ['v', 15.8], ['d', 29.8], ['p', 44.9]].forEach(([g, dx]) => { tc.save(); tc.translate(dx, 0); tc.fill(LOGO[g], 'evenodd'); tc.restore(); }); tc.restore(); continue; }
+    tc.font = t.f === 'm' ? `${Math.round(t.size * 1.3)}px VT323, monospace` : `500 ${t.size}px Inter, system-ui, sans-serif`;
+    tc.textAlign = t.al || 'left';
+    if (list === STAT && (t.col === 'ink' || t.col === 'm5')) { tc.fillStyle = '#000'; for (const [dx, dy] of [[2, 2], [2, 0], [0, 2], [1, 2], [2, 1]]) tc.fillText(t.s, t.x * 2 + dx, t.y * 2 + dy); tc.fillStyle = '#fff'; }
+    else tc.fillStyle = C[t.col] || t.col;
+    tc.fillText(t.s, t.x * 2, t.y * 2);
+  }
+}
+const TD = (s, x, y, size, col, f, al) => T(s, x, y, size, col, f, al, DYN);
+
+Object.assign(C, { ab:'#0055aa', abD:'#003377', ao:'#ff8800', aoL:'#ffbb55' });
+for (const k of ['ab', 'abD', 'ao', 'aoL']) K[k] = hex(C[k]);
+
+// ---- kleine Zeichenhelfer ---------------------------------------------------------------
+function circ(cx, cy, r, c) { const n = Math.max(12, Math.round(r * 8)); for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; p(Math.round(cx + Math.cos(a) * r), Math.round(cy + Math.sin(a) * r), c); } }
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+
+// Oktagon-Baustein: Fläche, 1-2 px Fase, Umriss. face = Farbe oder fn(i,j)
+function ob(x, y, w, h, k, face, o) {
+  o = o || {}; x = Math.round(x); y = Math.round(y);
+  const ins = (i, j) => i >= 0 && j >= 0 && i < w && j < h && Math.min(i, w - 1 - i) + Math.min(j, h - 1 - j) >= k - 1;
+  for (let j = -1; j <= h; j++) for (let i = -1; i <= w; i++) {
+    if (ins(i, j)) {
+      let c = typeof face === 'function' ? face(i, j) : face;
+      if (!o.flat) {
+        const lit = (!ins(i - 1, j) ? 1 : 0) + (!ins(i, j - 1) ? 1 : 0), dark = (!ins(i + 1, j) ? 1 : 0) + (!ins(i, j + 1) ? 1 : 0);
+        if (lit > dark) c = o.hi || K.white; else if (dark > lit) c = o.lo || K.m4; else if (lit) c = K.m3;
+        else if (o.thick) {
+          const l2 = (!ins(i - 2, j) ? 1 : 0) + (!ins(i, j - 2) ? 1 : 0), d2 = (!ins(i + 2, j) ? 1 : 0) + (!ins(i, j + 2) ? 1 : 0);
+          if (l2 > d2) c = K.m1; else if (d2 > l2) c = K.m3;
+        }
+      }
+      p(x + i, y + j, c);
+    } else if (!o.noout && (ins(i - 1, j) || ins(i + 1, j) || ins(i, j - 1) || ins(i, j + 1))) p(x + i, y + j, o.out || K.ink);
+  }
+}
+const metalFace = (x0, y0) => (i, j) => { const r = Math.abs(n1(y0 + j)); return (.18 + .22 * r > bay(x0 + i, y0 + j)) ? K.m3 : K.m2; };
+
+// ---- Layout -------------------------------------------------------------------------------
+const MX = 58, CW = 33, PITCH = 45, PHH = 214;
+// four equal bank sections of 143 px inside the voice panel (34..606); each group of three sits in the middle of its section
+const col = i => 44 + 143 * ((i / 3) | 0) + PITCH * (i % 3);
+const LP = { x:44, w:143 }, CP = { x:191, w:262 }, RP = { x:457, w:139 };   // links: Fader + Knopf, rechts: Energie + Joystick
+const SGX = 199, SGW = 246, SGH = 126;
+const EYE = 112;
+let PT, VP;
+const VOICES = ['BD', 'SD', 'CP', 'CH', 'OH', 'RS', 'LT', 'MT', 'HT', 'CY', 'PC', 'FX'];
+const TWN = ['RAT', 'GHO', 'DRP', 'MAD', 'FIL', 'SHT'];
+const TWF = ['RATCHET', 'GHOST', 'DROP', 'MADNESS', 'FILL', 'SHATTER', 'ALL'];
+const PAGES = ['VOICE', 'FX', 'CHAIN', 'MASTER', 'TWIST', 'DISC'], PKEY = ['VOICE', 'FX', 'CHAIN', 'MSTR', 'TWST', 'DISC'];
+const FXT = ['DRIVE', 'FUZZ', 'FOLD', 'CRUSH', 'COMB', 'RING', 'ECHO', 'XMOD'];
+const CHARS = ['CLEAN', 'TAPE', 'CONSOLE', 'BIT', 'SPACE', 'RIOT'];
+const MTEXT = ['transparent', 'tape: soft, saturation, wow', 'console: punch, glue, analog', '12-bit sampler grit', 'a room around everything', 'brutal: clip, pump, dirt'];
+const MBARS = ['POLISH', 'DRIVE', 'GLUE', 'AIR', 'WIDTH', 'VOL'];
+const DISCS = ['001 FERRO', '002 RUST', '003 SLATE', '004 AMBER', '005 INIT'];
+const VP8 = ['PITCH', 'DECAY', 'SWEEP', 'TIME', 'HOLD', 'DRIVE', 'CLICK', 'TONE'], VK8 = ['pitch', 'decay', 'sweep', 'time', 'hold', 'drive', 'click', 'tone'];
+const FP8 = ['FX1', 'FX1 A', 'FX1 B', 'FX2', 'FX2 A', 'FX2 B', 'DIST', 'SRR'], FK8 = ['fxt', 'drive', 'tone', 'fxt', 'drive', 'tone', 'drive', 'steps'];
+const CP8 = ['AMD', 'AMF', 'EQF', 'EQG', 'FLTF', 'FLTW', 'FLTQ', 'PAN'];
+const CBOX = ['FX1', 'AMD', 'EQ', 'FLT', 'FX2', 'SRR', 'DST', 'V/P'], CMAP = [1, 1, 2, 2, 3, 3, 3, 7];
+
+
+
+function chassisPts() {
+  const L = 24, R = 616, T0 = CT, B = CT + 368, k = 30, n = 9, NA = col(2) + CW + 3, NB = col(8) + CW + 3, nw = 20, nt = 12;
+  const top = [[L + k, T0], [96, T0], [111, T0 - 26], [529, T0 - 26], [544, T0], [R - k, T0]];
+  return [...top, [R, T0 + k], [R, B - k], [R - k, B],
+    [NB + nw, B], [NB + nt, B - n], [NB - nt, B - n], [NB - nw, B], [NA + nw, B], [NA + nt, B - n], [NA - nt, B - n], [NA - nw, B],
+    [L + k, B], [L, B - k], [L, T0 + k]];
+}
+
+const GL = [];
+// ---- Glyphen: das Zeichensystem aus Ring, Ringsektor, Kapsel (kein Eck, kein Pfeil) --------
+function arcSec(cx, cy, r0, r1, a0, a1, c, l) {
+  const R = Math.ceil(r1) + 1, span = (((a1 - a0) % 360) + 360) % 360 || 360;
+  for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
+    const d = Math.hypot(x, y); if (d < r0 || d > r1) continue;
+    const a = (Math.atan2(y, x) * 180 / Math.PI - a0 + 720) % 360;
+    if (a <= span) { if (l === undefined || l >= 1) p(cx + x, cy + y, c); else sh(cx + x, cy + y, l, c); }
+  }
+}
+const ringG = (x, y, R, c, t) => arcSec(x, y, R - (t || 1.1), R + .4, 0, 360, c);
+const capG = (x, y, w, h, c) => ob(x - w / 2, y - h / 2, w, h, Math.max(1, Math.floor(h / 2)), c, { flat:true, noout:true });
+const spiralG = (x, y, R, c, th) => { for (let t = 0; t < 1; t += .012) { const a = t * 6.4, r = 1 + t * (R - 1); for (let q = 0; q < (th || 1); q++) p(x + Math.cos(a) * (r - q * .8), y + Math.sin(a) * (r - q * .8), c); } };
+const GLY = {
+  rat:(x, y, R, c) => { ringG(x, y, R, c); [210, 250, 290].forEach(a => arcSec(x, y, R - 3.4, R - 1.4, a, a + 25, c)); },
+  gho:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, R - 3.4, R - 1.4, 200, 250, c); arcSec(x, y, R - 3.4, R - 1.4, 255, 290, c, .55); arcSec(x, y, R - 3.4, R - 1.4, 295, 320, c, .25); },
+  drp:(x, y, R, c) => { arcSec(x, y, R - 1.1, R + .4, 0, 295, c); rect(x - 1, y + R * .25, 2, 2, c); },
+  mad:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, R - 2.2, R - 1.2, 190, 235, c); arcSec(x, y, R - 3.6, R - 2.4, 245, 300, c); arcSec(x, y, R - 3, R - 1.8, 310, 350, c); p(x + 1, y + 1, c); },
+  fil:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 0, R - 2, 0, 360, c, .6); },
+  sht:(x, y, R, c) => { [0, 1, 2, 3].forEach(k => { const a = k * 90 + 45, ox = Math.round(Math.cos(a * Math.PI / 180) * 1.2), oy = Math.round(Math.sin(a * Math.PI / 180) * 1.2); arcSec(x + ox, y + oy, R * .35, R, k * 90 + 8, k * 90 + 80, c); }); },
+  mst:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 0, R * .45, 0, 360, c); },
+  tws:(x, y, R, c) => { for (let k = 0; k < 6; k++) arcSec(x, y, R - 2.3, R + .4, k * 60 + 5, k * 60 + 55, c); },
+  asn:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 0, R - 1.5, -30, 30, c); p(x - 2, y, c); },
+  pitch:(x, y, R, c) => { [.4, .7, 1].forEach(f => arcSec(x, y + 2, R * f - .5, R * f + .5, 195, 345, c)); },
+  decay:(x, y, R, c) => { spiralG(x, y, R, c, 1); },
+  morph:(x, y, R, c) => { ringG(x - R * .35, y, R * .7, c, 1); ringG(x + R * .35, y, R * .7, c, 1); },
+  field:(x, y, R, c) => { ringG(x, y, R, c); ringG(x, y, R / PHI, c); ringG(x, y, R / PHI / PHI, c); },
+  warp:(x, y, R, c) => { spiralG(x, y, R, c, 2); },
+  v0:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 0, R * .5, 0, 360, c); },
+  v1:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 0, R - 1, -8, 8, c); arcSec(x, y, 0, R - 1, 172, 188, c); },
+  v2:(x, y, R, c) => { [235, 265, 295].forEach(a => arcSec(x, y, R * .3, R, a, a + 22, c)); },
+  v3:(x, y, R, c) => { capG(x, y - 2, R * 2, 2, c); capG(x, y + 1, R * 2, 2, c); },
+  v4:(x, y, R, c) => { capG(x, y - 3, R * 2, 2, c); capG(x, y + 3, R * 2, 2, c); ringG(x, y, 1.6, c, 1); },
+  v5:(x, y, R, c) => { arcSec(x, y + 2, R - 3, R, 240, 300, c); ringG(x, y + 2, 1.5, c, 1); },
+  v6:(x, y, R, c) => { ringG(x, y, R, c); ringG(x, y, R * .55, c); },
+  v7:(x, y, R, c) => { ringG(x, y, R, c); ringG(x, y, R * .38, c, 1); },
+  v8:(x, y, R, c) => { ringG(x, y, R * .7, c); p(x, y, c); },
+  v9:(x, y, R, c) => { capG(x, y + 2, R * 2.4, 3, c); ringG(x, y - 2, 2.2, c, 1); },
+  v10:(x, y, R, c) => { [0, 120, 240].forEach(a => arcSec(x, y, R - 2.6, R, a - 20, a + 20, c)); },
+  v11:(x, y, R, c) => { spiralG(x, y, R, c, 2); },
+  p0:(x, y, R, c) => { ringG(x, y, R, c); p(x, y, c); p(x + 1, y, c); },
+  p1:(x, y, R, c) => { ringG(x - R * .35, y, R * .75, c); ringG(x + R * .35, y, R * .75, c); },
+  p2:(x, y, R, c) => { [-1, 0, 1].forEach(k => ringG(x + k * R * .62, y, R * .36, c, 1)); },
+  p3:(x, y, R, c) => { ringG(x, y, R, c); [0, 120, 240].forEach(a => arcSec(x, y, R * .3, R - 1.5, a + 20, a + 100, c)); },
+  p4:(x, y, R, c) => { spiralG(x, y, R, c, 1); ringG(x, y, R, c); },
+  p5:(x, y, R, c) => { ringG(x, y, R, c); ringG(x, y, R / PHI, c, 1); p(x, y, c); },
+  play:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 0, R - 2, -32, 32, c); },
+  prev:(x, y, R, c) => { arcSec(x, y, 0, R, 148, 212, c); },
+  next:(x, y, R, c) => { arcSec(x, y, 0, R, -32, 32, c); },
+  link:(x, y, R, c) => { ringG(x - R * .4, y, R * .7, c); ringG(x + R * .4, y, R * .7, c); },
+  shft:(x, y, R, c) => { arcSec(x, y, R - 3, R, 200, 340, c); arcSec(x, y, R * .3, R * .6, 200, 340, c); },
+  z0:(x, y, R, c) => { ringG(x, y, R, c); for (let k = 0; k < 6; k++) arcSec(x, y, 1, R - 1.5, k * 60 - 3, k * 60 + 3, c); },
+  z1:(x, y, R, c) => { ringG(x, y, R, c); ringG(x, y, R / PHI, c, 1); ringG(x, y, R / PHI / PHI, c, 1); },
+  z2:(x, y, R, c) => { ringG(x, y, R - 2, c); for (let k = 0; k < 12; k++) arcSec(x, y, R, R + 2, k * 30 - 3, k * 30 + 3, c); },
+  z3:(x, y, R, c) => { for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; rect(x + Math.cos(a) * R - 1, y + Math.sin(a) * R - 1, 2, 2, c); } },
+  c0:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 1, R - 1, 180, 270, c); },
+  c1:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 1, R - 1, 270, 360, c); },
+  c2:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 1, R - 1, 90, 180, c); },
+  c3:(x, y, R, c) => { ringG(x, y, R, c); arcSec(x, y, 1, R - 1, 0, 90, c); },
+};
+const glyph = (n, x, y, R, c) => GLY[n](Math.round(x), Math.round(y), R, c);
+const TWG = ['rat', 'gho', 'drp', 'mad', 'fil', 'sht'], PGG = ['p0', 'p1', 'p2', 'p3', 'p4', 'p5'];
+
+// ---- Hover: an Bord / heute (Lesarten, noch offen) ----------------------------------------------
+const HOV = [];
+const hov = (x, y, w, h, id) => HOV.push({ x, y, w, h, id });
+const TIP = {
+  rat:['CLOCK DIVIDER', 'RATCHET: A HIT REPEATS'], gho:['ECHO RETURN', 'GHOST: QUIET EXTRA HITS'], drp:['DROPOUT GATE', 'DROP: SOME HITS SKIP'],
+  mad:['NOISE INJECTOR', 'MADNESS: HITS SCATTER'], fil:['BUFFER REFILL', 'FILL: ADDS MISSING HITS'], sht:['HULL ALARM', 'SHATTER: HITS BREAK UP'],
+  pitch:['ORBIT TRIM', 'PITCH OF THIS VOICE'], decay:['FADE RATE', 'DECAY OF THIS VOICE'], morph:['PHASE BLEND', 'MORPH BETWEEN TWO SOUNDS'],
+  joy:['FIELD CONTROL', 'MORPH X / Y, SPRINGS BACK'], knob:['REACTOR OUTPUT', 'ALL: DRIVE, TWIST OR ASSIGN'],
+  mst:['MAIN BUS', 'TARGET: MASTER DRIVE'], tws:['SIX FADER BUS', 'TARGET: ALL TWIST FADERS'], asn:['PATCH SELECT', 'TARGET: SELECTED PARAMETER'],
+  p0:['VOICE SENSOR', 'PAGE: VOICE PARAMETERS'], p1:['FILTER PEDALS', 'PAGE: FX 1, FX 2, DIST, SRR'], p2:['SIGNAL PATH', 'PAGE: AM, EQ, FILTER, PAN'],
+  p3:['BUS MONITOR', 'PAGE: MASTER CHARACTER'], p4:['STEP MUTATOR', 'PAGE: TWIST STRIPS'], p5:['DOCK READER', 'PAGE: DISCS, READ AND WRITE'],
+  play:['POWER CYCLE', 'PLAY / STOP'], prev:['BAY SELECT', 'PREVIOUS PAGE'], next:['BAY SELECT', 'NEXT PAGE'], link:['DOCK LINK', 'MIDI LEARN'], shft:['SERVICE KEY', 'SHIFT, SECOND LEVEL'],
+  disc:['DATA CARRIER', 'MDVD: SOUND SET IN THE SLOT'], lcd0:['SENSOR', 'JOYSTICK CORNER 1'], lcd1:['SENSOR', 'JOYSTICK CORNER 2'], lcd2:['SENSOR', 'JOYSTICK CORNER 3'], lcd3:['SENSOR', 'JOYSTICK CORNER 4'],
+  scr:['TERMINAL', 'MAIN DISPLAY, CLICK TO EDIT'], step:['READ PULSE', 'STEP, CLICK TO TOGGLE'],
+};
+const VNAME = ['KICK', 'SNARE', 'CLAP', 'HAT', 'OPEN HAT', 'RIM', 'TOM LOW', 'TOM MID', 'TOM HI', 'CYMBAL', 'PERC', 'FX'];
+
+function panel(x, y, w, h, zg, cut = 12) {
+  const m = mPoly(oct(x, y, w, h, cut));
+  metalMask(m, K.m2);
+  each(m, (X, Y) => { if (!at(m, X - 1, Y) || !at(m, X - 2, Y) || !at(m, X - 3, Y) || !at(m, X, Y - 1) || !at(m, X, Y - 2) || !at(m, X, Y - 3)) sh(X, Y, .3, K.m4); });
+  bevelSunken(m);
+  screw(x + 8, y + 8); screw(x + w - 9, y + h - 9);
+  if (zg) { glyph(zg, x + 22, y + 11, 6, K.ink); const lx = x + 32, ex = x + w - 22, yy = y + 11; line(lx, yy, ex - 4, yy, K.m4); circ(ex, yy, 3, K.m4); p(ex, yy, K.m4); screw(x + w - 9, y + 8); screw(x + 8, y + h - 9); }
+}
+function glass(x, y, w, h, cut = 3, gl = true) {
+  const o = mPoly(oct(x - 2, y - 2, w + 4, h + 4, cut + 1)); fillMask(o, K.m3); bevelSunken(o);
+  fillMask(mPoly(oct(x, y, w, h, cut)), K.lcd);
+  if (gl) GL.push([x, y, w, h]);
+}
+function bevelThick(m) {
+  bevelRaised(m, true);
+  each(m, (x, y) => {
+    if (!at(m, x - 1, y) || !at(m, x, y - 1) || !at(m, x + 1, y) || !at(m, x, y + 1)) return;
+    const l = (!at(m, x - 2, y) ? 1 : 0) + (!at(m, x, y - 2) ? 1 : 0), d = (!at(m, x + 2, y) ? 1 : 0) + (!at(m, x, y + 2) ? 1 : 0);
+    if (l > d) p(x, y, K.m1); else if (d > l) p(x, y, K.m3);
+  });
+}
+function slot(cx, y, w, h) { const m = mPoly(oct(Math.round(cx - w / 2), y, w, h, 3)); fillMask(m, K.ink); bevelSunken(m); }
+function phiTicks(x, y0, len, dir) {
+  [0, .236, .382, .5, .618, .764, 1].forEach(t => { const yy = Math.round(y0 + t * len), l = (t === 0 || t === 1 || t === .382 || t === .618) ? 4 : 2; line(x, yy, x + dir * l, yy, K.ink); });
+}
+const well = (x, y, w, h, k) => ob(x, y, w, h, k, K.m5, { flat:true, out:K.m1 });
+
+function drawStatic() {
+  cur = sbuf; GL.length = 0; STAT.length = 0; HOV.length = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) sbuf[y * W + x] = ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? K.dot : K.desk;
+  PT = CT + 40; VP = CT + 260;
+  const ch = mPoly(chassisPts());
+  shadow(ch, 9, 11, .7);
+
+  // Griffohren
+  [6, 610].forEach(x => {
+    const m = mPoly(oct(x, CT + 96, 24, 124, 9)); shadow(m, 5, 7, .7);
+    each(m, (X, Y) => { p(X, Y, K.m3); sh(X, Y, .2 + .15 * Math.abs(n1(Y)), K.m4); }); bevelThick(m);
+    for (let g = 0; g < 4; g++) { ob(x + 7, CT + 112 + g * 24, 10, 16, 4, K.ink, { flat:true, out:K.m3 }); }
+  });
+
+  // Gehäuse dunkel: Frontlippe, Metall, Fase
+  const lip = mPoly(chassisPts().map(q => [q[0], q[1] + 12]));
+  each(lip, (x, y) => { if (!at(ch, x, y)) { p(x, y, K.m5); sh(x, y, .5, K.ink); if ((y - CT) % 4 === 0) sh(x, y, .35, K.ink); } });
+  { const [x0, y0, x1, y1] = lip.bb; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (at(lip, x, y) && !at(ch, x, y) && (!at(lip, x, y + 1) || !at(lip, x + 1, y) || !at(lip, x - 1, y))) p(x, y, K.ink); }
+  each(ch, (x, y) => { const r = Math.abs(n1(y)); p(x, y, K.m3); sh(x, y, .18 + .2 * r, K.m4); if (r > .86) sh(x, y, .3, K.m2); });
+  bevelThick(ch);
+  [[34, CT + 16], [606, CT + 16], [34, CT + 352], [606, CT + 352]].forEach(([x, y]) => { circ(x, y, 5, K.ink); screw(x, y); });
+  [col(2) + CW + 3, col(8) + CW + 3].forEach(n => { rect(n - 9, CT + 368 - 7, 18, 3, K.ink); rect(n - 8, CT + 368 - 7, 16, 2, K.red); });
+  // Disc-Schlitz und Docking-Klammern
+  { const y = CT - 26; ob(150, y - 3, 340, 8, 4, K.ink, { flat:true, out:K.m3 }); [118, 502].forEach(x => { ob(x, y + 4, 22, 9, 4, K.m5, { thick:true }); circ(x + 11, y + 8, 2, K.m1); }); }
+
+  // Kopfzeile: nur Wortmarke, Orbit-Gravur, Disc-Anzeige
+  logoT(44, CT + 17.3, 1.0, '#e62b25'); T('drum', 98, CT + 26, 16, 'white', 'i'); T('INSTRUMENTS', 45, CT + 34, 5.5, 'white', 'i');
+  glass(448, CT + 12, 120, 17);
+  glyph('p5', 460, CT + 20, 5, K.redh);
+  rect(580, CT + 15, 9, 9, K.ink); rect(581, CT + 16, 7, 7, K.red);
+  line(34, CT + 33, 606, CT + 33, K.m5); line(34, CT + 34, 606, CT + 34, K.m3);
+  hov(448, CT + 12, 120, 17, 'disc');
+
+  // Panels
+  panel(LP.x, PT, LP.w, PHH, 'z0'); panel(CP.x, PT, CP.w, PHH, 'z1'); panel(RP.x, PT, RP.w, PHH, 'z2');
+
+  // VECTOR: sechs Twist-Fader, Sammelschiene
+  const tcx = i => LP.x + 16 + i * 22;
+  for (let i = 0; i < 6; i++) {
+    const cx = tcx(i); slot(cx, PT + 16, 8, 52); phiTicks(cx + 6, PT + 20, 44, 1);
+    glyph(TWG[i], cx, PT + 78, 5, K.ink); hov(cx - 9, PT + 70, 18, 16, TWG[i]);
+    line(cx, PT + 85, cx, PT + 88, K.m4);
+  }
+  line(tcx(0), PT + 88, tcx(5), PT + 88, K.m4); line(tcx(0), PT + 89, tcx(5), PT + 89, K.white);
+  const jcx = LP.x + (LP.w >> 1); circ(jcx, PT + 90, 2, K.ink);
+
+  // Augen
+  const eye = cx => {
+    const x = Math.round(cx - EYE / 2), y = PT + 94;
+    const m = mPoly(oct(x, y, EYE, EYE, 28));
+    each(m, (X, Y) => { p(X, Y, K.m4); sh(X, Y, .3, K.m5); }); bevelSunken(m);
+    return { cx: Math.round(cx), cy: y + EYE / 2 };
+  };
+  const J = eye(RP.x + RP.w / 2), Kn = eye(LP.x + LP.w / 2);
+  S.J = J; S.K = Kn;
+  const wellR = 40;
+  fillMask(mFn(J.cx - 44, J.cy - 44, J.cx + 44, J.cy + 44, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= wellR), K.m3);
+  fillMask(mFn(J.cx - 44, J.cy - 44, J.cx + 44, J.cy + 44, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= wellR - 3), K.m5);
+  sunkenCircle(J.cx, J.cy, wellR);
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; for (let r = wellR - 7; r <= wellR - 4; r++) p(J.cx + Math.cos(a) * r, J.cy + Math.sin(a) * r, K.m4); }
+  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + Math.PI / 6; for (let r = 18; r < 30; r += 2) sh(J.cx + Math.cos(a) * r, J.cy + Math.sin(a) * r, .5, K.m4); }
+  circ(J.cx, J.cy, wellR / PHI, K.m5);
+  S.JL = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy], i) => { const x = J.cx + sx * 40 - 15, y = J.cy + sy * 37 - 7; ob(x - 1, y - 1, 32, 16, 5, K.m3, { flat:true, out:K.ink }); ob(x, y, 30, 14, 4, K.lcd, { flat:true, out:K.ink }); hov(x, y, 30, 14, 'lcd' + i); return { x, y }; });
+  hov(J.cx - 40, J.cy - 40, 80, 80, 'joy');
+  S.kcx = Kn.cx; S.kcy = Kn.cy - 4;
+  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6 + Math.PI / 12; for (let r = 46; r < 51; r++) p(Kn.cx + Math.cos(a) * r, Kn.cy + Math.sin(a) * r, K.m4); }
+  { const R2 = 41; for (let a = -225; a <= 45; a += 1.5) { const r = a * Math.PI / 180; p(Kn.cx + Math.cos(r) * R2, S.kcy + Math.sin(r) * R2, K.m3); }
+    [0, .382, .618, 1].forEach(t => { const r = (-225 + t * 270) * Math.PI / 180; line(Kn.cx + Math.cos(r) * (R2 - 2), S.kcy + Math.sin(r) * (R2 - 2), Kn.cx + Math.cos(r) * (R2 + 3), S.kcy + Math.sin(r) * (R2 + 3), K.m1); }); }
+  hov(Kn.cx - 34, Kn.cy - 38, 68, 68, 'knob');
+  ['mst', 'tws', 'asn'].forEach((n, i) => { const x = Kn.cx - 37 + i * 25, y = Kn.cy + 36; well(x - 1, y - 1, 26, 15, 6); hov(x, y, 24, 13, n); });
+
+  // ENERGY: Anzeige, Makro-Klammer, kleine Polar-Knöpfe
+  glass(RP.x + 10, PT + 16, 119, 22, 8);
+  { const y = PT + 44, x0 = RP.x + 14, x1 = RP.x + RP.w - 15; line(x0, y + 3, x0, y, K.ink); line(x0, y, x1, y, K.ink); line(x1, y, x1, y + 3, K.ink); circ(RP.x + RP.w / 2, y, 3, K.ink); }
+  ['pitch', 'decay', 'vol'].forEach((n, i) => { const cx = RP.x + 26 + Math.round(i * 43.5); well(cx - 15, PT + 43, 30, 30, 12); glyph(n, cx, PT + 82, 5, K.ink); hov(cx - 14, PT + 44, 28, 44, n); });
+
+  // EXTRACTION: Display-Rahmen
+  glass(SGX, PT + 18, SGW, SGH, 8, false);
+  hov(SGX, PT + 18, SGW, SGH, 'scr');
+  // Tasten in Mulden
+  PGG.forEach((g, i) => { const x = SGX + 1 + i * 39 + (i >= 3 ? 13 : 0), y = PT + 167; well(x - 2, y - 2, 40, 19, 8); hov(x, y, 36, 14, g); });
+  { let x = SGX + 28; [['prev', 58], ['next', 58], ['shft', 58]].forEach(([n, w]) => { const y = PT + 188; well(x - 2, y - 2, w + 4, 19, 8); hov(x, y, w, 14, n); x += w + 8; }); }
+
+  // VOICES
+  panel(34, VP, 572, 98, 'z3');
+  for (let b = 0; b < 4; b++) {
+    const x0 = col(b * 3) - 3, x1 = col(b * 3 + 2) + CW + 3, y = VP + 11, mx = (x0 + x1) / 2;
+    line(x0, y + 3, x0, y, K.ink); line(x0, y, mx - 9, y, K.ink); line(mx + 9, y, x1, y, K.ink); line(x1, y, x1, y + 3, K.ink);
+    ob(mx - 8, y - 4, 16, 9, 4, K.ink, { flat:true }); ob(mx - 6, y - 2, 12, 5, 2, BANK[b], { flat:true, noout:true });
+    if (b) { const x = col(b * 3) - 11; line(x, VP + 16, x, VP + 90, K.m4); line(x + 1, VP + 16, x + 1, VP + 90, K.white); }
+  }
+  for (let i = 0; i < 12; i++) {
+    glass(col(i), VP + 19, CW, 18, 6);
+    well(col(i) - 3, VP + 40, CW + 6, 31, 12);
+    glyph('v' + i, col(i) + CW / 2, VP + 82, 6, K.ink); hov(col(i), VP + 19, CW, 18, 'v' + i); hov(col(i) - 3, VP + 40, CW + 6, 31, 'v' + i);
+  }
+  // Warnstreifen
+  { const x0 = 484, x1 = 580, y0 = CT + 353, y1 = CT + 363; const m = mPoly(oct(x0, y0, x1 - x0, y1 - y0, 4)); fillMask(m, K.m1); each(m, (x, y) => { if ((((x + y) >> 2) & 1) === 0) p(x, y, K.ink); }); bevelSunken(m); }
+  // Umschalter der Mini-Displays (SYM / TXT / FIRE) mit drei Lämpchen
+  well(58, CT + 350, 28, 16, 6); { const m = mPoly(oct(88, CT + 353, 30, 10, 3)); fillMask(m, K.m5); bevelSunken(m); }
+}
+function sunkenCircle(cx, cy, r) { for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) { const d = Math.hypot(x + .5, y + .5); if (d > r - 1.2 && d <= r + .2) { p(cx + x, cy + y, (x + y < 0) ? K.m4 : K.white); } } }
+
+// ---- Dynamische Teile ---------------------------------------------------------------------
+function ball(cx, cy, r) {
+  const pal = [K.ink, K.m5, K.m4, K.m3, K.m2];
+  for (let y = Math.floor(cy - r); y <= Math.ceil(cy + r); y++) for (let x = Math.floor(cx - r); x <= Math.ceil(cx + r); x++) {
+    const nx = (x + .5 - cx) / r, ny = (y + .5 - cy) / r, d2 = nx * nx + ny * ny; if (d2 > 1) continue;
+    const nz = Math.sqrt(1 - d2), lum = -.45 * nx - .5 * ny + .75 * nz;
+    let i = Math.floor(Math.max(0, lum) * 3.6 + bay(x, y) - .15); i = Math.max(0, Math.min(4, i));
+    let c = pal[i]; if (d2 > .9) c = K.ink; if ((nx + .4) ** 2 + (ny + .5) ** 2 < .02) c = K.white;
+    // φ-Ring und 6 Speichen im Ball
+    const d = Math.sqrt(d2); if (Math.abs(d - .618) < .045 && d2 < .9) c = K.ink;
+    p(x, y, c);
+  }
+}
+// Polar-Phi-Knopf: Seitenband, Fläche mit Ringen bei r/φ und r/φ², 6 Speichen, Zeiger, Skala in 30°-Schritten
+function pknob(cx, cy, r, v, band) {
+  for (let j = 0; j < band; j++) for (let i = -r; i <= r; i++) { const yb = Math.sqrt(Math.max(0, 1 - (i / r) ** 2)) * r * .85; p(cx + i, cy + yb + j, j === band - 1 ? K.ink : (i < 0 ? K.m4 : K.m5)); }
+  const r1 = r / PHI, r2 = r / PHI ** 2;
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const d = Math.hypot(i, j / .85); if (d > r) continue;
+    if (d > r - 1) { p(cx + i, cy + j, K.ink); continue; }
+    let c = K.m2; p(cx + i, cy + j, c);
+    sh(cx + i, cy + j, .25 + (i + j) / (4 * r), K.m3); if (i + j < -r * .6) sh(cx + i, cy + j, .6, K.m1);
+    if (r >= 12) {
+      const a = (Math.atan2(j / .85, i) * 180 / Math.PI + 360) % 360;
+      if (d > r * .8 && (a % 30) < 5) sh(cx + i, cy + j, .55, K.m4);                         // Rändel, 12 Kerben
+      if (Math.abs(d - r1) < .6 || Math.abs(d - r2) < .6) p(cx + i, cy + j, K.ink);              // φ-Ringe
+      if (d > r2 && d < r1 && ((a + 30) % 60) < 5) sh(cx + i, cy + j, .6, K.m4);                // 6 Speichen
+      if (d < r2 - .5) { p(cx + i, cy + j, K.m2); sh(cx + i, cy + j, .2 + (i + j) / (6 * r), K.m3); if (i + j < -r2 * .5) p(cx + i, cy + j, K.m1); }
+    } else if (Math.abs(d - r1) < .55) p(cx + i, cy + j, K.m4);
+  }
+  const a = -Math.PI * 1.25 + v * Math.PI * 1.5, k0 = r >= 12 ? r2 : 2;
+  for (let k = k0; k < r - 1; k += .5) { p(cx + Math.cos(a) * k, cy + Math.sin(a) * k * .85, K.red); if (r >= 12) p(cx + Math.cos(a) * k + 1, cy + Math.sin(a) * k * .85, K.red); }
+  const n = r >= 12 ? 9 : 6;
+  for (let k = 0; k <= n; k++) {
+    const b = -Math.PI * 1.25 + k / n * Math.PI * 1.5, lit = k / n <= v + .001, rr = r + (r >= 12 ? 6 : 4);
+    p(cx + Math.cos(b) * rr, cy + Math.sin(b) * rr * .85, lit ? K.red : K.ink);
+    if (r >= 12) { p(cx + Math.cos(b) * (rr + 1), cy + Math.sin(b) * (rr + 1) * .85, lit ? K.red : K.ink); if (k % 3 === 0) p(cx + Math.cos(b) * (rr + 2), cy + Math.sin(b) * (rr + 2) * .85, K.ink); }
+  }
+}
+// Polar-Phi-Fader-Kappe: φ-Oktagon mit Ring
+function pcap(cx, cy, active) {
+  const w = 18, h = 11, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
+  ob(x + 1, y + 2, w, h, 5, K.m5, { flat:true, noout:true });
+  ob(x, y, w, h, 5, metalFace(x, y), { thick:true });
+  circ(cx, cy, 3.4, K.m4); circ(cx, cy, 2.1, K.ink);
+  rect(cx - 1, cy - 1, 2, 2, active ? K.redh : K.red);
+  for (let k = 0; k < 3; k++) { p(cx - 7 + k, cy, K.m4); p(cx + 5 + k, cy, K.m4); }
+}
+function disc(cx, cy, R, rot, clipY) {
+  for (let y = cy - R; y < clipY; y++) for (let x = cx - R; x <= cx + R; x++) {
+    const dx = x - cx, dy = y - cy, r = Math.hypot(dx, dy) / R; if (r > 1) continue;
+    if (r > .97) { p(x, y, K.ink); continue; }
+    if (r > .9) { p(x, y, (x + y) & 1 ? K.m2 : K.m1); continue; }
+    if (r < .2) { p(x, y, r < .1 ? K.m4 : K.ink); continue; }
+    const a = Math.atan2(dy, dx) + rot; p(x, y, K.white);
+    sh(x, y, .25 + .2 * Math.sin(a * 3) + .15 * Math.sin(r * 24), K.ink);
+    if (Math.abs(r - .618) < .006 || Math.abs(r - .382) < .006) p(x, y, K.m3);   // φ-Spuren
+  }
+}
+function polar(x, y, w, h, seed, flash, colr, sc, meter) {
+  sc = sc || 1.7; const B = [sc, sc * PHI, sc * PHI ** 2, sc * PHI ** 3];
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const dx = i + .5 - w / 2, dy = j + .5 - h / 2, r = Math.hypot(dx, dy); if (r < B[0] || r >= B[3]) continue;
+    if (Math.abs(r - B[1]) < .5 || Math.abs(r - B[2]) < .5) continue;
+    const ring = r < B[1] ? 0 : r < B[2] ? 1 : 2, a = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360, s = Math.floor(a / 60), ae = a % 60;
+    if (ae * Math.PI / 180 * r < .75 || (60 - ae) * Math.PI / 180 * r < .75) continue;
+    const lit = meter !== undefined ? ((s + ring * 6) + .5) / 18 <= meter : (((ring * 7 + s * 3 + seed * 2) % 5) < 2 || flash > (s + ring * 6) / 18);
+    p(x + i, y + j, flash > .5 ? K.red : lit ? colr : K.m5);
+  }
+}
+function glare(x, y, w, h) { for (let k = 0; k < h; k++) { const a = x + w * .62 + k * .5 | 0, b = x + w * .68 + k * .5 | 0; if (a < x + w && k % 2 === 0) p(a, y + k, K.m4); if (b < x + w && k % 3 === 0) p(b, y + k, K.m5); } }
+
+// ---- Amiga-Display --------------------------------------------------------------------------
+const pad3 = n => String(Math.round(n)).padStart(3, '0');
+function picto(kind, x, y, w, h, v) {
+  const c = K.white, my = y + h / 2;
+  switch (kind) {
+    case 'pitch': for (let i = 0; i < w; i++) p(x + i, my + Math.sin(i / w * Math.PI * 2 * (1 + v * 3)) * h * .42, c); break;
+    case 'decay': { const k = 1 + (1 - v) * 5; for (let i = 0; i < w; i++) { const yy = y + h - 1 - Math.exp(-i / w * k) * (h - 2); p(x + i, yy, c); if (i % 3 === 0) line(x + i, yy + 1, x + i, y + h - 1, K.abD); } break; }
+    case 'sweep': { const k = 2 + v * 6; for (let i = 0; i < w; i++) p(x + i, y + 1 + (1 - Math.exp(-i / w * k)) * (h - 3), c); break; }
+    case 'time': line(x, my, x + w - 1, my, c); line(x, my - 3, x, my + 3, c); line(x + w - 1, my - 3, x + w - 1, my + 3, c); for (let k = 1; k < 8; k++) p(x + k * w / 8, my - 1, K.m3); rect(x + v * (w - 3), my - 4, 3, 8, K.ao); break;
+    case 'hold': { const hx = x + 3 + v * w * .6; line(x, y + h - 1, x + 3, y + 2, c); line(x + 3, y + 2, hx, y + 2, c); line(hx, y + 2, hx + 8, y + h - 1, c); break; }
+    case 'click': { const hh = 2 + v * (h - 3); line(x + 4, y + h - 1, x + 4, y + h - 1 - hh, K.ao); for (let i = 0; i < w - 6; i++) if (hash(i, 9) < .35) p(x + 7 + i, y + h - 1 - Math.exp(-i / 9) * hh * hash(i, 4), c); break; }
+    case 'noise': for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (hash(i + 3, j + 5) < v * .7) p(x + i, y + j, c); break;
+    case 'drive': { const A = .5 + v * 2; for (let i = 0; i < w; i++) { let s = Math.sin(i / w * Math.PI * 3) * A; s = Math.max(-1, Math.min(1, s)); p(x + i, my - s * (h / 2 - 1), c); } break; }
+    case 'tone': { const cx = x + w * (.2 + .6 * v); line(x, y + 2, cx, y + 2, c); line(cx, y + 2, Math.min(x + w - 1, cx + 14), y + h - 1, c); p(cx, y + 2, K.ao); break; }
+    case 'steps': { const n = 3 + Math.round(v * 5); for (let k = 0; k < n; k++) { const x0 = x + Math.round(k * w / n), x1 = x + Math.round((k + 1) * w / n) - 1, yy = y + 1 + Math.round(k * (h - 3) / n); line(x0, yy, x1, yy, c); if (k) line(x0, yy - Math.round((h - 3) / n), x0, yy, c); } break; }
+    default: circ(x + w / 2, my, h * .4, c);
+  }
+}
+function fxPic(t, x, y, w, h, v) {
+  const my = y + h / 2, c = K.white;
+  switch (t) {
+    case 0: picto('drive', x, y, w, h, v); break;
+    case 1: for (let i = 0; i < w; i++) p(x + i, ((i / (w / 3)) % 1) < .5 ? y + 2 : y + h - 3, c); break;
+    case 2: for (let i = 0; i < w; i++) { let s = Math.sin(i / w * Math.PI * 3) * (1 + v * 2); s = Math.abs(((s + 1) % 4 + 4) % 4 - 2) - 1; p(x + i, my - s * (h / 2 - 1), c); } break;
+    case 3: picto('steps', x, y, w, h, v); break;
+    case 4: for (let k = 0; k < 9; k++) line(x + k * w / 9, y + h - 1, x + k * w / 9, y + h - 2 - (k % 2 ? h * .5 : h * .8), c); break;
+    case 5: for (let i = 0; i < w; i++) p(x + i, my + Math.sin(i * .9) * Math.sin(i * .25) * (h / 2 - 1), c); break;
+    case 6: for (let k = 0; k < 5; k++) line(x + 2 + k * w / 5, y + h - 1, x + 2 + k * w / 5, y + h - 1 - (h - 2) * Math.pow(.6, k), c); break;
+    case 7: for (let i = 0; i < w; i++) { p(x + i, my + Math.sin(i * .5) * (h / 2 - 1), c); p(x + i, my + Math.sin(i * .5 + i * .08 * 6 * v) * (h / 3), K.ao); } break;
+  }
+}
+// ---- DVD Diagnostic Dither: Fenster mit roter Titelleiste, 1-Bit-Zeichnungen, ein Rot ----------
+const clampf = (v, a, b) => Math.max(a, Math.min(b, v));
+let GLOB = false;
+function win(x, y, w, h, title) {
+  ob(x + 2, y + 2, w, h, 4, K.ink, { flat:true, noout:true }); ob(x, y, w, h, 4, K.m2, { flat:true, out:K.ink });
+  for (let j = 0; j < 9; j++) { const ins = j < 3 ? 3 - j : 0; rect(x + 1 + ins, y + 1 + j, w - 2 - 2 * ins, 1, GLOB ? K.white : K.red); }
+  line(x + 3, y + 10, x + w - 4, y + 10, K.ink);
+  line(x + 3, y + 11, x + w - 4, y + 11, K.white); line(x + 1, y + 14, x + 1, y + h - 4, K.white);
+  TD(title, x + 14, y + 8, 6.5, GLOB ? 'ink' : 'white', 'i');
+  const gc = GLOB ? K.ink : K.white; ringG(x + 8, y + 5, 3, gc); ringG(x + w - 8, y + 5, 3, gc); p(x + w - 8, y + 5, gc);
+}
+function lcd(x, y, w, h) { ob(x - 1, y - 1, w + 2, h + 2, 4, K.m4, { flat:true, noout:true }); ob(x, y, w, h, 3, K.ink, { flat:true, noout:true }); }
+function cross(x, y, c) { line(x - 2, y, x + 2, y, c); line(x, y - 2, x, y + 2, c); }
+function tag(x, y, label, xmax) {
+  cross(x, y, K.red); const w = Math.round(label.length * 3.9 + 5), tx0 = Math.min(x + 3, xmax - w), ty0 = y - 10 < 0 ? y + 3 : y - 10;
+  rect(tx0, ty0, w, 8, K.red); TD(label, tx0 + 2.5, ty0 + 6.3, 6, 'white', 'i');
+}
+function paper(x, y, w, h) { ob(x, y, w, h, 4, K.white, { flat:true, noout:true }); srect(x + 3, y + 3, w - 6, h - 6, .1, K.m3); [[3, 3], [w - 4, 3], [3, h - 4], [w - 4, h - 4]].forEach(([a, b]) => cross(x + a, y + b, K.red)); }
+const dot = (x, y, c) => p(x, y, c);
+function knobD(cx, cy, r, v, sel) {
+  circ(cx, cy, r, K.ink); for (let j = -r + 1; j < r; j++) for (let i = -r + 1; i < r; i++) if (Math.hypot(i, j) < r - .3) { p(cx + i, cy + j, K.m1); sh(cx + i, cy + j, .25 + (i + j) / (3 * r), K.m3); }
+  const a = -Math.PI * 1.25 + v * Math.PI * 1.5; line(cx, cy, cx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1), sel ? K.red : K.ink);
+  for (let k = 0; k <= 6; k++) { const b = -Math.PI * 1.25 + k / 6 * Math.PI * 1.5; p(cx + Math.cos(b) * (r + 3), cy + Math.sin(b) * (r + 3), k / 6 <= v + .01 ? (sel ? K.red : K.white) : K.m4); }
+}
+function voiceWave(x, y, w, h, v, si) {
+  const mid = y + h / 2, A = h / 2 - 3, L = .3 + .7 * v[3], hv = v[4] * .3, k = 10 - 8 * v[1], base = 2 + v[0] * 6, sw = v[2] * 6;
+  for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
+  let first = -1, pts = [], decI = -1;
+  for (let i = 0; i < w; i++) {
+    const u = i / (w * L); let a = 0, s = 0;
+    if (u <= 1) { a = u < hv ? 1 : Math.exp(-(u - hv) * k); const ph = base * (u + sw * (1 - Math.exp(-8 * u)) / 8); s = clampf(Math.sin(ph * 6.2832) * a * (1 + v[5] * 4), -1, 1); if (i < 2) s = clampf(s + v[6] * 1.2, -1, 1); if (Math.abs(s) >= .999 && first < 0) first = i; if (decI < 0 && u > hv && a < .35) decI = i; }
+    pts.push([i, s, a]);
+  }
+  pts.forEach(([i, s, a]) => { const ey = a * A; for (let yy = Math.round(mid - Math.abs(s) * A); yy <= mid + Math.abs(s) * A; yy++) sh(x + i, yy, .08 + .3 * v[7], K.m3); if (a > 0) { p(x + i, mid - ey, K.m3); p(x + i, mid + ey, K.m3); } });
+  for (let i = 1; i < w; i++) line(x + i - 1, mid - pts[i - 1][1] * A, x + i, mid - pts[i][1] * A, K.white);
+  const px_ = [x + w * .12, x + (decI < 0 ? w * .5 : decI), x + 2, x + Math.min(w - 2, w * L), x + w * hv * L, x + (first < 0 ? 8 : first), x + 1, x + w * .62][si];
+  const py_ = [mid - A, mid - A * .35, mid, mid, mid - A, mid - A, mid - A, mid + A * .6][si];
+  return { x:px_, y:py_ };
+}
+function pknob2(cx, cy, r, v, sel) {
+  const big = r >= 12, r1 = r / PHI, r2 = r / PHI ** 2;
+  for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) if (Math.hypot(x, y) <= r) sh(cx + x + (big ? 4 : 2), cy + y + (big ? 5 : 3), .75, K.ink);
+  for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+    const d = Math.hypot(i + .0, j + .0); if (d > r) continue;
+    if (d > r - 1) { p(cx + i, cy + j, K.ink); continue; }
+    p(cx + i, cy + j, K.m2); sh(cx + i, cy + j, .22 + (i + j) / (4 * r), K.m3);
+    const a = (Math.atan2(j, i) * 180 / Math.PI + 360) % 360;
+    if (big) {
+      if (d > r * .8 && (a % 30) < 5) sh(cx + i, cy + j, .6, K.m4);
+      if (Math.abs(d - r1) < .55 || Math.abs(d - r2) < .55) p(cx + i, cy + j, K.ink);
+      if (d > r2 && d < r1 && ((a + 30) % 60) < 5) sh(cx + i, cy + j, .65, K.m4);
+      if (d < r2 - .5) { p(cx + i, cy + j, K.m1); sh(cx + i, cy + j, .25 + (i + j) / (6 * r), K.m3); if (i + j < -r2 * .4) p(cx + i, cy + j, K.white); }
+    } else if (Math.abs(d - r1) < .55) p(cx + i, cy + j, K.m4);
+    else if (d < r2) p(cx + i, cy + j, K.m1);
+  }
+  const a = (-225 + v * 270) * Math.PI / 180, k0 = big ? r2 : 1.5;
+  for (let k = k0; k < r - 1; k += .5) { p(cx + Math.cos(a) * k, cy + Math.sin(a) * k, K.red); if (big) p(cx + Math.cos(a) * k + 1, cy + Math.sin(a) * k, K.red); }
+  const n = 9;
+  for (let k = 0; k <= n; k++) { const b = (-225 + k * 30) * Math.PI / 180, lit = k / n <= v + .001, rr = r + (big ? 5 : 3); p(cx + Math.cos(b) * rr, cy + Math.sin(b) * rr, lit ? K.red : K.m4); if (big) p(cx + Math.cos(b) * (rr + 1), cy + Math.sin(b) * (rr + 1), lit ? K.red : K.m4); }
+}
+var GOFF = { prev:[0.5, 0], next:[-0.5, 0], shft:[0, 0.55] };
+function key(x, y, w, h, act, g, R, pos) {
+  ob(x + 1, y + 2, w, h, 6, K.m5, { flat:true, noout:true });
+  ob(x, y, w, h, 6, act ? K.red : K.m2, { thick:!act, hi:act ? K.redh : K.white });
+  // centre the glyph by its own bounding box, not by its pivot: the sectors of prev / next and the arcs of SHIFT sit off their pivot
+  const off = GOFF[g] || [0, 0];
+  glyph(g, Math.round(x + w / 2 + off[0] * R), Math.round(y + h / 2 + off[1] * R), R, act ? K.white : K.ink);
+}
+// =====================================================================================================
+// dvd.drum front panel: the V8 device, bound to the plugin (parameters, sequencer, kits, samples, morph)
+// =====================================================================================================
+const JB = (window.__JUCE__ && window.__JUCE__.backend && window.__JUCE__.backend.emitEvent) ? window.__JUCE__.backend : null;
+let D = null, SEQ = null, MODS = [], KITS = [], LV = [], kitIx = 0;
+const PV = {}, RG = {};
+const NV = 12, BS = 3;
+function send(o) { if (JB) JB.emitEvent('dvd', o); }
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const val = id => PV[id] !== undefined ? PV[id] : (RG[id] ? RG[id].def : 0);
+function norm(id) { const r = RG[id]; return r ? clamp((val(id) - r.min) / ((r.max - r.min) || 1), 0, 1) : 0; }
+const stepped = id => /_machine$|_type$|master_mode|circuit_os|^tw_on|^tw_d\d|^tw_g|^pt_src|^pt_dst|^pt_type|seq_on|osc_|_on$/.test(id) || (RG[id] && RG[id].max === 127);
+function setN(id, n) { const r = RG[id]; if (!r) return; let v = r.min + clamp(n, 0, 1) * (r.max - r.min); if (stepped(id)) v = Math.round(v); if (PV[id] === v) return; PV[id] = v; send({ op:'set', id, v }); }
+function setV(id, v) { if (!RG[id]) return; PV[id] = v; send({ op:'set', id, v, g:1 }); }
+let gestureId = null;
+function gBegin(id) { if (gestureId === id) return; gEnd(); if (id && RG[id]) { gestureId = id; send({ op:'begin', id }); } }
+function gEnd() { if (gestureId) send({ op:'end', id:gestureId }); gestureId = null; }
+const vid = (v, n) => 'v' + (v + 1) + '_' + n;
+const machineOf = v => Math.round(val(vid(v, 'machine')));
+const variantOf = v => Math.round(val(vid(v, 'type')));
+function mInfo(v) { return (D && D.machines && D.machines[machineOf(v)]) || { id:'off', name:'OFF', params:['', '', '', '', '', '', '', ''], variants:['-'], pitch:-1, decay:-1 }; }
+const isSample = v => mInfo(v).id === 'sample';
+function vshort(i) {
+  const m = mInfo(i), ty = (m.variants && m.variants[variantOf(i)]) || '', id = m.id;
+  if (id === 'sample') { const s = D && D.samples && D.samples[i] && D.samples[i].name; return s ? s.replace(/\.[^.]+$/, '').toUpperCase().slice(0, 6) : 'SMPL'; }
+  if (id === 'deep-bd' || id === 'pulse-bd') return 'KICK'; if (id === 'boom') return 'SUB'; if (id === 'six' || id === 'tin') return ty === 'OPEN' || ty === 'CL OPEN' ? 'OPEN' : ty === 'PEDAL' ? 'PEDAL' : 'HAT';
+  if (id === 'cym') return ty.replace('CL ', ''); if (id === 'clap') return ty || 'CLAP'; if (id === 'chip') return 'CHIP'; if (id === 'metal') return ty === 'COWBELL' ? 'BELL' : ty;
+  if (id === 'circuit') return ty; if (id === 'gnd-sin') return 'SINE'; if (id === 'gnd-noise') return 'NOISE'; if (id === 'gnd-imp') return 'PING'; if (id === 'off') return 'OFF';
+  return (ty || m.name).slice(0, 6);
+}
+const MODES = ['VOICE', 'SEQ', 'MASTER'], MODEG = ['mv', 'mq', 'mm'];
+const PG = [['SYN', 'SMPL', 'FX', 'CHAIN', 'MOD', 'TWST'], ['GRID', 'POLAR', 'LEN', 'STYLE', 'FILL', 'GATE'], ['CHAR', 'BUS', 'PATCH', 'MORPH', 'OUT', 'KITS']];
+const LINKN = ['OFF', 'TRIG', 'CHOKE', 'DUCK', 'XMOD', 'FM', 'SYNC', 'LFO', 'STEAL'];
+// TWIST: device order RATCHET, GHOST, DROP, MADNESS, FILL, SHATTER -> plugin modes 1..6 (FILL, SHATTER, RATCHET, GHOST, DROP, MADNESS)
+const TWK = [3, 4, 5, 6, 1, 2];
+const TWNAME = ['RATCHET', 'GHOST', 'DROP', 'MADNESS', 'FILL', 'SHATTER'];
+
+const S = { sel:0, ph:0, jx:0, jy:0, kt:0, lbl:'DVD.DRUM', val:'', t:0, mode:0, pg:[0, 0, 0], ti:Array(18).fill(0), focus:0,
+  sp:0, follow:true, topMode:0, miniMode:0, soft:false, link:-1, patchFrom:-1, eu:Array.from({ length:NV }, () => [4, 0]),
+  hits:[], flash:Array(NV).fill(0), fw:[], mf:Array.from({ length:NV }, () => []), tip:null, autoMorph:true, read:1, grid:false };
+let seqPos = -1;
+
+// ---- slots: what each display row / tile controls (param id), per page -----------------------------
+function slots(pid) {
+  const v = S.sel, mi = mInfo(v);
+  const P = (label, id, extra) => Object.assign({ label, id:RG[id] ? id : null }, extra || {});
+  switch (pid) {
+    case 0: return mi.params.map((n, k) => P(n || '--', n ? vid(v, 'syn' + (k + 1)) : '_'));
+    case 1: return isSample(v) ? [P('START', vid(v, 'syn3')), P('LENGTH', vid(v, 'syn4')), P('PITCH', vid(v, 'syn1'))] : [P('START', '_'), P('LENGTH', '_'), P('PITCH', '_')];
+    case 2: return [['FX1', 'fx1t'], ['FX1 A', 'fx1a'], ['FX1 B', 'fx1b'], ['FX2', 'fx2t'], ['FX2 A', 'fx2a'], ['FX2 B', 'fx2b'], ['DIST', 'dist'], ['SRR', 'srr']].map(([n, c]) => P(n, vid(v, c)));
+    case 3: return [['AMD', 'amd'], ['AMF', 'amf'], ['EQF', 'eqf'], ['EQG', 'eqg'], ['FLTF', 'fltf'], ['FLTW', 'fltw'], ['FLTQ', 'fltq'], ['PAN', 'pan']].map(([n, c]) => P(n, vid(v, c)));
+    case 5: return [P('TWIST', 'tw_v' + (v + 1) + '_on'), P('AMOUNT', 'tw_v' + (v + 1) + '_amt')];
+    case 10: return [...TWK.map((k, i) => P(TWNAME[i], 'tw_d' + k)), P('ALL', 'tw_alle')];
+    case 13: return [['POLISH', 'master_polish'], ['DRIVE', 'master_drive'], ['GLUE', 'master_glue'], ['AIR', 'master_air'], ['WIDTH', 'master_width'], ['VOL', 'master_volume'], ['CUT', 'master_cut'], ['RES', 'master_res'], ['VERB', 'master_space']].map(([n, id]) => P(n, id));
+    case 14: return S.link >= 0 ? [P('AMOUNT', 'pt_amt' + (S.link + 1))] : [];
+    default: return [];
+  }
+}
+function focusSlot() { const sl = slots(S.focus), s = sl[S.ti[S.focus]]; return s && s.id ? s : null; }
+function shownVal(id) { if (!id) return '--'; const r = RG[id]; if (!r) return '--'; if (r.max === 127 || r.max > 10) return pad3(val(id)); return pad3(norm(id) * 127); }
+
+// ---- glyphs and tips for the new keys ----------------------------------------------------------------
+Object.assign(GLY, {
+  mv:(x, y, R, c) => { capG(x - 3, y + 1, 2, 6, c); capG(x, y, 2, 9, c); capG(x + 3, y + 1, 2, 5, c); },
+  mq:(x, y, R, c) => { ringG(x, y, R, c); [0, 90, 180, 270].forEach(a => { const r = a * Math.PI / 180; p(x + Math.round(Math.cos(r) * (R - 2.5)), y + Math.round(Math.sin(r) * (R - 2.5)), c); }); arcSec(x, y, 0, R - 1, -100, -80, c); },
+  mm:(x, y, R, c) => { ringG(x, y, R, c); ringG(x, y, R / PHI, c, 1); for (let k = 0; k < 6; k++) arcSec(x, y, R / PHI + .5, R - 1, k * 60 - 4, k * 60 + 4, c); },
+  mini:(x, y, R, c) => { ob(x - 4, y - 3, 9, 7, 2, c, { flat:true, noout:true }); },
+  vol:(x, y, R, c) => { capG(x - 3, y + 2, 2, 4, c); capG(x, y + 1, 2, 6, c); capG(x + 3, y, 2, 8, c); },
+});
+Object.assign(TIP, {
+  vol:['GAIN STAGE', 'VOLUME OF THIS VOICE'], disc:['DATA CARRIER', 'KIT NAME, CLICK = KITS PAGE'], scr:['TERMINAL', 'DRAG A ROW OR TURN THE BIG KNOB (ASN)'],
+  joy:['FIELD CONTROL', 'MORPH: CORNERS = FOUR VARIATIONS, CENTRE = THE SOUND'], knob:['REACTOR OUTPUT', 'MST: MASTER DRIVE, TWS: TWIST ALL, ASN: THE SELECTED ROW'],
+  rat:['CLOCK DIVIDER', 'RATCHET DEPTH, CLICK THE SIGN = ON / OFF'], gho:['ECHO RETURN', 'GHOST DEPTH, CLICK THE SIGN = ON / OFF'], drp:['DROPOUT GATE', 'DROP DEPTH, CLICK THE SIGN = ON / OFF'],
+  mad:['NOISE INJECTOR', 'MADNESS DEPTH, CLICK THE SIGN = ON / OFF'], fil:['BUFFER REFILL', 'FILL DEPTH, CLICK THE SIGN = ON / OFF'], sht:['HULL ALARM', 'SHATTER DEPTH, CLICK THE SIGN = ON / OFF'],
+  seqled:['RUN LAMP', 'SEQUENCER ON / OFF'], topm:['STRIP MODE', 'TOP STRIP: FIRE OR STEPS'], softm:['FLAT MODE', 'SOFTWARE MODE: ALL PAGES AT ONCE'], minim:['LABEL MODE', 'MINI DISPLAYS: SYMBOL, TEXT, FIRE'],
+});
+GOFF.mv = [0, 0];
+
+// ---- MORPH: four corner variations of the current sound; the centre is the sound itself --------------
+let morphBase = null, scenes = null;
+const hashN = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+function morphCapture(seed) {
+  morphBase = []; scenes = [[], [], [], []];
+  for (let i = 0; i < NV; i++) { const b = []; for (let k = 0; k < 8; k++) b.push(val(vid(i, 'syn' + (k + 1)))); morphBase.push(b);
+    for (let c = 0; c < 4; c++) scenes[c].push(b.map((x, k) => clamp(Math.round(x + (hashN((seed || 1) * 977 + i * 31 + k * 7 + c * 131) - .5) * 127 * .45), 0, 127))); }
+}
+function applyMorph() {
+  if (!D) return; if (!morphBase) morphCapture(1);
+  const ax = (S.jx + 1) / 2, ay = (S.jy + 1) / 2, w = [(1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay], d = Math.min(1, Math.hypot(S.jx, S.jy));
+  for (let i = 0; i < NV; i++) for (let k = 0; k < 8; k++) { const id = vid(i, 'syn' + (k + 1)); if (!RG[id] || !mInfo(i).params[k]) continue;
+    let m = 0; for (let c = 0; c < 4; c++) m += scenes[c][i][k] * w[c]; const v = Math.round(morphBase[i][k] + (m - morphBase[i][k]) * d); if (PV[id] !== v) { PV[id] = v; send({ op:'set', id, v }); } }
+}
+
+// ---- page helpers ------------------------------------------------------------------------------------
+const hitp = (x, y, w, h, t, o) => S.hits.push(Object.assign({ x, y, w, h, t }, o || {}));
+const edit = (pid, x, y, w, h, i, bx, bw) => S.hits.push({ x, y, w, h, t:'tile', pid, i, bx:bx === undefined ? x : bx, bw:bw === undefined ? w : bw });
+function btn(x, y, w, h, label, on, t, o) { ob(x, y, w, h, 2, on ? K.red : K.m2, { thick:false }); TD(label, x + w / 2, y + h - 2.6, 5.8, on ? 'white' : 'ink', 'i', 'center'); hitp(x, y, w, h, t, o); }
+function row(x, y, w, h, label, value, on, pid, i, bx, bw, dim) { if (on) rect(x, y, w, h, K.red); TD(label, x + 3, y + h - 2.5, 6, on ? 'white' : dim ? 'm3' : 'ink', 'i'); if (value !== undefined) TD(value, x + w - 3, y + h - 2.5, 6, on ? 'white' : dim ? 'm3' : 'ink', 'i', 'right'); if (pid !== undefined && !dim) edit(pid, x, y, w, h, i, bx, bw); }
+const ph16 = () => seqPos & 15, phPage = () => seqPos >> 4, running = () => seqPos >= 0;
+function seqD() {
+  if (SEQ) return SEQ;
+  const steps = Array.from({ length:NV }, (_, v) => Array.from({ length:64 }, (_, s) => { const st = s & 15; return (v === 0 && st % 4 === 0) || (v === 2 && (st === 4 || st === 12)) || (v === 6 && st % 2 === 0) || (v === 7 && st === 14) ? 100 : 0; }));
+  SEQ = { steps, len:Array(NV).fill(16), swing:0, style:0, styles:['FOUR FLOOR'], morph:[null, null, null, null] };
+  return SEQ;
+}
+const seqOn = () => val('seq_on') > 0.5;
+function setStep(v, s, vel) { const q = seqD(); s = s % q.len[v]; if (q.steps[v][s] === vel) return; q.steps[v][s] = vel; send({ op:'seqstep', voice:v, step:s, vel }); }
+const PAGE = [];
+const BIG = ['PITCH', 'DECAY'];
+// VOICE · SYN
+PAGE[0] = (x0, y0, W0, H0, sel, pid) => {
+  const sl = slots(0), v = sl.map(s => s.id ? norm(s.id) : 0), mi = mInfo(S.sel), ww = 150;
+  win(x0, y0, ww, H0, mi.name + (mi.variants.length > 1 ? ' · ' + mi.variants[variantOf(S.sel)] : '') + '  ·  ' + (sl[sel] ? sl[sel].label : ''));
+  hitp(x0 + 12, y0, ww - 50, 10, 'mach'); btn(x0 + ww - 34, y0 + 1, 22, 8, 'TYPE', false, 'vtype');
+  lcd(x0 + 3, y0 + 13, ww - 6, H0 - 17);
+  const wv = voiceWave(x0 + 4, y0 + 14, ww - 8, H0 - 19, v, clamp(sel, 0, 7)); if (sl[sel] && sl[sel].id) tag(wv.x, wv.y, sl[sel].label + ' ' + shownVal(sl[sel].id), x0 + ww - 3);
+  const cx = x0 + ww + 4, cw = W0 - ww - 4; win(cx, y0, cw, H0, 'PARAM');
+  sl.forEach((s, i) => row(cx + 2, y0 + 12 + i * 9.6, cw - 4, 9, s.label, s.id ? shownVal(s.id) : '', sel === i && !!s.id, pid, i, undefined, undefined, !s.id));
+};
+// VOICE · SMPL
+PAGE[1] = (x0, y0, W0, H0, sel, pid) => {
+  const sl = slots(1), smp = D && D.samples && D.samples[S.sel], ww = 158, on = isSample(S.sel);
+  win(x0, y0, ww, H0, 'SAMPLE  ·  ' + (smp && smp.name ? smp.name.toUpperCase() : 'NO FILE')); lcd(x0 + 3, y0 + 13, ww - 6, H0 - 17);
+  const lx = x0 + 5, ly = y0 + 15, lw = ww - 10, lh = H0 - 21, mid = ly + lh / 2, pk = smp && smp.peaks;
+  if (!pk || !pk.length) { for (let i = 0; i < lw; i += 3) p(lx + i, mid, K.m4); TD(on ? 'NO SAMPLE LOADED' : 'SYNTH VOICE', lx + lw / 2, mid - 4, 6, 'm3', 'i', 'center'); TD('DROP A FILE ON THE PAD OR LOAD', lx + lw / 2, mid + 9, 6, 'm3', 'i', 'center'); }
+  else {
+    const s0 = lx + norm(vid(S.sel, 'syn3')) * .95 * lw, s1 = s0 + Math.max(.01, norm(vid(S.sel, 'syn4'))) * (lx + lw - s0);
+    for (let i = 0; i < lw; i++) { const a = pk[Math.min(pk.length - 1, Math.floor(i / lw * pk.length))] * (lh / 2 - 1), inside = lx + i >= s0 && lx + i <= s1;
+      for (let y = Math.round(mid - a); y <= mid + a; y++) inside ? p(lx + i, y, (y === Math.round(mid - a) || y === Math.round(mid + a)) ? K.white : K.m3) : sh(lx + i, y, .35, K.m4); }
+    line(s0, ly, s0, ly + lh, sel === 0 ? K.red : K.white); line(s1, ly, s1, ly + lh, sel === 1 ? K.red : K.white);
+  }
+  const cx = x0 + ww + 4, cw = W0 - ww - 4; win(cx, y0, cw, H0, 'SOURCE');
+  TD(on ? 'SAMPLE VOICE' : 'SYNTH VOICE', cx + 5, y0 + 21, 5.5, on ? 'red' : 'm4', 'i');
+  sl.forEach((s, i) => row(cx + 2, y0 + 25 + i * 10, cw - 4, 9, s.label, s.id ? shownVal(s.id) : '--', sel === i && !!s.id, pid, i, undefined, undefined, !s.id));
+  btn(cx + 4, y0 + H0 - 27, cw - 8, 10, 'LOAD FILE', false, 'load');
+  btn(cx + 4, y0 + H0 - 15, cw - 8, 10, on && variantOf(S.sel) === 1 ? 'REVERSE' : 'FORWARD', on && variantOf(S.sel) === 1, 'rev');
+};
+// VOICE · FX
+PAGE[2] = (x0, y0, W0, H0, sel, pid) => {
+  const sl = slots(2), v = sl.map(s => s.id ? norm(s.id) : 0), mw = 57, nT = (D && D.fxTypes) ? D.fxTypes.length : 9;
+  const tIx = id => Math.min(nT - 1, Math.floor((val(id) + .5) / 128 * nT));
+  [['FX1', 0, 1, 2], ['FX2', 3, 4, 5], ['DIST', 6], ['SRR', 7]].forEach(([n, a, b, c], m) => {
+    const x = x0 + m * 61; win(x, y0, mw, H0, n); lcd(x + 4, y0 + 13, mw - 8, 34);
+    if (m < 2) { const t = sl[a].id ? tIx(sl[a].id) : 0, name = D && D.fxTypes ? D.fxTypes[t] : 'OFF';
+      if (t > 0) fxPic(t - 1, x + 6, y0 + 15, mw - 12, 26, v[b]); else line(x + 6, y0 + 28, x + mw - 7, y0 + 28, K.m4);
+      TD(name, x + mw / 2, y0 + 44.5, 6, 'white', 'i', 'center');
+      knobD(x + 16, y0 + 63, 7, v[b], sel === b); knobD(x + 41, y0 + 63, 7, v[c], sel === c); TD('A', x + 16, y0 + 81, 6, 'ink', 'i', 'center'); TD('B', x + 41, y0 + 81, 6, 'ink', 'i', 'center');
+      edit(pid, x + 4, y0 + 13, mw - 8, 34, a); edit(pid, x + 6, y0 + 53, 20, 22, b); edit(pid, x + 31, y0 + 53, 20, 22, c); }
+    else { if (m === 2) picto('drive', x + 6, y0 + 15, mw - 12, 28, v[a]); else picto('steps', x + 6, y0 + 15, mw - 12, 28, v[a]);
+      TD(shownVal(sl[a].id), x + mw / 2, y0 + 66, 9, sel === a ? 'red' : 'ink', 'm', 'center'); edit(pid, x + 4, y0 + 13, mw - 8, 34, a); edit(pid, x + 8, y0 + 52, mw - 16, 26, a); }
+    if (sel === a) { rect(x + 3, y0 + 12, mw - 6, 1, K.red); rect(x + 3, y0 + 47, mw - 6, 1, K.red); }
+  });
+};
+// VOICE · CHAIN
+PAGE[3] = (x0, y0, W0, H0, sel, pid) => {
+  const v = slots(3).map(s => s.id ? norm(s.id) : 0), cw = 118, ch_ = 44;
+  const cell = (m, title, fn) => { const x = x0 + (m % 2) * 122, y = y0 + ((m / 2) | 0) * 48; win(x, y, cw, ch_, title); lcd(x + 3, y + 13, cw - 6, ch_ - 17); fn(x + 4, y + 14, cw - 8, ch_ - 19, x, y); };
+  cell(0, 'AMD · AMF', (x, y, w, h, wx, wy) => { const mid = y + h / 2, dep = v[0], rate = 1 + v[1] * 6;
+    for (let i = 0; i < w; i++) { const a = 1 - dep * (.5 + .5 * Math.sin(i / w * 6.2832 * rate)), yy = Math.sin(i * .9) * a * (h / 2 - 2); line(x + i, mid, x + i, mid - yy, K.m3); p(x + i, mid - yy, K.white); p(x + i, mid - a * (h / 2 - 2), sel <= 1 ? K.red : K.m3); }
+    edit(pid, wx + 3, wy + 13, 56, ch_ - 17, 0); edit(pid, wx + 59, wy + 13, 56, ch_ - 17, 1); });
+  cell(1, 'EQ', (x, y, w, h, wx, wy) => { const mid = y + h / 2, cx = x + w * (.1 + .8 * v[2]), g = (v[3] - .5) * 2; let pv = mid;
+    for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
+    for (let i = 0; i < w; i++) { const yy = mid - g * (h * .4) * Math.exp(-((((x + i) - cx) / (w * .12)) ** 2)); if (i) line(x + i - 1, pv, x + i, yy, K.white); pv = yy; }
+    if (sel === 2 || sel === 3) line(cx, y, cx, y + h - 1, K.red);
+    edit(pid, wx + 3, wy + 13, 56, ch_ - 17, 2); edit(pid, wx + 59, wy + 13, 56, ch_ - 17, 3); });
+  cell(2, 'FILTER', (x, y, w, h, wx, wy) => { const cx = x + w * (.05 + .6 * v[4]), cx2 = x + w * (.3 + .68 * v[5]), q = v[6]; let pv = y + h - 2;
+    for (let i = 0; i < w; i++) { const X = x + i, lo = X < cx ? (cx - X) / (w * .15) : 0, hi = X > cx2 ? (X - cx2) / (w * .15) : 0, yy = y + 4 + Math.min(h - 6, (lo + hi) * (h - 8)) - q * h * .3 * (Math.exp(-(((X - cx) / 3) ** 2)) + Math.exp(-(((X - cx2) / 3) ** 2))); if (i) line(X - 1, pv, X, yy, K.white); pv = yy; }
+    if (sel === 4) line(cx, y, cx, y + h - 1, K.red); if (sel === 5) line(cx2, y, cx2, y + h - 1, K.red);
+    edit(pid, wx + 3, wy + 13, 38, ch_ - 17, 4); edit(pid, wx + 41, wy + 13, 38, ch_ - 17, 5); edit(pid, wx + 79, wy + 13, 36, ch_ - 17, 6); });
+  cell(3, 'PAN', (x, y, w, h, wx, wy) => { const pan = v[7]; line(x + 6, y + h / 2, x + w - 6, y + h / 2, K.m4); const mx = x + 6 + pan * (w - 12); rect(mx - 1, y + 2, 3, h - 4, sel === 7 ? K.red : K.white); TD('L', x + 3, y + h / 2 + 2, 6, 'm3', 'i'); TD('R', x + w - 3, y + h / 2 + 2, 6, 'm3', 'i', 'right'); edit(pid, wx + 3, wy + 13, cw - 6, ch_ - 17, 7); });
+};
+// VOICE · MOD
+PAGE[4] = (x0, y0, W0, H0, sel, pid) => {
+  const mi = mInfo(S.sel), mo = MODS[S.sel]; win(x0, y0, W0, H0, 'MOD  ·  ' + vshort(S.sel) + '  ·  LANE ' + (mi.params[sel] || '--')); const cx = x0 + 44, cw = 12;
+  if (!mo) { TD('MOD WORKS INSIDE THE PLUGIN', x0 + W0 / 2, y0 + 50, 6, 'm4', 'i', 'center'); return; }
+  for (let l = 0; l < 8; l++) { const y = y0 + 13 + l * 9.6, on = sel === l, n = mi.params[l]; if (on) rect(x0 + 2, y, 40, 9, K.red); TD(n || '--', x0 + 4, y + 6.8, 5.8, on ? 'white' : n ? 'ink' : 'm3', 'i'); hitp(x0 + 2, y, 40, 9, 'lane', { i:l });
+    for (let s = 0; s < 16; s++) { const x = cx + s * cw, m = mo.steps[l][s], head = running() && s === ph16(); rect(x, y, cw - 2, 9, s % 4 === 0 ? K.m3 : K.m1); if (head) rect(x, y + 8, cw - 2, 1, K.red);
+      if (m !== 0) { const hh = Math.max(1, Math.round(Math.abs(m) * 4)); rect(x + 1, m > 0 ? y + 4 - hh : y + 5, cw - 4, hh, on ? K.red : K.ink); } else rect(x + 1, y + 4, cw - 4, 1, K.m3);
+      if (n) hitp(x, y, cw - 2, 9, 'modc', { l, s }); } }
+};
+// VOICE · TWST (per voice)
+PAGE[5] = (x0, y0, W0, H0, sel, pid) => {
+  const v = S.sel + 1, on = val('tw_v' + v + '_on') > .5; win(x0, y0, W0, H0, 'TWIST  ·  ' + vshort(S.sel) + '  ·  ' + (on ? 'ON' : 'OFF'));
+  ob(x0 + 6, y0 + 15, 11, 11, 2, on ? K.red : K.white, { flat:true }); hitp(x0 + 4, y0 + 13, 15, 15, 'vtwon'); TD('TWIST ACTS ON THIS VOICE', x0 + 24, y0 + 23.5, 6, 'ink', 'i');
+  const id = 'tw_v' + v + '_amt', bx = x0 + 60, bw = W0 - 100; row(x0 + 2, y0 + 31, 54, 10, 'AMOUNT', undefined, sel === 1, pid, 1, bx, bw);
+  rect(bx, y0 + 34, bw, 5, K.m3); rect(bx, y0 + 34, Math.round(bw * norm(id)), 5, sel === 1 ? K.red : K.ink); TD(pad3(norm(id) * 100) + '%', x0 + W0 - 5, y0 + 39, 6, 'ink', 'i', 'right'); edit(pid, x0 + 2, y0 + 31, W0 - 4, 10, 1, bx, bw);
+  TD('MODES (FOR ALL VOICES)', x0 + 5, y0 + 53, 5.5, 'm4', 'i');
+  TWNAME.forEach((n, i) => { const k = TWK[i], x = x0 + 5 + (i % 3) * 78, y = y0 + 57 + ((i / 3) | 0) * 15, m = val('tw_on' + k) > .5; ob(x, y, 72, 12, 2, m ? K.red : K.white, { flat:true }); glyph(TWG[i], x + 8, y + 6, 4, m ? K.white : K.ink); TD(n, x + 16, y + 8.6, 5.8, m ? 'white' : 'ink', 'i'); hitp(x, y, 72, 12, 'twon', { k }); });
+};
+// SEQ · GRID
+PAGE[6] = (x0, y0, W0, H0, sel, pid) => {
+  const q = seqD(), base = S.sp * 16; win(x0, y0, 206, H0, 'GRID  ·  STEPS ' + (base + 1) + '-' + (base + 16) + ' OF 64');
+  for (let r = 0; r < NV; r++) { const y = y0 + 13 + Math.round(r * 6.4), b = (r / BS) | 0, on = r === S.sel, L = q.len[r];
+    if (on) rect(x0 + 2, y, 22, 6, K.red); TD(vshort(r), x0 + 4, y + 5.3, 4.8, on ? 'white' : 'ink', 'i'); hitp(x0 + 2, y, 22, 6, 'vsel', { i:r });
+    for (let s = 0; s < 16; s++) { const x = x0 + 26 + s * 11, st = base + s, rep = st >= L, vel = q.steps[r][st % L], head = running() && phPage() === S.sp && s === ph16();
+      rect(x, y, 9, 5, s % 4 === 0 ? K.m3 : K.m1); if (vel > 0) { const hh = vel >= 120 ? 3 : vel >= 80 ? 3 : 1; rect(x + 1, y + 4 - hh, 7, hh, rep ? BANKL[b] : BANK[b]); if (vel >= 120) rect(x + 1, y, 7, 1, rep ? BANKL[b] : BANK[b]); }
+      if (head) { rect(x, y - 1, 9, 1, K.red); rect(x, y + 5, 9, 1, K.red); } hitp(x, y - 1, 10, 7, 'cell', { r, s:st }); } }
+  const rx = x0 + 210, rw = W0 - 210; win(rx, y0, rw, H0, '');
+  for (let k = 0; k < 4; k++) { const y = y0 + 14 + k * 17, on = S.sp === k, pl = running() && phPage() === k; ob(rx + 4, y, rw - 8, 14, 3, on ? K.red : K.m2, { thick:false }); TD('P' + (k + 1), rx + rw / 2, y + 10, 6.5, on ? 'white' : 'ink', 'i', 'center'); if (pl) rect(rx + rw - 9, y + 3, 2, 2, on ? K.white : K.red); hitp(rx + 4, y, rw - 8, 14, 'spage', { i:k }); }
+  TD(S.follow ? 'FOLLOW' : 'HOLD', rx + rw / 2, y0 + H0 - 4, 5.2, S.follow ? 'red' : 'ink', 'i', 'center'); hitp(rx + 2, y0 + H0 - 10, rw - 4, 9, 'follow');
+};
+// SEQ · POLAR
+PAGE[7] = (x0, y0, W0, H0, sel, pid) => {
+  const q = seqD(), lw = 150; win(x0, y0, lw, H0, 'POLAR  ·  P' + (S.sp + 1)); lcd(x0 + 3, y0 + 13, lw - 6, H0 - 17);
+  const cx = x0 + lw / 2, cy = y0 + 13 + (H0 - 17) / 2, R0 = 7, dr = 2.5, RM = R0 + NV * dr + 1, base = S.sp * 16;
+  for (let k = 0; k < 6; k++) { const a = -Math.PI / 2 + k * Math.PI / 3; for (let r = R0; r <= RM + 3; r += 2) p(cx + Math.cos(a) * r, cy + Math.sin(a) * r, K.m5); }
+  circ(cx, cy, RM / PHI, K.m5); circ(cx, cy, RM + 3, K.m4); circ(cx, cy, R0 + S.sel * dr + 1, K.m4);
+  for (let r = 0; r < NV; r++) for (let s = 0; s < 16; s++) { const L = q.len[r], vel = q.steps[r][(base + s) % L]; if (!vel) continue; const a = -Math.PI / 2 + s / 16 * Math.PI * 2, rr = R0 + r * dr + 1, hot = running() && phPage() === S.sp && s === ph16();
+    rect(cx + Math.cos(a) * rr - .5, cy + Math.sin(a) * rr - .5, 2, 2, hot ? K.redh : r === S.sel ? K.white : BANKL[(r / BS) | 0]); }
+  if (running() && phPage() === S.sp) { const a = -Math.PI / 2 + (ph16() + .5) / 16 * Math.PI * 2; for (let r = R0 - 2; r <= RM + 3; r += .5) p(cx + Math.cos(a) * r, cy + Math.sin(a) * r, K.red); }
+  for (let s = 0; s < 16; s += 4) { const a = -Math.PI / 2 + s / 16 * Math.PI * 2; rect(cx + Math.cos(a) * (RM + 6) - 1, cy + Math.sin(a) * (RM + 6) - 1, 2, 2, K.white); }
+  const rx = x0 + lw + 4, rw = W0 - lw - 4, eu = S.eu[S.sel]; win(rx, y0, rw, H0, 'RING ' + vshort(S.sel));
+  const n = Array.from({ length:16 }, (_, s) => q.steps[S.sel][(base + s) % q.len[S.sel]] > 0).filter(Boolean).length;
+  TD('HITS ON PAGE', rx + 5, y0 + 21, 5.5, 'm4', 'i'); TD(n + ' / 16', rx + rw - 5, y0 + 21, 6, 'ink', 'i', 'right');
+  row(rx + 2, y0 + 26, rw - 4, 9, 'EUCLID', String(eu[0]), sel === 0, pid, 0); row(rx + 2, y0 + 36, rw - 4, 9, 'ROTATE', String(eu[1]), sel === 1, pid, 1);
+  btn(rx + 4, y0 + 48, rw - 8, 10, 'WRITE TO PAGE', false, 'euwrite');
+  for (let k = 0; k < 4; k++) btn(rx + 4 + k * ((rw - 8) / 4), y0 + H0 - 15, (rw - 8) / 4 - 2, 11, 'P' + (k + 1), S.sp === k, 'spage', { i:k });
+};
+// SEQ · LEN
+PAGE[8] = (x0, y0, W0, H0, sel, pid) => {
+  const q = seqD(), lw = 170; win(x0, y0, lw, H0, 'LENGTH PER VOICE'); const bx = x0 + 26, bw = lw - 50;
+  for (let r = 0; r < NV; r++) { const y = y0 + 13 + Math.round(r * 6.4), on = S.sel === r, L = q.len[r], b = (r / BS) | 0;
+    if (on) rect(x0 + 2, y, 22, 6, K.red); TD(vshort(r), x0 + 4, y + 5.3, 4.8, on ? 'white' : 'ink', 'i');
+    rect(bx, y + 1, bw, 4, K.m3); rect(bx, y + 1, Math.round(bw * L / 64), 4, on ? K.red : BANK[b]); [16, 32, 48].forEach(t => rect(bx + Math.round(bw * t / 64), y, 1, 6, K.ink));
+    TD(String(L), x0 + lw - 5, y + 5.3, 5.5, 'ink', 'i', 'right'); hitp(x0 + 2, y, lw - 4, 6, 'len', { r, bx, bw }); }
+  const rx = x0 + lw + 4, rw = W0 - lw - 4; win(rx, y0, rw, H0, 'CLOCK');
+  row(rx + 2, y0 + 14, rw - 4, 9, 'SWING', Math.round(50 + q.swing * 25) + '%', sel === 0); hitp(rx + 2, y0 + 14, rw - 4, 9, 'swing', { bx:rx + 2, bw:rw - 4 });
+  btn(rx + 4, y0 + 28, rw - 8, 11, seqOn() ? 'SEQ ON' : 'SEQ OFF', seqOn(), 'seqon');
+  btn(rx + 4, y0 + 42, rw - 8, 11, 'CLEAR', false, 'seqclear');
+  TD('SHIFT-DRAG = FINE', rx + rw / 2, y0 + H0 - 5, 4.8, 'm4', 'i', 'center');
+};
+// SEQ · STYLE
+PAGE[9] = (x0, y0, W0, H0, sel, pid) => {
+  const q = seqD(), lw = 132; win(x0, y0, lw, H0, 'STYLES');
+  q.styles.forEach((n, i) => { const x = x0 + 2 + (i >> 3) * 64, y = y0 + 12 + (i & 7) * 9.6, on = q.style === i; if (on) rect(x, y, 63, 9, K.red); TD(n, x + 3, y + 6.8, 5.2, on ? 'white' : 'ink', 'i'); hitp(x, y, 63, 9, 'style', { i }); });
+  const rx = x0 + lw + 4, rw = W0 - lw - 4; win(rx, y0, rw, H0, 'PREVIEW');
+  lcd(rx + 4, y0 + 14, rw - 8, 28); const gx = rx + 6, gw = rw - 12;
+  for (let r = 0; r < NV; r++) for (let s = 0; s < 64; s++) if (q.steps[r][s % q.len[r]]) p(gx + Math.floor(s * gw / 64), y0 + 16 + r * 2, s === seqPos ? K.redh : BANKL[(r / BS) | 0]);
+  for (let b = 1; b < 4; b++) for (let y = y0 + 15; y < y0 + 41; y += 2) p(gx + b * gw / 4, y, K.m4);
+  TD('MORPH  ·  4 BAR', rx + 5, y0 + 50, 5.5, 'm4', 'i'); lcd(rx + 4, y0 + 53, rw - 8, 22);
+  for (let b = 0; b < 4; b++) { const bx = gx + b * gw / 4, bw = gw / 4 - 2, a = q.morph[b];
+    if (!a) { for (let i = 0; i < bw; i += 3) p(bx + i, y0 + 64, K.m4); TD('STILL', bx + bw / 2, y0 + 73, 4.6, 'm4', 'i', 'center'); }
+    else for (let i = 0; i < 16; i++) { const x = bx + i * bw / 16; p(x, y0 + 64 - a[i][0] * 8, K.white); p(x, y0 + 64 - a[i][1] * 8, K.cyanL); }
+    if (running() && phPage() === b) rect(bx + ph16() * bw / 16, y0 + 55, 1, 18, K.red); }
+  btn(rx + 4, y0 + H0 - 13, 40, 10, 'DICE', false, 'dice'); btn(rx + 48, y0 + H0 - 13, 40, 10, seqOn() ? 'SEQ ON' : 'SEQ OFF', seqOn(), 'seqon');
+};
+// SEQ · FILL (TWIST strips)
+PAGE[10] = (x0, y0, W0, H0, sel, pid) => {
+  const q = seqD(), lw = W0, pat = Array.from({ length:16 }, (_, s) => q.steps[S.sel][(S.sp * 16 + s) % q.len[S.sel]] > 0), sl = slots(10);
+  win(x0, y0, lw, H0, 'TWIST  ·  ' + vshort(S.sel) + ' PATTERN  ·  CLICK A NAME = ON / OFF');
+  for (let i = 0; i < 7; i++) { const y = y0 + 13 + i * 11, on = sel === i, vv = sl[i].id ? norm(sl[i].id) : 0, act = i < 6 ? val('tw_on' + TWK[i]) > .5 : true, c = on ? K.redh : act ? K.white : K.m4, bx = x0 + 52;
+    if (on) rect(x0 + 2, y, 48, 10, K.red); TD(i < 6 ? TWNAME[i] : 'ALL', x0 + 4, y + 7, 5.8, on ? 'white' : act ? 'ink' : 'm3', 'i'); if (i < 6) hitp(x0 + 2, y, 48, 10, 'twon', { k:TWK[i], i });
+    lcd(bx, y, 150, 10);
+    for (let s = 0; s < 16; s++) { const sx2 = bx + 2 + s * 9.2, h1 = 6, isOn = pat[s], m = i;
+      if (m === 0 && isOn) { const n = 1 + Math.floor(vv * 3); for (let k = 0; k < n; k++) rect(sx2 + k * 2, y + 2, 1, h1, c); }
+      else if (m === 1) { if (isOn) rect(sx2, y + 2, 2, h1, c); if (isOn && vv > .1) for (let qq = 0; qq < h1; qq++) sh(sx2 + 3, y + 2 + qq, vv * .7, c); }
+      else if (m === 2) { if (isOn) { if (hash(s, 5) < vv) { rect(sx2, y + 2, 2, 1, K.m3); rect(sx2, y + 7, 2, 1, K.m3); } else rect(sx2, y + 2, 2, h1, c); } }
+      else if (m === 3 && isOn) { const j = Math.round((hash(s, 2) - .5) * vv * 6), hh = Math.max(2, Math.round(h1 * (1 - vv * hash(s, 8) * .6))); rect(sx2 + j * .5, y + 2 + (h1 - hh), 2, hh, c); }
+      else if (m === 4) { if (isOn) rect(sx2, y + 2, 2, h1, c); else if (hash(s, 7) < vv) rect(sx2, y + 5, 2, 3, c); }
+      else if (m === 5 && isOn) { const n = 1 + Math.floor(vv * 3); for (let k = 0; k < n + 1; k++) p(sx2 + (hash(s, k) * 3 | 0), y + 2 + (hash(k, s) * h1 | 0), c); }
+      else if (m === 6) { for (let qq = 0; qq < h1; qq++) if (s / 16 <= vv / 1) p(sx2 + 1, y + 2 + qq, c); } }
+    TD(i < 6 ? String(Math.round(val(sl[i].id))) : Math.round(val('tw_alle') * 100) + '%', x0 + lw - 5, y + 7.3, 6, 'ink', 'i', 'right'); edit(pid, bx, y, 150, 10, i, bx, 150); }
+};
+// SEQ · GATE: which of the 4 bars each TWIST mode acts in
+PAGE[11] = (x0, y0, W0, H0, sel, pid) => {
+  win(x0, y0, W0, H0, 'TWIST GATE  ·  BARS 1-4 OF THE CYCLE');
+  TWNAME.forEach((n, i) => { const k = TWK[i], y = y0 + 14 + i * 12.6, on = val('tw_on' + k) > .5, g = Math.round(val('tw_g' + k));
+    ob(x0 + 6, y + 1, 9, 9, 2, on ? K.red : K.white, { flat:true }); hitp(x0 + 4, y, 13, 11, 'twon', { k }); glyph(TWG[i], x0 + 26, y + 5, 4, K.ink); TD(n, x0 + 34, y + 7.5, 6, 'ink', 'i');
+    for (let b = 0; b < 4; b++) { const x = x0 + 110 + b * 26, lit = (g >> b) & 1, now = running() && (seqPos >> 4) === b; ob(x, y, 20, 10, 3, lit ? (on ? K.red : K.m3) : K.white, { flat:true }); if (now) rect(x + 8, y + 11, 4, 1, K.red); hitp(x, y, 20, 10, 'gate', { k, b }); } });
+};
+// MASTER · CHAR
+PAGE[12] = (x0, y0, W0, H0, sel, pid) => {
+  const modes = (D && D.masterModes) || ['CLEAN'], mc = Math.round(val('master_mode')); win(x0, y0, W0, H0, 'CHARACTER  ·  ' + (modes[mc] || ''));
+  const ic = (i, x, y, c) => { const cx = x + 15, cy = y + 8;
+    if (i === 0) line(x + 3, cy, x + 28, cy, c); if (i === 1) { circ(cx - 7, cy, 4, c); circ(cx + 7, cy, 4, c); line(cx - 7, cy + 4, cx + 7, cy + 4, c); }
+    if (i === 2) for (let k = 0; k < 3; k++) { line(x + 6 + k * 9, y + 2, x + 6 + k * 9, y + 14, c); rect(x + 4 + k * 9, y + 4 + ((k * 5) % 7), 5, 2, c); }
+    if (i === 3) for (let k = 0; k < 5; k++) { line(x + 3 + k * 5, y + 13 - k * 2, x + 8 + k * 5, y + 13 - k * 2, c); line(x + 8 + k * 5, y + 13 - k * 2, x + 8 + k * 5, y + 11 - k * 2, c); }
+    if (i === 4) for (let k = 1; k < 4; k++) for (let a = -Math.PI / 2; a <= 0; a += .06) p(x + 4 + Math.cos(a) * k * 4.5, y + 15 + Math.sin(a) * k * 4.5, c);
+    if (i === 5) { const pz = [[3, 13], [8, 3], [12, 12], [16, 2], [21, 13], [25, 4], [29, 12]]; for (let k = 1; k < pz.length; k++) line(x + pz[k - 1][0], y + pz[k - 1][1], x + pz[k][0], y + pz[k][1], c); }
+    if (i >= 6) { for (let k = 0; k < 4; k++) rect(x + 5 + k * 6, y + 3, 4, 11, k % 2 ? c : K.m3); line(x + 3, y + 8 + (i - 7) * 3, x + 29, y + 8 - (i - 7) * 3, c); } };
+  modes.forEach((n, i) => { const x = x0 + 6 + (i % 3) * 78, y = y0 + 13 + ((i / 3) | 0) * 26, on = mc === i;
+    paper(x, y, 72, 17); ic(i, x + 20, y + 1, K.ink); if (on) { rect(x - 1, y - 1, 74, 1, K.red); rect(x - 1, y + 17, 74, 1, K.red); rect(x - 1, y, 1, 17, K.red); rect(x + 72, y, 1, 17, K.red); }
+    rect(x, y + 18, 72, 7, on ? K.red : K.ink); TD(n, x + 36, y + 23.6, 5.4, 'white', 'i', 'center'); hitp(x, y, 72, 25, 'char', { i }); });
+};
+// MASTER · BUS
+PAGE[13] = (x0, y0, W0, H0, sel, pid) => {
+  const sl = slots(13), mc = Math.round(val('master_mode')); win(x0, y0, W0, H0, 'MASTER BUS');
+  sl.forEach((s, i) => { const y = y0 + 12 + i * 8.8, on = sel === i, dim = s.label === 'VERB' && mc !== 4, vv = s.id ? norm(s.id) : 0; if (on) rect(x0 + 2, y, W0 - 4, 8.5, K.red);
+    TD(s.label, x0 + 5, y + 6.6, 5.8, on ? 'white' : dim ? 'm3' : 'ink', 'i'); lcd(x0 + 50, y + 1, 150, 7); rect(x0 + 52, y + 3, Math.round(146 * vv), 3, on ? K.redh : dim ? K.m4 : K.white);
+    TD(s.label === 'CUT' && vv > .995 ? 'OPEN' : pad3(vv * 100), x0 + W0 - 5, y + 6.6, 5.8, on ? 'white' : 'ink', 'i', 'right'); edit(pid, x0 + 2, y, W0 - 4, 8.5, i, x0 + 52, 146); });
+};
+// MASTER · PATCH: cables as arcs; click a voice, then another = new cable; click a label = select, again = next type
+function links() { const L = []; for (let k = 0; k < 8; k++) { const t = Math.round(val('pt_type' + (k + 1))); if (t > 0) L.push({ k, a:Math.round(val('pt_src' + (k + 1))) - 1, b:Math.round(val('pt_dst' + (k + 1))) - 1, t, amt:val('pt_amt' + (k + 1)) }); } return L; }
+PAGE[14] = (x0, y0, W0, H0, sel, pid) => {
+  const L = links(); win(x0, y0, W0, H0, 'PATCH  ·  ' + L.length + ' OF 8 CABLES' + (S.patchFrom >= 0 ? '  ·  FROM ' + vshort(S.patchFrom) + ': CLICK TARGET' : '')); lcd(x0 + 3, y0 + 13, W0 - 6, H0 - 17);
+  const nx = i => Math.round(x0 + 14 + i * (W0 - 28) / 11), by = y0 + H0 - 16;
+  L.forEach(l => { if (l.a < 0 || l.b < 0) return; const xa = nx(l.a), xb = nx(l.b), mx = (xa + xb) / 2, rr = Math.max(4, Math.abs(xb - xa) / 2), hh = Math.min(H0 - 36, 10 + rr * .9), mine = l.a === S.sel || l.b === S.sel, on = l.k === S.link;
+    const c = on ? K.red : mine ? K.white : K.m3;
+    for (let q = 0; q <= 180; q += 1.5) { const r = q * Math.PI / 180; p(mx - Math.cos(r) * rr, by - 4 - Math.sin(r) * hh, c); if (on) p(mx - Math.cos(r) * rr, by - 5 - Math.sin(r) * hh, c); }
+    rect(xb - 1, by - 6, 3, 3, c); TD(LINKN[l.t], mx, by - 6 - hh, 5, on ? 'redh' : mine ? 'white' : 'm3', 'i', 'center'); hitp(mx - 14, by - 13 - hh, 28, 9, 'link', { k:l.k }); });
+  for (let i = 0; i < NV; i++) { const x = nx(i), b = (i / BS) | 0, from = i === S.patchFrom; circ(x, by + 1, 3, from ? K.redh : i === S.sel ? K.white : BANKL[b]); if (i === S.sel || from) rect(x - 1, by, 3, 3, from ? K.redh : K.white);
+    TD(vshort(i).slice(0, 4), x, by + 11, 4.6, i === S.sel ? 'white' : 'm3', 'i', 'center'); hitp(x - 9, by - 4, 18, 17, 'pnode', { i }); }
+  if (S.link >= 0) { const k = S.link + 1; btn(x0 + W0 - 40, y0 + 15, 34, 9, 'DELETE', false, 'pdel'); TD('AMT ' + pad3(val('pt_amt' + k) * 100) + '  ·  KNOB ASN', x0 + 8, y0 + 22, 5.2, 'm3', 'i'); }
+};
+// MASTER · MORPH
+PAGE[15] = (x0, y0, W0, H0, sel, pid) => {
+  const q = seqD(), lw = 92; win(x0, y0, lw, H0, 'FIELD'); lcd(x0 + 3, y0 + 13, lw - 6, H0 - 17);
+  const fx = x0 + 10, fy = y0 + 17, fw = lw - 20, fh = H0 - 25, cx = fx + fw / 2, cy = fy + fh / 2;
+  for (let x = fx; x <= fx + fw; x += 2) p(x, cy, K.m5); for (let y = fy; y <= fy + fh; y += 2) p(cx, y, K.m5);
+  [['A', fx + 3, fy + 6], ['B', fx + fw - 3, fy + 6], ['C', fx + 3, fy + fh - 1], ['D', fx + fw - 3, fy + fh - 1]].forEach(([n, x, y]) => TD(n, x, y, 6, 'm3', 'i', 'center'));
+  q.morph.forEach(a => { if (a) a.forEach(([u, v2]) => p(cx + u * fw / 2, cy + v2 * fh / 2, K.cyanL)); });
+  rect(cx + S.jx * fw / 2 - 1, cy + S.jy * fh / 2 - 1, 3, 3, K.red); hitp(fx, fy, fw, fh, 'field', { fx, fy, fw, fh });
+  const rx = x0 + lw + 4, rw = W0 - lw - 4; win(rx, y0, rw, H0, 'STYLE MOVES  ·  4 BAR');
+  ['X', 'Y'].forEach((n, li) => { const ly = y0 + 15 + li * 27; TD(n, rx + 6, ly + 12, 6, 'ink', 'i'); lcd(rx + 14, ly, rw - 18, 23);
+    for (let b = 0; b < 4; b++) { const bx = rx + 16 + b * (rw - 22) / 4, bw = (rw - 22) / 4 - 3, a = q.morph[b];
+      if (!a) { for (let i = 0; i < bw; i += 3) p(bx + i, ly + 11, K.m4); if (li === 0) TD('STILL', bx + bw / 2, ly + 20, 4.8, 'm4', 'i', 'center'); }
+      else for (let i = 1; i < 16; i++) line(bx + (i - 1) * bw / 15, ly + 11 - a[i - 1][li] * 9, bx + i * bw / 15, ly + 11 - a[i][li] * 9, li ? K.cyanL : K.white);
+      if (running() && phPage() === b) rect(bx + ph16() * bw / 15, ly + 2, 1, 19, K.red); } });
+  btn(rx + 4, y0 + H0 - 14, 46, 11, S.autoMorph ? 'MOVES ON' : 'MOVES OFF', S.autoMorph, 'automorph'); btn(rx + 54, y0 + H0 - 14, 50, 11, 'NEW CORNERS', false, 'newscenes');
+};
+// MASTER · OUT
+PAGE[16] = (x0, y0, W0, H0, sel, pid) => {
+  win(x0, y0, W0, H0, 'OUT  ·  LEVELS'); lcd(x0 + 3, y0 + 13, W0 - 6, H0 - 17);
+  const mtr = (x, lv, c, n) => { const h = H0 - 30, top = y0 + 17; for (let k = 0; k < 16; k++) { const y = top + h - (k + 1) * h / 16, on = lv * 16 > k; rect(x, y, 10, h / 16 - 1, on ? (k > 13 ? K.red : c) : K.m5); } TD(n, x + 5, y0 + H0 - 6, 4.6, 'm3', 'i', 'center'); };
+  for (let i = 0; i < NV; i++) mtr(x0 + 8 + i * 14 + ((i / BS) | 0) * 3, Math.min(1, (LV[i] || 0) * 1.4), BANKL[(i / BS) | 0], String(i + 1));
+  const m = Math.min(1, Math.max(0, ...LV.map(x => x || 0)) * 1.4); mtr(x0 + 196, m, K.white, 'L'); mtr(x0 + 210, m * .97, K.white, 'R');
+};
+// MASTER · KITS
+PAGE[17] = (x0, y0, W0, H0, sel, pid) => {
+  win(x0, y0, W0, H0, 'KITS  ·  ' + (KITS[kitIx] || '') + '  ·  SOUND ONLY, THE PATTERN STAYS');
+  KITS.forEach((n, i) => { const x = x0 + 3 + Math.floor(i / 8) * 79, y = y0 + 12 + (i % 8) * 9.6, on = kitIx === i; if (on) rect(x, y, 77, 9, K.red); circ(x + 5, y + 4.5, 3, on ? K.white : K.ink);
+    TD(String(i + 1).padStart(2, '0') + ' ' + n, x + 11, y + 6.8, 5.2, on ? 'white' : 'ink', 'i'); hitp(x, y, 77, 9, 'kit', { i }); });
+};
+const HELP8 = ['', 'SAMPLE: DROP A FILE ON A PAD OR LOAD. START / LENGTH / PITCH SHAPE IT', 'FX: TWO SLOTS, DIST AND SRR. CLICK A WINDOW, DRAG OR TURN ASN', 'CHAIN: EACH WINDOW DRAWS WHAT IT DOES TO THE SOUND',
+  'MOD: CLICK A STEP: UP, DOWN, OFF. ONE LANE PER PARAMETER', 'TWIST FOR THIS VOICE, AND THE SIX MODES',
+  'GRID: CLICK = ON / OFF, SHIFT = GHOST, DRAG PAINTS. P1-P4 = 64 STEPS', 'POLAR: A RING PER VOICE. EUCLID + ROTATE, THEN WRITE TO PAGE', 'LENGTH PER VOICE 1-64: ODD LENGTHS DRIFT AGAINST EACH OTHER',
+  'STYLE: PATTERN + 4-BAR MORPH MOVES. THE SOUND STAYS. DICE = VARIATION', 'TWIST DEPTH PER MODE. CLICK A NAME = ON / OFF', 'GATE: IN WHICH OF THE FOUR BARS A MODE ACTS',
+  'CHARACTER OF THE MASTER BUS', 'BUS: THE MASTER STAGES. VERB ONLY IN SPACE', 'PATCH: CLICK A VOICE, THEN ANOTHER = CABLE. CLICK A LABEL = TYPE',
+  'MORPH: CORNERS = VARIATIONS, CENTRE = THE SOUND. THE STYLE MOVES IT', 'OUT: LEVEL PER VOICE AND THE MASTER', 'KITS: LOAD A SOUND SET. THE PATTERN STAYS'];
+function helpFor(pid, sel) { if (pid === 0) { const s = slots(0)[sel]; return s && s.id ? s.label + ': DRAG THE ROW OR TURN THE BIG KNOB (ASN)' : 'SYN: THE MACHINE. CLICK ITS NAME = NEXT MACHINE, TYPE = NEXT VARIANT'; } return HELP8[pid]; }
+
+// ---- one display: header, page, help line, softkeys ------------------------------------------------
+const KEYX = i => 1 + i * 39 + (i >= 3 ? 13 : 0);
+function screen(sx, sy, pid, soft) {
+  const mode = (pid / 6) | 0, k = pid % 6, sel = S.ti[pid], sw = SGW, sh_ = SGH; GLOB = mode === 2;
+  for (let y = 0; y < sh_; y++) for (let x = 0; x < sw; x++) p(sx + x, sy + y, ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? (GLOB ? K.m5 : K.dot) : (GLOB ? K.ink : K.desk));
+  rect(sx, sy, sw, 10, GLOB ? K.red : K.ink);
+  TD(MODES[mode] + '  ·  ' + PG[mode][k] + (mode === 0 ? '  ·  ' + String(S.sel + 1).padStart(2, '0') + ' ' + vshort(S.sel) : ''), sx + 6, sy + 7.5, 6.5, 'white', 'i');
+  TD((seqOn() ? 'SEQ ' : '') + (running() ? String(seqPos + 1).padStart(2, '0') + '/64' : 'STOP'), sx + sw - 6, sy + 7.5, 6.5, 'white', 'i', 'right');
+  PAGE[pid](sx + 3, sy + 12, sw - 6, 92, sel, pid);
+  rect(sx, sy + 105, sw, 10, K.ink);
+  const mine = !soft || pid === S.focus;
+  TD(S.tip && mine ? '> ' + S.tip : '> ' + helpFor(pid, sel), sx + 4, sy + 112.3, 5.6, S.tip && mine ? 'redh' : mine ? 'white' : 'm3', 'i');
+  if (mine && S.val) TD(S.val, sx + sw - 4, sy + 112.3, 6, 'redh', 'i', 'right');
+  rect(sx, sy + 115, sw, 11, GLOB ? K.m5 : K.abD);
+  for (let i = 0; i < 6; i++) { const x = sx + KEYX(i), on = soft ? i === k : S.pg[mode] === i; ob(x, sy + 116, 36, 9, 2, on ? K.red : (GLOB ? K.ink : K.desk), { flat:true, out:on ? K.redh : K.m4 }); TD(PG[mode][i], x + 18, sy + 123, 5.8, on ? 'white' : 'm2', 'i', 'center'); if (soft) hitp(x, sy + 116, 36, 9, 'spg', { pid:mode * 6 + i }); }
+  for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) if (i + j < 6) { p(sx + i, sy + j, K.ink); p(sx + sw - 1 - i, sy + j, K.ink); p(sx + i, sy + sh_ - 1 - j, K.ink); p(sx + sw - 1 - i, sy + sh_ - 1 - j, K.ink); }
+  if (soft && pid === S.focus) { rect(sx, sy - 2, sw, 1, K.redh); rect(sx, sy + sh_ + 1, sw, 1, K.redh); }
+}
+// ---- top strip (FIRE / STEPS) and mini displays (SYM / TXT / FIRE) ------------------------------------
+function topStrip(x, y, w, h) {
+  rect(x, y, w, h, K.lcd); const q = seqD();
+  if (S.topMode === 0) {
+    for (let i = 1; i < NV; i++) { const xx = x + Math.round(i * w / NV); for (let yy = y + 1; yy < y + h - 2; yy += 2) p(xx, yy, i % BS === 0 ? K.m4 : K.m5); }
+    S.fw.forEach(f => { const xx = x + f.x * w, yy = y + h - 3 - f.y * (h - 4); if (yy >= y && yy < y + h - 2) rect(xx, yy, 2, 1, f.life > .6 ? K.white : f.life > .25 ? BANKL[f.b] : BANK[f.b]); });
+    for (let s = 0; s < 64; s++) p(x + 1 + Math.round(s * (w - 3) / 63), y + h - 1, s === seqPos ? K.redh : (s >> 4) === S.sp ? K.m3 : K.m5);
+  } else {
+    const cw = w / 64;
+    for (let s = 0; s < 64; s++) { const xx = x + Math.round(s * cw); if ((s >> 4) === S.sp) for (let yy = y; yy < y + h; yy++) if ((yy + s) % 2 === 0) p(xx + 1, yy, K.m5);
+      for (let r = 0; r < NV; r++) if (q.steps[r][s % q.len[r]]) rect(xx + 1, y + 2 + r, Math.max(2, Math.round(cw) - 2), 1, s === seqPos ? K.redh : BANKL[(r / BS) | 0]);
+      if (s === seqPos) { rect(xx + 1, y, 2, 1, K.red); rect(xx + 1, y + h - 1, 2, 1, K.red); } }
+  }
+}
+function miniDisp(i, x, y, w, h) {
+  const b = (i / BS) | 0;
+  if (S.miniMode === 0) { polar(x, y, w, h, i, S.flash[i], BANKL[b]); return; }
+  rect(x, y, w, h, K.lcd);
+  if (S.miniMode === 1) {
+    const q = seqD(), ctx = S.mode === 0 ? mInfo(i).name.slice(0, 6) : S.mode === 1 ? 'L' + q.len[i] + ' ' + Array.from({ length:16 }, (_, s) => q.steps[i][(S.sp * 16 + s) % q.len[i]] > 0).filter(Boolean).length : links().filter(l => l.a === i || l.b === i).length + ' LNK';
+    TD(vshort(i), x + w / 2, y + 7.5, 5.4, S.flash[i] > .5 ? 'redh' : 'white', 'i', 'center'); TD(ctx, x + w / 2, y + 15, 4.8, 'm3', 'i', 'center');
+  } else {
+    S.mf[i].forEach(f => { const xx = x + f.x * w, yy = y + h - 2 - f.y * (h - 3); if (yy >= y && yy < y + h) p(xx, yy, f.life > .6 ? K.white : BANKL[b]); });
+    rect(x + 2, y + h - 2, w - 4, 1, S.flash[i] > .3 ? K.red : K.m5);
+  }
+}
+function hitV(v) {
+  S.flash[v] = 1; const b = (v / BS) | 0;
+  for (let k = 0; k < 7; k++) S.fw.push({ b, x:(v + .5) / NV + (Math.random() - .5) * .05, y:0, vx:(Math.random() - .5) * .012, vy:.06 + Math.random() * .05, life:1 });
+  for (let k = 0; k < 6; k++) S.mf[v].push({ x:.5 + (Math.random() - .5) * .2, y:0, vx:(Math.random() - .5) * .05, vy:.1 + Math.random() * .08, life:1 });
+  if (S.fw.length > 400) S.fw.splice(0, S.fw.length - 400);
+}
+function stepSparks() {
+  const mv = f => { f.x += f.vx; f.y += f.vy; f.vy -= .008; f.life -= .07; };
+  S.fw.forEach(mv); S.fw = S.fw.filter(f => f.life > 0 && f.y >= 0); S.mf.forEach((a, i) => { a.forEach(mv); S.mf[i] = a.filter(f => f.life > 0 && f.y >= 0); });
+}
+// ---- the device ---------------------------------------------------------------------------------------
+function topFrame(x, y, w, h) { ob(x - 2, y - 2, w + 4, h + 4, 3, K.m3, { flat:true, out:K.ink }); }
+function drawDynamic() {
+  if (S.soft) { drawSoft(); return; }
+  buf.set(sbuf); cur = buf; DYN.length = 0; S.hits.length = 0;
+  const t = S.t, v = S.sel, mi = mInfo(v);
+  disc(320, CT + 40, 128, running() ? t * 1.2 : 0, CT - 27);
+  topFrame(150, CT - 23, 340, 16); topStrip(150, CT - 23, 340, 16);
+  rect(127, CT - 19, 4, 3, S.topMode === 0 ? K.redh : K.m1); hitp(118, CT - 24, 24, 14, 'topm'); hov(118, CT - 24, 24, 14, 'topm');
+  rect(509, CT - 19, 4, 3, K.m1); hitp(500, CT - 24, 24, 14, 'softm'); hov(500, CT - 24, 24, 14, 'softm');
+  TD((String(kitIx + 1).padStart(2, '0') + ' ' + (KITS[kitIx] || 'DVD.DRUM')).slice(0, 17), 472, CT + 25, 9, 'white', 'm'); hitp(448, CT + 12, 120, 17, 'kitpage');
+  rect(581, CT + 16, 7, 7, seqOn() ? (running() && (seqPos & 3) === 0 ? K.redh : K.red) : K.m5); hitp(578, CT + 13, 13, 13, 'seqon'); hov(578, CT + 13, 13, 13, 'seqled');
+  // TWIST faders (depth) and their signs (on / off)
+  for (let i = 0; i < 6; i++) { const k = TWK[i], cx = LP.x + 16 + i * 22, on = val('tw_on' + k) > .5;
+    pcap(cx, PT + 22 + (1 - norm('tw_d' + k)) * 36, on || (drag && drag.t === 'tw' && drag.i === i) || S.kt === 1);
+    glyph(TWG[i], cx, PT + 78, 5, on ? K.red : K.ink); hitp(cx - 9, PT + 70, 18, 16, 'twon', { k }); }
+  if (S.kt === 1) { line(LP.x + 16, PT + 88, LP.x + 16 + 110, PT + 88, K.redh); line(LP.x + 16, PT + 89, LP.x + 16 + 110, PT + 89, K.red); }
+  // joystick = MORPH
+  const J = S.J, jx = S.jx * 9, jy = S.jy * 9;
+  for (let y = -26; y <= 26; y++) for (let x = -26; x <= 26; x++) if (Math.hypot(x, y) <= 26) sh(J.cx + jx * .5 + x + 4, J.cy + jy * .5 + y + 5, .75, K.ink);
+  ball(J.cx + jx, J.cy + jy, 25);
+  { const ax = (1 + S.jx) / 2, ay = (1 + S.jy) / 2, wts = [(1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay], d = Math.min(1, Math.hypot(S.jx, S.jy)), gn = ['c0', 'c1', 'c2', 'c3'];
+    S.JL.forEach((l, i) => { const lit = wts[i] * d > .3; glyph(gn[i], l.x + 7, l.y + 7, 4, lit ? K.redh : K.white); polar(l.x + 14, l.y, 14, 14, i, 0, lit ? K.redh : K.cyanL, 1.5, wts[i] * d * 1.6); }); }
+  // energy: big knob MST / TWS / ASN, three small knobs (pitch, decay, volume of the voice)
+  const Kn = S.K, fs = focusSlot(), kv = S.kt === 0 ? norm('master_drive') : S.kt === 1 ? norm('tw_alle') : (fs ? norm(fs.id) : 0);
+  pknob2(S.kcx, S.kcy, 30, kv, false);
+  ['mst', 'tws', 'asn'].forEach((n, i) => { const x = Kn.cx - 37 + i * 25, y = Kn.cy + 36; key(x, y, 24, 13, S.kt === i, n, 4); });
+  glyph(['mst', 'tws', 'asn'][S.kt], RP.x + 22, PT + 27, 6, K.redh);
+  TD(S.kt === 2 ? (fs ? fs.label.slice(0, 6) : '--') : S.kt === 0 ? 'DRIVE' : 'ALL', RP.x + 34, PT + 34, 6.5, 'white', 'i');
+  TD(pad3(kv * 99), RP.x + 125, PT + 35, 22, 'redh', 'm', 'right');
+  const smallIds = [mi.pitch >= 0 ? vid(v, 'syn' + (mi.pitch + 1)) : null, mi.decay >= 0 ? vid(v, 'syn' + (mi.decay + 1)) : null, vid(v, 'vol')];
+  for (let i = 0; i < 3; i++) pknob2(RP.x + 26 + Math.round(i * 43.5), PT + 58, 10, smallIds[i] ? norm(smallIds[i]) : 0, false);
+  S.small = smallIds;
+  // display
+  const pid = S.mode * 6 + S.pg[S.mode]; S.focus = pid; screen(SGX, PT + 18, pid, false);
+  // step row: the selected voice, the shown page
+  const q = seqD();
+  for (let i = 0; i < 16; i++) {
+    const st = S.sp * 16 + i, x = SGX + 2 + Math.round(i * 15.2), y = PT + 149, on = q.steps[v][st % q.len[v]] > 0, head = st === seqPos;
+    ob(x, y, 12, 11, 5, head ? (on ? K.redh : K.red) : on ? K.white : K.m5, { flat:true, out:K.ink });
+    if (!head && !on) line(x + 3, y, x + 8, y, K.m4);
+    if (i % 4 === 0) rect(x + 4, y - 3, 4, 1, head ? K.red : K.m3);
+    hitp(x - 1, y - 1, 14, 13, 'cell', { r:v, s:st }); hov(x - 1, y - 1, 14, 13, 'step');
+  }
+  PGG.forEach((g, i) => { const x = SGX + KEYX(i); key(x, PT + 167, 36, 14, S.pg[S.mode] === i, g, 5); hitp(x, PT + 167, 36, 14, 'page', { i }); });
+  { let x = SGX + 28; MODEG.forEach((g, i) => { key(x, PT + 188, 58, 14, S.mode === i, g, 5); hitp(x, PT + 188, 58, 14, 'mode', { i }); x += 66; }); }
+  // pads with mini displays
+  for (let i = 0; i < NV; i++) {
+    const b = (i / BS) | 0, x = col(i), sel = S.sel === i, hit = S.flash[i] > .5;
+    miniDisp(i, x, VP + 19, CW, 18);
+    const y = VP + 42, oy = sel ? 3 : 0, fc = hit ? K.red : sel ? BANK[b] : K.m2;
+    ob(x, y + 4, CW, 22, 6, K.m5, { flat:true, noout:true });
+    ob(x, y + oy, CW, 22, 6, (a, c) => { if (!hit && !sel) return (.2 + (a + c) / 120 > bay(x + a, y + c)) ? K.m3 : fc; return fc; }, { thick:!sel, hi:hit ? K.redh : K.white });
+    ob(x + 9, y + oy + 5, CW - 18, 3, 1, hit || sel ? K.white : BANK[b], { flat:true, noout:true });
+    hitp(x, y, CW, 26, 'pad', { i });
+  }
+  key(60, CT + 352, 24, 12, false, 'mini', 4); hitp(60, CT + 352, 24, 12, 'minim'); hov(60, CT + 352, 24, 12, 'minim');
+  for (let k = 0; k < 3; k++) rect(92 + k * 8, CT + 357, 4, 3, S.miniMode === k ? K.redh : K.m5);
+  GL.forEach(([x, y, w, h]) => glare(x, y, w, h));
+  pc.putImageData(img, 0, 0);
+  tc.clearRect(0, 0, tx.width, tx.height); flushText(STAT); flushText(DYN);
+}
+// ---- software mode: the same pages, flat, all six pages of the mode at once ----------------------------
+function drawSoft() {
+  cur = buf; DYN.length = 0; S.hits.length = 0; HOV.length = 0;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) buf[y * W + x] = ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? K.dot : K.desk;
+  MODEG.forEach((g, i) => { const x = 10 + i * 82; ob(x, 8, 76, 18, 4, S.mode === i ? K.red : K.m2, { thick:S.mode !== i, hi:S.mode === i ? K.redh : K.white }); glyph(g, x + 12, 17, 5, S.mode === i ? K.white : K.ink); TD(MODES[i], x + 24, 20.5, 8, S.mode === i ? 'white' : 'ink', 'i'); hitp(x, 8, 76, 18, 'mode', { i }); });
+  ob(262, 8, 44, 18, 4, K.m2, { thick:true }); TD(S.topMode ? 'STEPS' : 'FIRE', 284, 20, 7, 'ink', 'i', 'center'); hitp(262, 8, 44, 18, 'topm');
+  topFrame(314, 8, 380, 18); topStrip(314, 8, 380, 18);
+  ob(702, 8, 68, 18, 4, K.m2, { thick:true }); TD('DEVICE', 736, 20, 7, 'ink', 'i', 'center'); hitp(702, 8, 68, 18, 'softm');
+  for (let k = 0; k < 6; k++) screen(10 + (k % 3) * 256, 36 + ((k / 3) | 0) * 134, S.mode * 6 + k, true);
+  const py = 36 + 268 + 8;
+  ob(10, py, 44, 14, 3, K.m2, { thick:true }); TD(['SYM', 'TXT', 'FIRE'][S.miniMode], 32, py + 10, 6.5, 'ink', 'i', 'center'); hitp(10, py, 44, 14, 'minim');
+  ob(10, py + 20, 44, 14, 3, seqOn() ? K.red : K.m2, { thick:!seqOn() }); TD('SEQ', 32, py + 30, 6.5, seqOn() ? 'white' : 'ink', 'i', 'center'); hitp(10, py + 20, 44, 14, 'seqon');
+  ob(10, py + 40, 44, 14, 3, K.m2, { thick:true }); TD((String(kitIx + 1).padStart(2, '0') + ' KIT'), 32, py + 50, 6.5, 'ink', 'i', 'center'); hitp(10, py + 40, 44, 14, 'kitpage');
+  for (let i = 0; i < NV; i++) { const b = (i / BS) | 0, x = 62 + i * 57 + b * 4, sel = S.sel === i, hit = S.flash[i] > .5;
+    rect(x - 1, py - 1, 52, 20, K.m4); miniDisp(i, x, py, 50, 18);
+    ob(x, py + 22, 50, 30, 4, hit ? K.red : sel ? BANK[b] : K.m2, { thick:!sel, hi:hit ? K.redh : K.white }); rect(x + 16, py + 26, 18, 2, hit || sel ? K.white : BANK[b]);
+    TD(String(i + 1), x + 25, py + 46, 6, hit || sel ? 'white' : 'ink', 'i', 'center'); hitp(x, py + 22, 50, 30, 'pad', { i }); }
+  pc.putImageData(img, 0, 0);
+  tc.clearRect(0, 0, tx.width, tx.height); flushText(DYN);
+}
+function build() {
+  if (S.soft) { W = 780; H = 380; } else { CT = 130; H = CT + 384; W = 640; }
+  px.width = W; px.height = H; tx.width = W * 2; tx.height = H * 2;
+  img = pc.createImageData(W, H); buf = new Uint32Array(img.data.buffer); sbuf = new Uint32Array(W * H);
+  if (!S.soft) drawStatic(); fit(); ready = true;
+}
+function fit() { const sc = Math.min(window.innerWidth / W, window.innerHeight / H); stage.style.width = Math.floor(W * sc) + 'px'; stage.style.height = Math.floor(H * sc) + 'px'; }
+window.addEventListener('resize', () => { if (ready) fit(); });
+
+// ---- input ------------------------------------------------------------------------------------------
+function lp(e) { const r = px.getBoundingClientRect(); return [(e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height]; }
+let drag = null;
+const say = (l, v) => { S.lbl = l; S.val = v; };
+function trig(v, vel) { if (JB) send({ op:'trig', voice:v, vel }); else hitV(v); }
+function selVoice(i) { if (S.sel !== i) { S.sel = i; } }
+function tap(h, x, y, ev) {
+  const T = h.t, q = seqD();
+  if (T === 'tile' && h.pid === 7) { S.ti[7] = h.i; drag = { t:'eu', h }; mv(x, y, ev); return; }
+  if (T === 'tile') { S.ti[h.pid] = h.i; S.focus = h.pid; const s = slots(h.pid)[h.i]; if (s && s.id) { gBegin(s.id); drag = { t:'tilev', h, id:s.id }; mv(x, y, ev); } }
+  else if (T === 'page') { S.pg[S.mode] = h.i; say('PAGE', PG[S.mode][h.i]); }
+  else if (T === 'spg') { S.focus = h.pid; S.pg[S.mode] = h.pid % 6; }
+  else if (T === 'mode') { S.mode = h.i; say('MODE', MODES[h.i]); }
+  else if (T === 'topm') { S.topMode ^= 1; say('TOP', S.topMode ? 'STEPS' : 'FIRE'); }
+  else if (T === 'softm') { S.soft = !S.soft; ready = false; build(); }
+  else if (T === 'minim') { S.miniMode = (S.miniMode + 1) % 3; say('MINI', ['SYM', 'TXT', 'FIRE'][S.miniMode]); }
+  else if (T === 'kitpage') { S.mode = 2; S.pg[2] = 5; }
+  else if (T === 'pad') { const r = h.h || 26; selVoice(h.i); trig(h.i, clamp(.45 + .55 * (1 - (y - h.y) / r * .8), .2, 1)); if (S.pg[2] === 2 && S.mode === 2) patchNode(h.i); }
+  else if (T === 'vsel') { selVoice(h.i); }
+  else if (T === 'cell') { const L = q.len[h.r], s = h.s % L, vel = q.steps[h.r][s] > 0 ? 0 : (ev.shiftKey ? 48 : 100); selVoice(h.r); setStep(h.r, s, vel); drag = { t:'paint', vel }; }
+  else if (T === 'spage') { S.follow = S.sp === h.i && !S.follow; S.sp = h.i; say('PAGE', 'P' + (h.i + 1) + (S.follow ? ' FOLLOW' : '')); }
+  else if (T === 'follow') S.follow = !S.follow;
+  else if (T === 'len') { drag = { t:'len', h }; mv(x, y, ev); }
+  else if (T === 'swing') { drag = { t:'swing', h }; mv(x, y, ev); }
+  else if (T === 'seqon') { setV('seq_on', seqOn() ? 0 : 1); say('SEQ', seqOn() ? 'ON' : 'OFF'); }
+  else if (T === 'seqclear') { q.steps.forEach(r => r.fill(0)); send({ op:'seqclear' }); say('SEQ', 'CLEAR'); }
+  else if (T === 'style') { if (JB) send({ op:'style', k:h.i, var:0 }); else q.style = h.i; say('STYLE', q.styles[h.i] || ''); }
+  else if (T === 'dice') { if (JB) send({ op:'style', k:q.style, var:1 + Math.floor(Math.random() * 99999) }); say('STYLE', 'NEW VARIATION'); }
+  else if (T === 'euwrite') { const [hh, rr] = S.eu[S.sel]; for (let s = 0; s < 16; s++) { const on = hh > 0 && Math.floor(s * hh / 16) !== Math.floor((s - 1) * hh / 16); setStep(S.sel, S.sp * 16 + (s + rr) % 16, on ? 100 : 0); } say('EUCLID', hh + ' / 16'); }
+  else if (T === 'twon') { setV('tw_on' + h.k, val('tw_on' + h.k) > .5 ? 0 : 1); }
+  else if (T === 'vtwon') { const id = 'tw_v' + (S.sel + 1) + '_on'; setV(id, val(id) > .5 ? 0 : 1); }
+  else if (T === 'gate') { const id = 'tw_g' + h.k, g = Math.round(val(id)) ^ (1 << h.b); setV(id, g); }
+  else if (T === 'lane') { S.ti[4] = h.i; }
+  else if (T === 'modc') { const mo = MODS[S.sel]; if (!mo) return; const cyc = [0, .5, 1, -.5, -1], c = mo.steps[h.l][h.s], n = cyc[(cyc.indexOf(c) + 1) % cyc.length] ?? 0; mo.steps[h.l][h.s] = n; S.ti[4] = h.l; send({ op:'mod', voice:S.sel, steps:mo.steps, rnd:mo.rnd, rat:mo.rat }); }
+  else if (T === 'mach') { const n = D ? D.machines.length : 1; send({ op:'machine', voice:S.sel, m:(machineOf(S.sel) + (ev.shiftKey ? n - 1 : 1)) % n }); morphBase = null; }
+  else if (T === 'vtype') { const n = mInfo(S.sel).variants.length || 1; setV(vid(S.sel, 'type'), (variantOf(S.sel) + 1) % n); }
+  else if (T === 'load') send({ op:'sampleBrowse', voice:S.sel });
+  else if (T === 'rev') { if (isSample(S.sel)) setV(vid(S.sel, 'type'), variantOf(S.sel) === 1 ? 0 : 1); }
+  else if (T === 'char') { setV('master_mode', h.i); }
+  else if (T === 'pnode') patchNode(h.i);
+  else if (T === 'link') { if (S.link === h.k) { const id = 'pt_type' + (h.k + 1); setV(id, Math.round(val(id)) % 8 + 1); } S.link = h.k; S.ti[14] = 0; }
+  else if (T === 'pdel') { if (S.link >= 0) setV('pt_type' + (S.link + 1), 0); S.link = -1; }
+  else if (T === 'field') { drag = { t:'field', h }; if (Math.hypot(S.jx, S.jy) < .05) morphBase = null; mv(x, y, ev); }
+  else if (T === 'automorph') S.autoMorph = !S.autoMorph;
+  else if (T === 'newscenes') { morphCapture(1 + Math.floor(Math.random() * 999)); applyMorph(); say('MORPH', 'NEW CORNERS'); }
+  else if (T === 'kit') { kitIx = h.i; send({ op:'kit', k:h.i }); morphBase = null; S.jx = 0; S.jy = 0; say('KIT', KITS[h.i]); }
+}
+function patchNode(i) {
+  if (S.patchFrom < 0 || S.patchFrom === i) { S.patchFrom = S.patchFrom === i ? -1 : i; selVoice(i); return; }
+  let free = -1; for (let k = 0; k < 8; k++) if (Math.round(val('pt_type' + (k + 1))) === 0) { free = k; break; }
+  if (free < 0) { say('PATCH', 'ALL 8 CABLES USED'); S.patchFrom = -1; return; }
+  setV('pt_src' + (free + 1), S.patchFrom + 1); setV('pt_dst' + (free + 1), i + 1); setV('pt_type' + (free + 1), 1); setV('pt_amt' + (free + 1), 1);
+  S.link = free; S.patchFrom = -1; say('PATCH', 'NEW CABLE: TRIG');
+}
+px.addEventListener('pointerdown', e => {
+  const [x, y] = lp(e); px.setPointerCapture(e.pointerId);
+  if (!S.soft) {
+    const J = S.J, Kn = S.K;
+    for (let i = 0; i < 3; i++) if (x >= Kn.cx - 37 + i * 25 && x <= Kn.cx - 13 + i * 25 && y >= Kn.cy + 36 && y <= Kn.cy + 49) { S.kt = i; say('KNOB', ['MASTER DRIVE', 'TWIST ALL', 'ASSIGN'][i]); return; }
+    if (Math.hypot(x - J.cx, y - J.cy) < 44) { drag = { t:'joy' }; if (Math.hypot(S.jx, S.jy) < .05) morphBase = null; mv(x, y, e); return; }
+    if (Math.hypot(x - S.kcx, y - S.kcy) < 40) { const fs = focusSlot(), id = S.kt === 0 ? 'master_drive' : S.kt === 1 ? 'tw_alle' : fs && fs.id; if (id) { gBegin(id); drag = { t:'knob', id, y0:y, v0:norm(id) }; } return; }
+    for (let i = 0; i < 3; i++) if (Math.hypot(x - (RP.x + 26 + i * 43.5), y - (PT + 58)) < 15) { const id = S.small && S.small[i]; if (id) { gBegin(id); drag = { t:'knob', id, y0:y, v0:norm(id) }; } return; }
+    for (let i = 0; i < 6; i++) if (Math.abs(x - (LP.x + 16 + i * 22)) < 11 && y > PT + 12 && y < PT + 66) { const id = 'tw_d' + TWK[i]; gBegin(id); drag = { t:'tw', i, id }; mv(x, y, e); return; }
+  }
+  for (let k = S.hits.length - 1; k >= 0; k--) { const h = S.hits[k]; if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { tap(h, x, y, e); return; } }
+});
+px.addEventListener('pointermove', e => { const [x, y] = lp(e); if (drag) { mv(x, y, e); return; }
+  if (S.soft) { px.style.cursor = S.hits.some(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) ? 'pointer' : 'default'; S.tip = null; return; }
+  let tip = null, hit = S.hits.some(h => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h);
+  for (const h of HOV) if (x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) { hit = true; if (/^v\d+$/.test(h.id)) { const i = +h.id.slice(1); tip = 'VOICE ' + (i + 1) + ' ' + vshort(i) + ': CLICK = PLAY, DROP A FILE = SAMPLE'; } else if (TIP[h.id]) tip = TIP[h.id][1]; break; }
+  S.tip = tip; px.style.cursor = hit ? 'pointer' : 'default'; });
+px.addEventListener('pointerleave', () => { if (!drag) S.tip = null; });
+px.addEventListener('pointerup', () => { if (drag && (drag.t === 'joy' || drag.t === 'field')) { S.jx = 0; S.jy = 0; applyMorph(); } if (drag && drag.t === 'pad') {} gEnd(); drag = null; });
+px.addEventListener('wheel', e => { if (!S.soft && S.focus >= 0) { const fs = focusSlot(); if (fs) { e.preventDefault(); setN(fs.id, norm(fs.id) - Math.sign(e.deltaY) / (RG[fs.id].max === 127 ? 127 : 100)); } } }, { passive:false });
+document.addEventListener('keydown', e => { if (e.key >= '1' && e.key <= '6') S.pg[S.mode] = +e.key - 1; else if (e.key === 'q') S.mode = 0; else if (e.key === 'w') S.mode = 1; else if (e.key === 'e') S.mode = 2; });
+function mv(x, y, ev) {
+  const fine = ev && ev.shiftKey ? .2 : 1, q = seqD();
+  if (drag.t === 'joy') { const J = S.J; let dx = x - J.cx, dy = y - J.cy; const d = Math.hypot(dx, dy), m = 10; if (d > m) { dx *= m / d; dy *= m / d; } S.jx = dx / m; S.jy = dy / m; applyMorph(); say('MORPH', pad3((S.jx + 1) * 63.5) + '/' + pad3((1 - S.jy) * 63.5)); }
+  else if (drag.t === 'field') { const h = drag.h; S.jx = clamp((x - h.fx) / h.fw * 2 - 1, -1, 1); S.jy = clamp((y - h.fy) / h.fh * 2 - 1, -1, 1); applyMorph(); say('MORPH', pad3((S.jx + 1) * 63.5) + '/' + pad3((1 - S.jy) * 63.5)); }
+  else if (drag.t === 'knob') { setN(drag.id, drag.v0 + (drag.y0 - y) * .008 * fine); say(drag.id.replace(/^v\d+_/, '').toUpperCase(), pad3(norm(drag.id) * 127)); }
+  else if (drag.t === 'tw') { setN(drag.id, 1 - (y - (PT + 22)) / 36); say(TWNAME[drag.i], String(Math.round(val(drag.id)))); }
+  else if (drag.t === 'tilev') { const h = drag.h; setN(drag.id, (x - h.bx) / h.bw); say(slots(h.pid)[h.i].label, shownVal(drag.id)); }
+  else if (drag.t === 'len') { const h = drag.h, n = clamp(Math.round((x - h.bx) / h.bw * 64), 1, 64); selVoice(h.r); if (q.len[h.r] !== n) { q.len[h.r] = n; send({ op:'seqlen', voice:h.r, len:n }); } say('LENGTH', String(n)); }
+  else if (drag.t === 'swing') { const h = drag.h, s = Math.round(clamp((x - h.bx) / h.bw, 0, 1) * 20) / 20; if (q.swing !== s) { q.swing = s; send({ op:'seqswing', swing:s }); } say('SWING', Math.round(50 + s * 25) + '%'); }
+  else if (drag.t === 'eu') { const h = drag.h, n = h.i === 0 ? 16 : 15; S.eu[S.sel][h.i] = clamp(Math.round((x - h.bx) / h.bw * n), 0, n); say(h.i ? 'ROTATE' : 'EUCLID', String(S.eu[S.sel][h.i])); }
+  else if (drag.t === 'paint') { for (const h of S.hits) if (h.t === 'cell' && x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) setStep(h.r, h.s % q.len[h.r], drag.vel); }
+}
+// ---- files dropped onto a pad (or anywhere: the selected voice) -----------------------------------------
+function sendSampleFile(i, file) {
+  if (!file) return; if (!JB) { say('SAMPLE', 'ONLY IN THE PLUGIN'); return; }
+  if (file.size > 48 * 1024 * 1024) { say('SAMPLE', 'TOO BIG (48 MB)'); return; }
+  const r = new FileReader();
+  r.onload = () => { const b64 = String(r.result).split(',')[1] || '', n = 256 * 1024; send({ op:'sampleBegin', voice:i, name:file.name }); for (let k = 0; k < b64.length; k += n) send({ op:'sampleChunk', voice:i, data:b64.slice(k, k + n) }); send({ op:'sampleEnd', voice:i }); say('SAMPLE', 'LOADING ' + file.name.toUpperCase()); };
+  r.readAsDataURL(file);
+}
+document.addEventListener('dragover', e => { e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; });
+document.addEventListener('drop', e => { e.preventDefault(); const f = e.dataTransfer && e.dataTransfer.files; if (!f || !f.length) { say('SAMPLE', 'NO FILE IN THE DROP'); return; }
+  const [x, y] = lp(e); let v = S.sel; for (const h of S.hits) if (h.t === 'pad' && x >= h.x && x < h.x + h.w && y >= h.y - 24 && y < h.y + h.h) v = h.i;
+  selVoice(v); sendSampleFile(v, f[0]); });
+
+// ---- plugin bridge -----------------------------------------------------------------------------------
+function applyFull(f) {
+  if (!f) return; D = f; (f.params || []).forEach(e => { PV[e.id] = e.v; RG[e.id] = { min:e.min, max:e.max, def:e.def }; });
+  if (f.seq) SEQ = f.seq; if (f.mods) MODS = f.mods; if (f.kits) KITS = f.kits;
+}
+function applyTick(t) {
+  if (t.p) for (const id in t.p) if (!(drag && drag.id === id)) PV[id] = t.p[id];
+  if (t.hits) t.hits.forEach((n, i) => { if (n > 0) hitV(i); });
+  if (t.lv) LV = t.lv;
+  if (t.st !== undefined) { seqPos = t.st; if (S.follow && seqPos >= 0) S.sp = seqPos >> 4; }
+}
+let lastStep = 0, demoStep = -1;
+function frame() {
+  S.t += .05;
+  if (!JB && demoRun) { const now = performance.now(); if (now - lastStep >= 125) { lastStep = now; demoStep = (demoStep + 1) % 64; seqPos = demoStep; if (S.follow) S.sp = seqPos >> 4; const q = seqD(); for (let v = 0; v < NV; v++) if (q.steps[v][seqPos % q.len[v]]) hitV(v); } }
+  // the style's MORPH moves drive the joystick while the sequencer runs; still bars park it in the centre
+  if (S.autoMorph && SEQ && SEQ.morph && running() && seqOn() && !(drag && (drag.t === 'joy' || drag.t === 'field'))) {
+    const mb = SEQ.morph[seqPos >> 4]; if (mb) { S.jx = mb[seqPos & 15][0]; S.jy = mb[seqPos & 15][1]; applyMorph(); } else if (S.wasMoving) { S.jx = 0; S.jy = 0; applyMorph(); } S.wasMoving = !!mb; }
+  S.flash = S.flash.map(v => Math.max(0, v - .12)); stepSparks();
+  if (ready) drawDynamic();
+}
+let demoRun = false;
+setInterval(frame, 50);
+(async () => {
+  try { await document.fonts.load('500 16px Inter'); await document.fonts.load('16px VT323'); } catch (e) {}
+  if (JB) {
+    JB.addEventListener('full', applyFull); JB.addEventListener('tick', applyTick);
+    JB.addEventListener('status', m => say('', String(m && m.text !== undefined ? m.text : m).toUpperCase()));
+    send({ op:'ready' });
+  } else if (window.__DVD_PREVIEW__) { applyFull(window.__DVD_PREVIEW__); PV.seq_on = 1; RG.seq_on = { min:0, max:1, def:0 }; demoRun = true; }
+  build();
+})();
+
+</script>
+</body>
+</html>

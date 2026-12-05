@@ -22,7 +22,7 @@ public:
     /** False when the system has no usable web view; the processor then falls back to the generic editor. */
     static bool isSupported();
 
-    static constexpr int kWidth = 1360, kHeight = 886;
+    static constexpr int kWidth = 1120, kHeight = 900; // the device is 640 x 514 logical pixels
 
 private:
     static juce::WebBrowserComponent::Options makeOptions (DvdEditor& self);
