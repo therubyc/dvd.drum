@@ -299,7 +299,7 @@ function drawStatic() {
   // header: wordmark, kit display, run lamp
   logoT(44, CT + 17.3, 1.0, '#e62b25'); T('drum', 98, CT + 26, 16, 'white', 'i'); T('INSTRUMENTS', 45, CT + 34, 5.5, 'white', 'i');
   glass(392, CT + 10, 176, 20); hov(392, CT + 10, 176, 20, 'disc'); T('KIT', 382, CT + 24, 7, 'eng', 'b', 'right');
-  T('SEQ', 586, CT + 37, 6.5, 'eng', 'b', 'center');
+  T('RUN', 586, CT + 37, 6.5, 'eng', 'b', 'center');
   line(34, CT + 33, 360, CT + 33, K.m5); line(34, CT + 34, 360, CT + 34, K.m3);
   panel(LP.x, PT, LP.w, PHH, 'TWIST'); panel(CP.x, PT, CP.w, PHH, null); panel(RP.x, PT, RP.w, PHH, 'MORPH');
   // TWIST: six faders with engraved names
@@ -528,7 +528,7 @@ function send(o) { if (JB) JB.emitEvent('dvd', o); }
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const val = id => PV[id] !== undefined ? PV[id] : (RG[id] ? RG[id].def : 0);
 function norm(id) { const r = RG[id]; return r ? clamp((val(id) - r.min) / ((r.max - r.min) || 1), 0, 1) : 0; }
-const stepped = id => /_machine$|_type$|master_mode|circuit_os|^tw_on|^tw_d\d|^tw_g|^pt_src|^pt_dst|^pt_type|seq_on|osc_|_on$/.test(id) || (RG[id] && RG[id].max === 127);
+const stepped = id => /_machine$|_type$|master_mode|circuit_os|^tw_on|^tw_mode|amr$|amdl$|ncol$|^tw_d\d|^tw_g|^pt_src|^pt_dst|^pt_type|seq_on|osc_|_on$/.test(id) || (RG[id] && RG[id].max === 127);
 function setN(id, n) { const r = RG[id]; if (!r) return; let v = r.min + clamp(n, 0, 1) * (r.max - r.min); if (stepped(id)) v = Math.round(v); if (PV[id] === v) return; PV[id] = v; send({ op:'set', id, v }); }
 function setV(id, v) { if (!RG[id]) return; PV[id] = v; send({ op:'set', id, v, g:1 }); }
 let gestureId = null;
@@ -542,7 +542,16 @@ const isSample = v => mInfo(v).id === 'sample';
 const MODEC = () => S.mode === 0 ? BANK[(S.sel / BS) | 0] : S.mode === 1 ? K.ab : K.red;
 // pop-up: whatever you turn shows up big on the display for a moment
 function pop(label, value, n) { S.pop = { label, value, n, t:S.t }; }
-function vshort(i) {
+const ROLE = ['BD', 'B2', 'SD', 'CP', 'TM', 'PC', 'CH', 'OH', 'RD', 'CY', 'CB', 'FX'];
+const FAMN = ['ANLG', 'FM', 'PHYS', 'BIT', 'SMPL', 'DISC', 'MOD', 'GND'], FAM2 = ['AN', 'FM', 'PH', 'BT', 'SM', 'DC', 'MD', 'GN'];
+function famOf(i) { const id = mInfo(i).id;
+  if (id === 'off' || id.startsWith('gnd')) return 7; if (id === 'skin') return variantOf(i) === 7 ? 0 : 2;
+  if (id === 'metal' || id === 'fm-drum') return 1; if (id === 'plate') return 2; if (id === 'tin' || id === 'chip' || id === 'rom12') return 3;
+  if (id === 'sample') return 4; if (id === 'disc') return 5; if (id === 'mod') return 6; return 0; }
+// pads: short code AN·BD, display header: ANLG·BD, so you always know which set and which slot you are in
+const vshort = i => FAM2[famOf(i)] + '·' + ROLE[i % 12];
+const vlong = i => FAMN[famOf(i)] + '·' + ROLE[i % 12];
+function vshortOld(i) {
   const m = mInfo(i), ty = (m.variants && m.variants[variantOf(i)]) || '', id = m.id;
   if (id === 'sample') { const s = D && D.samples && D.samples[i] && D.samples[i].name; return s ? s.replace(/\.[^.]+$/, '').toUpperCase().slice(0, 6) : 'SMPL'; }
   if (id === 'deep-bd' || id === 'pulse-bd') return 'KICK'; if (id === 'boom') return 'SUB'; if (id === 'six' || id === 'tin') return ty === 'OPEN' || ty === 'CL OPEN' ? 'OPEN' : ty === 'PEDAL' ? 'PEDAL' : 'HAT';
@@ -551,7 +560,7 @@ function vshort(i) {
   return (ty || m.name).slice(0, 6);
 }
 const MODES = ['VOICE', 'SEQ', 'MASTER'], MODEG = ['mv', 'mq', 'mm'];
-const PG = [['SYN', 'SMPL', 'FX', 'CHAIN', 'MOD', 'TWST'], ['GRID', 'POLAR', 'LEN', 'STYLE', 'FILL', 'GATE'], ['CHAR', 'BUS', 'PATCH', 'MORPH', 'OUT', 'KITS']];
+const PG = [['SYN', 'SMPL', 'FX', 'AMP', 'ANLG', 'TWST'], ['GRID', 'POLAR', 'LEN', 'STYLE', 'FILL', 'GATE'], ['CHAR', 'BUS', 'PATCH', 'MORPH', 'OUT', 'KITS']];
 const LINKN = ['OFF', 'TRIG', 'CHOKE', 'DUCK', 'XMOD', 'FM', 'SYNC', 'LFO', 'STEAL'];
 // TWIST: device order RATCHET, GHOST, DROP, MADNESS, FILL, SHATTER -> plugin modes 1..6 (FILL, SHATTER, RATCHET, GHOST, DROP, MADNESS)
 const TWK = [3, 4, 5, 6, 1, 2];
@@ -571,7 +580,8 @@ function slots(pid) {
     case 0: return mi.params.map((n, k) => P(n || '--', n ? vid(v, 'syn' + (k + 1)) : '_'));
     case 1: return isSample(v) ? [P('START', vid(v, 'syn3')), P('LENGTH', vid(v, 'syn4')), P('PITCH', vid(v, 'syn1'))] : [P('START', '_'), P('LENGTH', '_'), P('PITCH', '_')];
     case 2: return [['FX1', 'fx1t'], ['FX1 A', 'fx1a'], ['FX1 B', 'fx1b'], ['FX2', 'fx2t'], ['FX2 A', 'fx2a'], ['FX2 B', 'fx2b'], ['DIST', 'dist'], ['SRR', 'srr']].map(([n, c]) => P(n, vid(v, c)));
-    case 3: return [['AMD', 'amd'], ['AMF', 'amf'], ['EQF', 'eqf'], ['EQG', 'eqg'], ['FLTF', 'fltf'], ['FLTW', 'fltw'], ['FLTQ', 'fltq'], ['PAN', 'pan']].map(([n, c]) => P(n, vid(v, c)));
+    case 3: return [['AMD', 'amd'], ['AMF', 'amf'], ['RATIO', 'amr'], ['EQF', 'eqf'], ['EQG', 'eqg'], ['VCA', 'vdec'], ['PAN', 'pan']].map(([n, c]) => P(n, vid(v, c)));
+    case 4: return [['NOISE', 'noise'], ['COLOR', 'ncol'], ['N DEC', 'ndec'], ['CUT', 'acut'], ['RES', 'ares'], ['MODEL', 'amdl'], ['F ENV', 'aenv'], ['F DEC', 'adec']].map(([n, c]) => P(n, vid(v, c)));
     case 5: return [P('TWIST', 'tw_v' + (v + 1) + '_on'), P('AMOUNT', 'tw_v' + (v + 1) + '_amt')];
     case 10: return [...TWK.map((k, i) => P(TWNAME[i], 'tw_d' + k)), P('ALL', 'tw_alle')];
     case 13: return [['POLISH', 'master_polish'], ['DRIVE', 'master_drive'], ['GLUE', 'master_glue'], ['AIR', 'master_air'], ['WIDTH', 'master_width'], ['VOL', 'master_volume'], ['CUT', 'master_cut'], ['RES', 'master_res'], ['VERB', 'master_space']].map(([n, id]) => P(n, id));
@@ -627,7 +637,8 @@ function seqD() {
   SEQ = { steps, len:Array(NV).fill(16), swing:0, style:0, styles:['FOUR FLOOR'], morph:[null, null, null, null] };
   return SEQ;
 }
-const seqOn = () => val('seq_on') > 0.5;
+const seqOn = () => false; // internal sequencer parked for now
+const twM = () => Math.round(val('tw_mode')), twOn = k => twM() === k;
 function setStep(v, s, vel) { const q = seqD(); s = s % q.len[v]; if (q.steps[v][s] === vel) return; q.steps[v][s] = vel; send({ op:'seqstep', voice:v, step:s, vel }); }
 const PAGE = [];
 // VOICE · SYN
@@ -675,33 +686,45 @@ PAGE[2] = (x0, y0, W0, H0, sel, pid) => {
     if (sel === a) { rect(x + 3, y0 + 16, mw - 6, 1, K.red); rect(x + 3, y0 + 57, mw - 6, 1, K.red); }
   });
 };
-// VOICE · CHAIN
+// VOICE · AMP: AM (fixed Hz or a ratio to the voice's pitch), EQ, VCA decay, pan
 PAGE[3] = (x0, y0, W0, H0, sel, pid) => {
-  const v = slots(3).map(s => s.id ? norm(s.id) : 0), cw = 154, ch_ = 57;
+  const v = slots(3).map(s => s.id ? norm(s.id) : 0), cw = 154, ch_ = 57, ratio = v[2] >= .5;
   const cell = (m, title, fn) => { const x = x0 + (m % 2) * 158, y = y0 + ((m / 2) | 0) * 61; win(x, y, cw, ch_, title); lcd(x + 3, y + 17, cw - 6, ch_ - 20); fn(x + 4, y + 18, cw - 8, ch_ - 22, x, y); };
   const val8 = i => pad3(v[i] * 127);
-  cell(0, 'AMP MOD ' + val8(0) + ' / ' + val8(1), (x, y, w, h, wx, wy) => { const mid = y + h / 2, dep = v[0], rate = 1 + v[1] * 6;
-    for (let i = 0; i < w; i++) { const a = 1 - dep * (.5 + .5 * Math.sin(i / w * 6.2832 * rate)), yy = Math.sin(i * .9) * a * (h / 2 - 2); line(x + i, mid, x + i, mid - yy, K.m3); p(x + i, mid - yy, K.white); p(x + i, mid - a * (h / 2 - 2), sel <= 1 ? K.red : K.m3); }
-    edit(pid, wx + 3, wy + 17, 74, ch_ - 20, 0); edit(pid, wx + 77, wy + 17, 74, ch_ - 20, 1); });
-  cell(1, 'EQ ' + val8(2) + ' / ' + val8(3), (x, y, w, h, wx, wy) => { const mid = y + h / 2, cx = x + w * (.1 + .8 * v[2]), g = (v[3] - .5) * 2; let pv = mid;
+  cell(0, 'AM ' + val8(0) + ' / ' + val8(1) + (ratio ? ' RATIO' : ' HZ'), (x, y, w, h, wx, wy) => { const mid = y + h / 2, dep = v[0], rate = 1 + v[1] * 6;
+    for (let i = 0; i < w; i++) { const a = 1 - dep * (.5 + .5 * Math.sin(i / w * 6.2832 * rate)), yy = Math.sin(i * .9) * a * (h / 2 - 2); line(x + i, mid, x + i, mid - yy, K.m3); p(x + i, mid - yy, K.white); p(x + i, mid - a * (h / 2 - 2), sel <= 2 ? K.red : K.m3); }
+    edit(pid, wx + 3, wy + 17, 50, ch_ - 20, 0); edit(pid, wx + 53, wy + 17, 50, ch_ - 20, 1); edit(pid, wx + 103, wy + 17, 48, ch_ - 20, 2); });
+  cell(1, 'EQ ' + val8(3) + ' / ' + val8(4), (x, y, w, h, wx, wy) => { const mid = y + h / 2, cx = x + w * (.1 + .8 * v[3]), g = (v[4] - .5) * 2; let pv = mid;
     for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
     for (let i = 0; i < w; i++) { const yy = mid - g * (h * .4) * Math.exp(-((((x + i) - cx) / (w * .12)) ** 2)); if (i) line(x + i - 1, pv, x + i, yy, K.white); pv = yy; }
-    if (sel === 2 || sel === 3) line(cx, y, cx, y + h - 1, K.red);
-    edit(pid, wx + 3, wy + 17, 74, ch_ - 20, 2); edit(pid, wx + 77, wy + 17, 74, ch_ - 20, 3); });
-  cell(2, 'FILTER', (x, y, w, h, wx, wy) => { const cx = x + w * (.05 + .6 * v[4]), cx2 = x + w * (.3 + .68 * v[5]), q = v[6]; let pv = y + h - 2;
-    for (let i = 0; i < w; i++) { const X = x + i, lo = X < cx ? (cx - X) / (w * .15) : 0, hi = X > cx2 ? (X - cx2) / (w * .15) : 0, yy = y + 4 + Math.min(h - 6, (lo + hi) * (h - 8)) - q * h * .3 * (Math.exp(-(((X - cx) / 3) ** 2)) + Math.exp(-(((X - cx2) / 3) ** 2))); if (i) line(X - 1, pv, X, yy, K.white); pv = yy; }
-    if (sel === 4) line(cx, y, cx, y + h - 1, K.red); if (sel === 5) line(cx2, y, cx2, y + h - 1, K.red);
-    edit(pid, wx + 3, wy + 17, 50, ch_ - 20, 4); edit(pid, wx + 53, wy + 17, 50, ch_ - 20, 5); edit(pid, wx + 103, wy + 17, 48, ch_ - 20, 6); });
-  cell(3, 'PAN ' + val8(7), (x, y, w, h, wx, wy) => { const pan = v[7]; line(x + 10, y + h / 2, x + w - 10, y + h / 2, K.m4); const mx = x + 10 + pan * (w - 20); rect(mx - 1, y + 2, 3, h - 4, sel === 7 ? K.red : K.white); TD('L', x + 4, y + h / 2 + 3, 8, 'm3', 'b'); TD('R', x + w - 4, y + h / 2 + 3, 8, 'm3', 'b', 'right'); edit(pid, wx + 3, wy + 17, cw - 6, ch_ - 20, 7); });
+    if (sel === 3 || sel === 4) line(cx, y, cx, y + h - 1, K.red);
+    edit(pid, wx + 3, wy + 17, 74, ch_ - 20, 3); edit(pid, wx + 77, wy + 17, 74, ch_ - 20, 4); });
+  cell(2, 'VCA ' + (v[5] >= 1 ? 'OFF' : val8(5)), (x, y, w, h, wx, wy) => { const t = v[5] >= 1 ? 99 : .02 + v[5] * 1.2; let pv = y + 2;
+    for (let i = 0; i < w; i++) { const yy = y + 2 + (h - 4) * (1 - Math.exp(-(i / w) / t * 3)); if (i) line(x + i - 1, pv, x + i, yy, sel === 5 ? K.red : K.white); pv = yy; }
+    edit(pid, wx + 3, wy + 17, cw - 6, ch_ - 20, 5); });
+  cell(3, 'PAN ' + val8(6), (x, y, w, h, wx, wy) => { const pan = v[6]; line(x + 10, y + h / 2, x + w - 10, y + h / 2, K.m4); const mx = x + 10 + pan * (w - 20); rect(mx - 1, y + 2, 3, h - 4, sel === 6 ? K.red : K.white); TD('L', x + 4, y + h / 2 + 3, 8, 'm3', 'b'); TD('R', x + w - 4, y + h / 2 + 3, 8, 'm3', 'b', 'right'); edit(pid, wx + 3, wy + 17, cw - 6, ch_ - 20, 6); });
 };
-// VOICE · MOD
+// VOICE · ANLG: the Jomox-style section - noise in, analog filter (LADDER or SVF morph) with its own envelope
 PAGE[4] = (x0, y0, W0, H0, sel, pid) => {
-  const mi = mInfo(S.sel), mo = MODS[S.sel]; win(x0, y0, W0, H0, 'MOD · ' + (mi.params[sel] || '--') + ' · CLICK: UP, DOWN, OFF'); const cx = x0 + 52, cw = 16;
-  if (!mo) { TD('MOD WORKS INSIDE THE PLUGIN', x0 + W0 / 2, y0 + 60, 8, 'm4', 'b', 'center'); return; }
-  for (let l = 0; l < 8; l++) { const y = y0 + 16 + l * 12.6, on = sel === l, n = mi.params[l]; if (on) rect(x0 + 2, y, 48, 12, MODEC()); TD(n || '--', x0 + 5, y + 9, 7.5, on ? 'white' : n ? 'ink' : 'm3', 'b'); hitp(x0 + 2, y, 48, 12, 'lane', { i:l });
-    for (let s = 0; s < 16; s++) { const x = cx + s * cw, m = mo.steps[l][s], head = running() && s === ph16(); rect(x, y, cw - 2, 12, s % 4 === 0 ? K.m3 : K.m1); if (head) rect(x, y + 11, cw - 2, 1, K.red);
-      if (m !== 0) { const hh = Math.max(1, Math.round(Math.abs(m) * 5)); rect(x + 1, m > 0 ? y + 6 - hh : y + 6, cw - 4, hh, on ? MODEC() : K.ink); } else rect(x + 1, y + 6, cw - 4, 1, K.m3);
-      if (n) hitp(x, y, cw - 2, 12, 'modc', { l, s }); } }
+  const v = slots(4).map(s => s.id ? norm(s.id) : 0), cw = 154, ch_ = 57, lad = v[5] < 32 / 127;
+  const cell = (m, title, fn, wide) => { const x = x0 + (m % 2) * 158, y = y0 + ((m / 2) | 0) * 61, ww = wide ? W0 : cw; win(x, y, ww, ch_, title); lcd(x + 3, y + 17, ww - 6, ch_ - 20); fn(x + 4, y + 18, ww - 8, ch_ - 22, x, y); };
+  const val8 = i => pad3(v[i] * 127);
+  cell(0, 'NOISE ' + val8(0) + ' · ' + (v[1] < .33 ? 'WHITE' : v[1] < .66 ? 'PINK' : 'METAL'), (x, y, w, h, wx, wy) => {
+    const dens = v[0], t = .02 + v[2] * 1.5;
+    for (let i = 0; i < w; i++) { const env = Math.exp(-(i / w) / t * 2), n = Math.floor((h - 2) * dens * env); for (let k = 0; k < n; k += 1 + (v[1] > .66 ? 2 : 0)) if (((i * 7 + k * 13) % 5) < 2) p(x + i, y + h - 1 - k, k === 0 ? K.white : K.m3); }
+    edit(pid, wx + 3, wy + 17, 50, ch_ - 20, 0); edit(pid, wx + 53, wy + 17, 50, ch_ - 20, 1); edit(pid, wx + 103, wy + 17, 48, ch_ - 20, 2); });
+  cell(1, 'F ENV ' + (Math.abs(v[6] - .5) < .01 ? 'OFF' : (v[6] > .5 ? '+' : '-') + pad3(Math.abs(v[6] - .5) * 254)), (x, y, w, h, wx, wy) => {
+    const amt = (v[6] - .5) * 2, t = .02 + v[7] * 1.2, mid = y + h / 2; let pv = mid;
+    for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
+    for (let i = 0; i < w; i++) { const yy = mid - amt * (h / 2 - 2) * Math.exp(-(i / w) / t * 3); if (i) line(x + i - 1, pv, x + i, yy, sel >= 6 ? K.red : K.white); pv = yy; }
+    edit(pid, wx + 3, wy + 17, 74, ch_ - 20, 6); edit(pid, wx + 77, wy + 17, 74, ch_ - 20, 7); });
+  cell(2, 'FILTER · ' + (lad ? 'LADDER 24' : 'SVF ' + (v[5] < .55 ? 'LP' : v[5] < .8 ? 'BP' : 'HP')) + ' · ' + val8(3) + ' / ' + val8(4), (x, y, w, h, wx, wy) => {
+    const fc = x + w * (.05 + .9 * v[3]), q = v[4], m = lad ? 0 : (v[5] - 32 / 127) / (95 / 127); let pv = y + h - 1;
+    for (let i = 0; i < w; i++) { const X = x + i, d = (X - fc) / (w * .1), lp = d < 0 ? 0 : d * (lad ? 2 : 1), hp = d > 0 ? 0 : -d, bp = Math.abs(d);
+      const att = m < .5 ? lp + m * 2 * (bp - lp) : bp + (m - .5) * 2 * (hp - bp), yy = y + 4 + Math.min(h - 6, att * (h - 8) * .5) - q * h * .45 * Math.exp(-(d * d) * 6);
+      if (i) line(X - 1, pv, X, yy, K.white); pv = yy; }
+    if (sel >= 3 && sel <= 5) line(fc, y, fc, y + h - 1, K.red);
+    edit(pid, wx + 3, wy + 17, 102, ch_ - 20, 3); edit(pid, wx + 105, wy + 17, 102, ch_ - 20, 4); edit(pid, wx + 207, wy + 17, W0 - 210, ch_ - 20, 5); }, true);
 };
 // VOICE · TWST (per voice)
 PAGE[5] = (x0, y0, W0, H0, sel, pid) => {
@@ -709,7 +732,7 @@ PAGE[5] = (x0, y0, W0, H0, sel, pid) => {
   btn(x0 + 6, y0 + 20, 70, 16, on ? 'ON' : 'OFF', on, 'vtwon');
   const id = 'tw_v' + v + '_amt', bx = x0 + 150, bw = W0 - 200; TD('AMOUNT', x0 + 90, y0 + 31, 8, 'ink', 'b'); bar(bx, y0 + 24, bw, 8, norm(id), sel === 1); TD(pad3(norm(id) * 100) + '%', x0 + W0 - 6, y0 + 31, 8, 'ink', 'b', 'right'); edit(pid, x0 + 86, y0 + 20, W0 - 90, 16, 1, bx, bw);
   TD('MODES FOR ALL VOICES (CLICK = ON / OFF)', x0 + 6, y0 + 52, 7, 'm4', 'b');
-  TWNAME.forEach((n, i) => { const k = TWK[i], x = x0 + 6 + (i % 3) * 102, y = y0 + 58 + ((i / 3) | 0) * 26, m = val('tw_on' + k) > .5; ob(x, y, 96, 20, 3, m ? MODEC() : K.white, { flat:true }); TD(n, x + 48, y + 13.5, 8.5, m ? 'white' : 'ink', 'b', 'center'); hitp(x, y, 96, 20, 'twon', { k }); });
+  TWNAME.forEach((n, i) => { const k = TWK[i], x = x0 + 6 + (i % 3) * 102, y = y0 + 58 + ((i / 3) | 0) * 26, m = twOn(k); ob(x, y, 96, 20, 3, m ? MODEC() : K.white, { flat:true }); TD(n, x + 48, y + 13.5, 8.5, m ? 'white' : 'ink', 'b', 'center'); hitp(x, y, 96, 20, 'twon', { k }); });
 };
 // SEQ · GRID
 PAGE[6] = (x0, y0, W0, H0, sel, pid) => {
@@ -766,7 +789,7 @@ PAGE[9] = (x0, y0, W0, H0, sel, pid) => {
 // SEQ · FILL (TWIST depth per mode)
 PAGE[10] = (x0, y0, W0, H0, sel, pid) => {
   const sl = slots(10); win(x0, y0, W0, H0, 'TWIST DEPTH · CLICK A NAME = ON / OFF');
-  for (let i = 0; i < 7; i++) { const y = y0 + 16 + i * 14.4, on = sel === i, act = i < 6 ? val('tw_on' + TWK[i]) > .5 : true, bx = x0 + 100, bw = W0 - 140;
+  for (let i = 0; i < 7; i++) { const y = y0 + 16 + i * 14.4, on = sel === i, act = i < 6 ? twOn(TWK[i]) : true, bx = x0 + 100, bw = W0 - 140;
     ob(x0 + 4, y, 90, 13, 2, act ? MODEC() : K.white, { flat:true }); TD(i < 6 ? TWNAME[i] : 'ALL', x0 + 49, y + 9.4, 8, act ? 'white' : 'ink', 'b', 'center'); if (i < 6) hitp(x0 + 4, y, 90, 13, 'twon', { k:TWK[i], i });
     bar(bx, y + 3, bw, 7, sl[i].id ? norm(sl[i].id) : 0, on);
     TD(i < 6 ? String(Math.round(val(sl[i].id))) : Math.round(val('tw_alle') * 100) + '%', x0 + W0 - 6, y + 9.4, 8, 'ink', 'b', 'right'); edit(pid, bx - 2, y, bw + 4, 13, i, bx, bw); }
@@ -775,7 +798,7 @@ PAGE[10] = (x0, y0, W0, H0, sel, pid) => {
 PAGE[11] = (x0, y0, W0, H0, sel, pid) => {
   win(x0, y0, W0, H0, 'GATE · IN WHICH BARS A MODE ACTS');
   ['BAR 1', 'BAR 2', 'BAR 3', 'BAR 4'].forEach((n, b) => TD(n, x0 + 138 + b * 44 + 18, y0 + 25, 7, 'm4', 'b', 'center'));
-  TWNAME.forEach((n, i) => { const k = TWK[i], y = y0 + 30 + i * 14.4, on = val('tw_on' + k) > .5, g = Math.round(val('tw_g' + k));
+  TWNAME.forEach((n, i) => { const k = TWK[i], y = y0 + 30 + i * 14.4, on = twOn(k), g = Math.round(val('tw_g' + k));
     ob(x0 + 4, y, 120, 12, 2, on ? MODEC() : K.white, { flat:true }); TD(n, x0 + 64, y + 9, 8, on ? 'white' : 'ink', 'b', 'center'); hitp(x0 + 4, y, 120, 12, 'twon', { k });
     for (let b = 0; b < 4; b++) { const x = x0 + 138 + b * 44, lit = (g >> b) & 1, now = running() && (seqPos >> 4) === b; ob(x, y, 36, 12, 3, lit ? (on ? MODEC() : K.m3) : K.white, { flat:true }); if (now) rect(x + 14, y + 13, 8, 1, K.red); hitp(x, y, 36, 12, 'gate', { k, b }); } });
 };
@@ -865,7 +888,7 @@ function screen(sx, sy, pid) {
   const mode = (pid / 6) | 0, k = pid % 6, sel = S.ti[pid], sw = SGW, sh_ = SGH, mc = MODEC(); GLOB = mode === 2;
   for (let y = 0; y < sh_; y++) for (let x = 0; x < sw; x++) p(sx + x, sy + y, ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? (GLOB ? K.m5 : K.dot) : (GLOB ? K.ink : K.desk));
   rect(sx, sy, sw, 14, mc);
-  const who = mode === 0 ? String(S.sel + 1).padStart(2, '0') + ' ' + vshort(S.sel) : MODES[mode];
+  const who = mode === 0 ? String(S.sel + 1).padStart(2, '0') + ' ' + vlong(S.sel) : MODES[mode];
   TD(who, sx + 8, sy + 11, 10, 'white', 'b'); TD(PG[mode][k], sx + 8 + who.length * 7.2 + 10, sy + 11, 9, 'white', 'i');
   TD((seqOn() ? 'SEQ ' : '') + (running() ? String(seqPos + 1).padStart(2, '0') + '/64' : 'STOP'), sx + sw - 8, sy + 11, 8.5, 'white', 'b', 'right');
   PAGE[pid](sx + 4, sy + 16, sw - 8, 118, sel, pid);
@@ -939,7 +962,7 @@ function drawDynamic() {
   TD((String(kitIx + 1).padStart(2, '0') + ' ' + (KITS[kitIx] || 'DVD.DRUM')), 400, CT + 25, 12, 'white', 'm'); hitp(392, CT + 10, 176, 20, 'kitpage');
   rect(581, CT + 16, 9, 9, seqOn() ? (running() && (seqPos & 3) === 0 ? K.redh : K.red) : K.m5); hitp(576, CT + 11, 20, 28, 'seqon'); hov(576, CT + 11, 20, 28, 'seqled');
   // TWIST faders: depth (in TWIST mode of the big knob: depth x ALL); the name lights when the mode is on
-  for (let i = 0; i < 6; i++) { const k = TWK[i], cx = LP.x + 14 + i * 17, on = val('tw_on' + k) > .5;
+  for (let i = 0; i < 6; i++) { const k = TWK[i], cx = LP.x + 14 + i * 17, on = twOn(k);
     pcap(cx, PT + 25 + (1 - twEff(k)) * 40, on || S.kt === 1, 14);
     if (on) rect(cx - 7, PT + 85, 14, 2, K.red); hitp(cx - 8, PT + 74, 16, 14, 'twon', { k }); }
   // big knob
@@ -972,7 +995,7 @@ function drawDynamic() {
   // page keys (labels change with the mode) and mode keys
   for (let i = 0; i < 6; i++) { const x = SGX + i * 54; tkey(x, PT + 186, 50, 16, S.pg[S.mode] === i, PG[S.mode][i], mc, 7.6); hitp(x, PT + 186, 50, 16, 'page', { i }); }
   const MCOL = [BANK[(S.sel / BS) | 0], K.ab, K.red];
-  for (let i = 0; i < 3; i++) { const x = SGX + i * 108; tkey(x, PT + 208, 104, 18, S.mode === i, MODES[i], MCOL[i], 9); hitp(x, PT + 208, 104, 18, 'mode', { i }); }
+  [0, 2].forEach((i, j) => { const x = SGX + j * 162; tkey(x, PT + 208, 158, 18, S.mode === i, MODES[i], MCOL[i], 9); hitp(x, PT + 208, 158, 18, 'mode', { i }); });
   // pads: mini display, pad with the voice name engraved
   for (let i = 0; i < NV; i++) {
     const b = (i / BS) | 0, x = col(i), sel = S.sel === i, hit = S.flash[i] > .5;
@@ -1001,7 +1024,7 @@ function drawSoft() {
   for (let i = 0; i < NV; i++) { const b = (i / BS) | 0, x = 8 + i * 34 + b * 2, sel = S.sel === i, hit = S.flash[i] > .5;
     rect(x - 1, 205, 32, 22, K.m4); miniDisp(i, x, 206, 30, 20);
     ob(x, 229, 30, 20, 3, hit ? K.red : sel ? BANK[b] : K.m2, { thick:!sel, hi:hit ? K.redh : K.white }); TD(vshort(i).slice(0, 5), x + 15, 242, 6.2, sel || hit ? 'engw' : 'eng', 'b', 'center'); hitp(x, 229, 30, 20, 'pad', { i }); }
-  [['DEVICE', 'softm', false], ['SEQ', 'seqon', seqOn()], [['ART', 'TEXT', 'FIRE'][S.miniMode], 'minim', false], ['KITS', 'kitpage', false]].forEach(([n, t, on], k) => { const y = 30 + k * 22; tkey(6, y, 38, 18, on, n, mc, 6.8); hitp(6, y, 38, 18, t); });
+  [['DEVICE', 'softm', false], [['ART', 'TEXT', 'FIRE'][S.miniMode], 'minim', false], ['KITS', 'kitpage', false]].forEach(([n, t, on], k) => { const y = 30 + k * 22; tkey(6, y, 38, 18, on, n, mc, 6.8); hitp(6, y, 38, 18, t); });
   TD(String(kitIx + 1).padStart(2, '0') + ' ' + (KITS[kitIx] || ''), 376, 40, 7, 'white', 'b');
   pc.putImageData(img, 0, 0);
   tc.clearRect(0, 0, tx.width, tx.height); flushText(DYN);
@@ -1055,7 +1078,7 @@ function tap(h, x, y, ev) {
   else if (T === 'style') { if (JB) send({ op:'style', k:h.i, var:0 }); else q.style = h.i; say('STYLE', q.styles[h.i] || ''); }
   else if (T === 'dice') { if (JB) send({ op:'style', k:q.style, var:1 + Math.floor(Math.random() * 99999) }); say('STYLE', 'NEW VARIATION'); }
   else if (T === 'euwrite') { const [hh, rr] = S.eu[S.sel]; for (let s = 0; s < 16; s++) { const on = hh > 0 && Math.floor(s * hh / 16) !== Math.floor((s - 1) * hh / 16); setStep(S.sel, S.sp * 16 + (s + rr) % 16, on ? 100 : 0); } say('EUCLID', hh + ' / 16'); }
-  else if (T === 'twon') { setV('tw_on' + h.k, val('tw_on' + h.k) > .5 ? 0 : 1); }
+  else if (T === 'twon') { setV('tw_mode', twOn(h.k) ? 0 : h.k); say('TWIST', twM() ? TWNAME[TWK.indexOf(twM())] : 'OFF'); }
   else if (T === 'vtwon') { const id = 'tw_v' + (S.sel + 1) + '_on'; setV(id, val(id) > .5 ? 0 : 1); }
   else if (T === 'gate') { const id = 'tw_g' + h.k, g = Math.round(val(id)) ^ (1 << h.b); setV(id, g); }
   else if (T === 'lane') { S.ti[4] = h.i; }

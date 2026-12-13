@@ -28,6 +28,11 @@ enum class MachineType : int
     Circuit,    // CIRCUIT: an excitation pings the nonlinear four-pole ladder from dvd.bass (analog kicks, toms, zaps)
     Tin,        // TIN: hi-hats from a 6-bit, 32 kHz metal ROM through an analog-style VCA (closed / open)
     Sample,     // SAMPLE: plays a loaded audio file (forward / reverse), with start, length, tone, bits
+    FmDrum,     // FM DRUM: two-operator FM drum kit (BD, SD, CP, CH, OH, CY, RS, TOM)
+    Plate,      // PLATE: modal resonators struck by a mallet or noise (membranes, wood, metal plates, strings)
+    Rom12,      // ROM12: our own 12-bit drum ROM played raw, without interpolation (BIT family)
+    Disc,       // DISC: sounds from the disc player itself - EFM bit stream, servo, spindle, read errors
+    Mod,        // MOD: modular bleeps - VCO with LFO on pitch, S&H, cross FM, random pitch per hit
     Count
 };
 
@@ -69,6 +74,17 @@ enum class ChainParam : int
     Pan,  // pan (64 = centre)
     Fx1Type, Fx1A, Fx1B, // effect slot 1: right after the machine
     Fx2Type, Fx2A, Fx2B, // effect slot 2: after the filter
+    // ANALOG section (the Jomox-style chain after the machine): noise in, analog filter with its own envelope, VCA
+    Amr,  // AM frequency mode: < 64 fixed Hz (AMF), >= 64 a ratio to the voice's pitch
+    Nois, // noise mixed in before the filter
+    Ncol, // noise colour: white -> pink -> metallic
+    Ndec, // noise envelope decay
+    Acut, // analog filter cutoff (127 = open; with RES 0 and ENV 64 the section is bypassed)
+    Ares, // analog filter resonance
+    Aenv, // filter envelope amount (64 = none, above opens, below closes)
+    Adec, // filter envelope decay
+    Amdl, // filter model: 0..31 LADDER 24 dB low-pass, then the 12 dB state-variable morph LP -> BP -> HP
+    Vdec, // VCA decay after the filter (127 = off)
     Count
 };
 
@@ -152,7 +168,15 @@ struct Kit
     int masterMode = 0; // MasterMode index
     int badKeys = 0;    // parameter names the kit uses that do not exist (kept at 0 by a test)
 };
-constexpr int kNumKits = 32;
+constexpr int kNumKits = 7;
 Kit makeKit (int index);
+
+/** Families: every machine (and variant) belongs to one. A voice is named FAMILY·ROLE, the role comes from its slot. */
+enum class Family : int { Anlg = 0, Fm, Phys, Bit, Smpl, Disc, Mod, Gnd, Count };
+constexpr int kNumFamilies = static_cast<int> (Family::Count);
+Family familyOf (MachineType type, int variant);
+const char* familyName (Family f);
+/** Role of a voice slot: A BD B2 LT, B SD CP RS, C CH OH CY, D CB PC NS. */
+const char* roleName (int voice);
 
 } // namespace dvd

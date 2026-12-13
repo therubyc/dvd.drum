@@ -1,3 +1,14 @@
+# Families rebuild (2026-12, branch claude/project-thread-to0dqt)
+
+- Families ANLG, FM, PHYS, BIT, SMPL, DISC, MOD, GND; voices are named FAMILY·ROLE (roles BD B2 SD | CP TM PC | CH OH RD | CY CB FX).
+- New machines (dsp/src/Families.cpp): FM DRUM, PLATE (modal), ROM12 (12-bit ROMs), DISC (EFM/C2/servo), MOD (VCO + LFO on pitch).
+- Jomox-style ANALOG stage per voice in the chain: AM ratio, noise mix with own envelope, ladder 24 dB / saturating SVF morph
+  with envelope, VCA decay. Neutral defaults keep old projects bit-identical.
+- 7 family kits replace the 32 genre kits (levels measured per voice).
+- TWIST: one mode at a time (tw_mode), the old per-mode switches are ignored.
+- Internal sequencer parked (kSequencerEnabled = false); the host sequences.
+- Demos: dvd-render --kit NAME [--sample V:FILE].
+
 # Next steps (agreed plan)
 
 Layers: event layer in the processor (TWIST, PATCH event links TRIG/CHOKE) -> 12 voices (4 banks of 3) in the DSP

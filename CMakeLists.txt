@@ -15,6 +15,7 @@ set(DVD_JUCE_DIR "" CACHE PATH "Path to a local JUCE checkout; if empty, JUCE is
 add_library(dvd_dsp STATIC
     dsp/src/Params.cpp
     dsp/src/Machine.cpp
+    dsp/src/Families.cpp
     dsp/src/Chain.cpp
     dsp/src/Engine.cpp
     dsp/src/Fx.cpp

@@ -3,6 +3,7 @@
 #include "dvd/Chain.h"
 #include "dvd/Circuit.h"
 #include "dvd/Common.h"
+#include "dvd/Families.h"
 #include "dvd/Params.h"
 
 #include <atomic>
@@ -29,15 +30,19 @@ public:
     void trigger (float velocity, float semitones = 0.0f);
     float process();
     bool isActive() const { return active_; }
+    /** Pitch of the current hit in Hz, roughly (for AM RATIO in the chain). */
+    float pitchHz() const;
     /** PATCH FM: pitch multiplier applied on top of the per-hit pitch (1 = none). */
     void setFm (float mul) { fmMul_ = mul; }
     /** PATCH SYNC: restarts the oscillator phases without a new envelope. */
     /** SAMPLE: the audio to play (may be swapped at any time; a ringing hit keeps its buffer). */
     void setSample (const SampleData* s) { sample_.store (s, std::memory_order_release); }
-    void syncPhase() { phase_ = modPhase_ = car2Phase_ = ringPhase_ = 0.0; sqPhase_.fill (0.0); bellPhase_.fill (0.0); }
+    void syncPhase() { fam_.syncPhase(); phase_ = modPhase_ = car2Phase_ = ringPhase_ = 0.0; sqPhase_.fill (0.0); bellPhase_.fill (0.0); }
 
 private:
     void updateDerived();
+    static bool isFamily (MachineType t) { return t >= MachineType::FmDrum && t < MachineType::Count; }
+    FamilyVoice fam_;
 
     double sampleRate_ = 48000.0;
     MachineType type_ = MachineType::Off;

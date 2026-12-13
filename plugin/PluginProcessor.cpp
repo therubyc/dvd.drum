@@ -35,6 +35,7 @@ DvdDrumProcessor::DvdDrumProcessor()
         masterPtrs[i] = state.getRawParameterValue (kMasterIds[i]);
     oscEnabled = state.getRawParameterValue (kOscEnabledId);
     seqOn = state.getRawParameterValue ("seq_on");
+    twMode = state.getRawParameterValue ("tw_mode");
     setPattern (dvd::makeStyle (0)); // a pattern is ready; the sequencer stays off until seq_on
     for (int k = 0; k < 6; ++k)
     {
@@ -137,6 +138,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayo
         for (int k = 0; k < 6; ++k) // bar gate: bit b = the mode may act in bar b of a 4-bar cycle
             twist->addChild (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { "tw_g" + juce::String (k + 1), 1 }, juce::String ("Twist ") + names[k] + " Bars", 0, 15, 15));
         twist->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "tw_alle", 1 }, "Twist All", juce::NormalisableRange<float> (0.0f, 2.0f), 1.0f));
+        // one TWIST mode at a time: the mode picks what acts, the tw_on switches of older projects are ignored
+        twist->addChild (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "tw_mode", 1 }, "Twist Mode",
+                                                                        juce::StringArray { "Off", "Fill", "Shatter", "Ratchet", "Ghost", "Drop", "Madness" }, 0));
         for (int k = 0; k < 6; ++k) // extra depth from the performance controls (RIBBON, MORPH corners), 0..10
             twist->addChild (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "tw_x" + juce::String (k + 1), 1 }, juce::String ("Twist ") + names[k] + " Push", juce::NormalisableRange<float> (0.0f, 10.0f), 0.0f));
         for (int v = 1; v <= dvd::kNumVoices; ++v)
@@ -297,7 +301,7 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         }
     }
     // SEQUENCER: every sixteenth in this block, the off-beats pushed late by the swing
-    if (seqOn != nullptr && seqOn->load() > 0.5f && hostPlaying)
+    if (kSequencerEnabled && seqOn != nullptr && seqOn->load() > 0.5f && hostPlaying)
     {
         const double end = barStart + static_cast<double> (numSamples) / sixteenth, sw = 0.5 * static_cast<double> (seqSwing.load());
         for (auto k = static_cast<int64_t> (std::floor (barStart)) - 1; k <= static_cast<int64_t> (std::ceil (end)); ++k)
@@ -357,8 +361,8 @@ float DvdDrumProcessor::twistAmount (int mode) const
 {
     const auto k = static_cast<size_t> (mode);
     const auto v = static_cast<size_t> (twVoice);
-    const bool on = twOn[k]->load() > 0.5f;
-    const float extra = twExtra[k]->load();
+    const bool on = twMode != nullptr && static_cast<int> (twMode->load()) == mode + 1;
+    const float extra = on ? twExtra[k]->load() : 0.0f;
     if ((! on && extra <= 0.0f) || twVoiceOn[v]->load() < 0.5f || ((static_cast<int> (twGate[k]->load()) >> twBar) & 1) == 0)
         return 0.0f;
     const float depth = (on ? twDepth[k]->load() * twAlle->load() : 0.0f) + extra;
@@ -682,6 +686,14 @@ void DvdDrumProcessor::loadKit (int index)
         set ("pt_type" + n, static_cast<float> (l.type));
         set ("pt_amt" + n, l.amount);
     }
+    {
+        int mode = 0; // the first mode the kit switches on
+        for (int k = 5; k >= 0; --k)
+            if (kit.twistOn[static_cast<size_t> (k)])
+                mode = k + 1;
+        if (auto* tm = state.getParameter ("tw_mode"))
+            tm->setValueNotifyingHost (tm->convertTo0to1 (static_cast<float> (mode)));
+    }
     for (int k = 0; k < 6; ++k)
     {
         set ("tw_on" + juce::String (k + 1), kit.twistOn[static_cast<size_t> (k)] ? 1.0f : 0.0f);
@@ -850,8 +862,9 @@ void DvdDrumProcessor::loadStyle (int index, uint32_t variation)
     seqStyle = ((index % dvd::kNumStyles) + dvd::kNumStyles) % dvd::kNumStyles;
     seqVariation = variation;
     setPattern (dvd::makeStyle (seqStyle, variation));
-    if (auto* p = state.getParameter ("seq_on"))
-        p->setValueNotifyingHost (1.0f);
+    if (kSequencerEnabled)
+        if (auto* p = state.getParameter ("seq_on"))
+            p->setValueNotifyingHost (1.0f);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
