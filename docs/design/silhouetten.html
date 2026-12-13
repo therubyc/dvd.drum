@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>dvd.drum / Silhouetten-Studien 01</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#0c0c0c; --paper:#f4f3ee; --mute:#77756d; --acc:#c2703a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:14px/1.45 Inter, system-ui, sans-serif; }
+  header { padding:32px 40px 8px; max-width:1280px; margin:auto; }
+  h1 { margin:0 0 4px; font-size:28px; letter-spacing:-.01em; }
+  header p { margin:4px 0; color:var(--mute); max-width:78ch; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; padding:16px 40px; max-width:1280px; margin:auto; align-items:center; }
+  button { font:inherit; border:1.5px solid var(--ink); background:transparent; padding:6px 14px; cursor:pointer; border-radius:0; }
+  button.on { background:var(--ink); color:var(--paper); }
+  .grid { display:grid; grid-template-columns:repeat(4, 1fr); gap:1px; background:var(--ink);
+          max-width:1280px; margin:0 auto; border:1px solid var(--ink); }
+  @media (max-width:1000px){ .grid { grid-template-columns:repeat(2,1fr);} }
+  .card { background:var(--paper); padding:14px 16px 16px; cursor:pointer; position:relative; }
+  .card:hover { background:#fff; }
+  .card.pick::after { content:"\2605"; position:absolute; right:14px; top:10px; color:var(--acc); font-size:18px; }
+  .card svg { width:100%; height:auto; display:block; }
+  .card .id { font:600 11px/1 ui-monospace, monospace; color:var(--mute); letter-spacing:.08em; }
+  .card h3 { margin:2px 0 2px; font-size:15px; letter-spacing:.04em; }
+  .card p { margin:0; color:var(--mute); font-size:12.5px; min-height:3.6em; }
+  svg .k { fill:var(--ink); }
+  svg .w { fill:var(--paper); }
+  svg .face { display:none; }
+  .faces svg .face { display:block; }
+  svg .face * { fill:var(--paper); }
+  svg .face .mouth { fill:none; stroke:var(--paper); stroke-width:3; }
+  .ground { stroke:var(--mute); stroke-width:1; stroke-dasharray:3 4; }
+  .gridlines svg .gl { display:block; }
+  svg .gl { display:none; stroke:var(--acc); stroke-width:.6; fill:none; opacity:.7; }
+  section { max-width:1280px; margin:32px auto; padding:0 40px; }
+  section h2 { font-size:16px; letter-spacing:.06em; text-transform:uppercase; margin:0 0 10px; }
+  .small { display:flex; gap:18px; flex-wrap:wrap; align-items:end; }
+  .small svg { width:56px; height:auto; }
+  .rules { columns:2; column-gap:40px; max-width:900px; }
+  .rules li { margin-bottom:6px; break-inside:avoid; }
+  footer { padding:24px 40px 48px; max-width:1280px; margin:auto; color:var(--mute); font-size:12.5px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>dvd.drum / Silhouetten 01</h1>
+  <p>16 Konturstudien des Readers, abgeleitet aus der Skizze: Disc-Bogen oben, Reader mit Gesicht in der Mitte,
+     Voice Bay darunter. Noch keine Materialien, keine Beschriftung. Die Frage ist nur: erkennt man das Gerät an der schwarzen Kontur?</p>
+  <p>Klick auf eine Karte markiert sie als Favorit (Stern). Die Auswahl bleibt im Browser gespeichert.</p>
+</header>
+
+<div class="bar">
+  <button id="bFace">Gesicht anzeigen</button>
+  <button id="bGrid">Konstruktionsraster</button>
+  <button id="bClear">Auswahl löschen</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<section>
+  <h2>Erkennbarkeits-Test (Daumennagel-Größe)</h2>
+  <p style="color:var(--mute);margin-top:0">Wenn zwei Varianten in dieser Größe verwechselt werden, ist eine davon überflüssig.</p>
+  <div class="small" id="small"></div>
+</section>
+
+<section>
+  <h2>Konturregeln für alle Varianten</h2>
+  <ul class="rules">
+    <li><b>Zwei Radien:</b> ein großer (Disc, Bogen) und ein kleiner (Fasen, 12–24 px). Sonst nichts.</li>
+    <li><b>Winkel:</b> nur 45° und 90°. Die Rundung kommt ausschließlich von der Disc.</li>
+    <li><b>Dreiteilung:</b> Medium (oben), Reader (Mitte, das Gesicht), Voice Bay (unten) bleiben in jeder Variante ablesbar.</li>
+    <li><b>Jede Kerbe hat eine Funktion:</b> Verriegelung, Kühlschlitz, Auswurfschlitz, Tragegriff. Dekorative Einschnitte fliegen raus.</li>
+    <li><b>Gesicht:</b> Joystick = linkes Auge, Master Drive = rechtes Auge, Display = Mund/Nase. Der Joystick sitzt links, wie in der Skizze.</li>
+    <li><b>Platz:</b> Die Silhouette darf Fläche kosten (Kerben, Bogen), solange die Bedienflächen darunter ungekürzt bleiben.</li>
+  </ul>
+</section>
+
+<footer>Studie, keine Festlegung. Alle Maße in einem 400 × 340-Raster. Quelle: docs/design/silhouetten.html</footer>
+
+<script>
+// ---- Mini-DSL ------------------------------------------------------------
+// K = schwarz, W = weiß (Ausschnitt). Reihenfolge = Zeichenreihenfolge.
+const pts = a => a.map(p => p.join(',')).join(' ');
+const P  = (a, c='k') => `<polygon class="${c}" points="${pts(a)}"/>`;
+// Rechteck mit Fasen. c = Zahl oder [tl,tr,br,bl]
+const R = (x, y, w, h, c = 0, cls = 'k') => {
+  const [a, b, d, e] = Array.isArray(c) ? c : [c, c, c, c];
+  return P([[x+a,y],[x+w-b,y],[x+w,y+b],[x+w,y+h-d],[x+w-d,y+h],[x+e,y+h],[x,y+h-e],[x,y+a]], cls);
+};
+const C = (cx, cy, r, cls = 'k') => `<circle class="${cls}" cx="${cx}" cy="${cy}" r="${r}"/>`;
+// Halbscheibe nach oben
+const D = (cx, cy, r, cls = 'k', rot = 0) =>
+  `<path class="${cls}" transform="rotate(${rot} ${cx} ${cy})" d="M${cx-r} ${cy} A${r} ${r} 0 0 1 ${cx+r} ${cy}Z"/>`;
+const E = (cx, cy, rx, ry, cls = 'k') =>
+  `<path class="${cls}" d="M${cx-rx} ${cy} A${rx} ${ry} 0 0 1 ${cx+rx} ${cy}Z"/>`;
+const RING = (cx, cy, ro, ri) =>
+  `<path class="k" d="M${cx-ro} ${cy} A${ro} ${ro} 0 0 1 ${cx+ro} ${cy} L${cx+ri} ${cy} A${ri} ${ri} 0 0 0 ${cx-ri} ${cy}Z"/>`;
+
+// ---- Varianten ------------------------------------------------------------
+// body = [x, y, w, h] des Readers (für das Gesicht)
+const V = [
+ { n:'REFERENZ', t:'Direkt aus der Skizze: Disc-Bogen, Reader mit Fasen, Kerben unten, schmalere Bay.',
+   body:[55,175,290,115],
+   s: D(200,200,150) + R(55,175,290,115,22) + R(95,288,210,34,12)
+      + P([[110,290],[132,290],[121,276]],'w') + P([[268,290],[290,290],[279,276]],'w') },
+
+ { n:'SLOT', t:'Die Disc steckt halb im Gerät. Ein Schlitz im Gehäuse, die Disc schaut heraus.',
+   body:[45,205,310,95],
+   s: D(200,215,120) + R(45,205,310,95,16) + R(70,298,260,26,8) + R(110,203,180,6,0,'w') },
+
+ { n:'TRAY', t:'Voice Bay als vorgezogene Lade, wie ein Laufwerksfach. Disc als volle Scheibe dahinter.',
+   body:[60,170,280,100],
+   s: C(200,150,108) + R(60,170,280,100,22) + R(36,268,328,50,10) + R(160,318,80,10,4) },
+
+ { n:'CARTRIDGE', t:'Abgeschnittene Ecke wie bei einer MiniDisc-Hülle. Asymmetrie als Erkennungsmerkmal.',
+   body:[60,190,280,110],
+   s: D(180,190,112) + P([[60,190],[292,190],[340,238],[340,300],[60,300]]) + R(60,298,280,26,8) },
+
+ { n:'CYCLOPS', t:'Die Disc sitzt außermittig wie ein einzelnes Auge. Seitliches Joystick-Horn links.',
+   body:[70,200,260,100],
+   s: C(262,178,116) + R(70,200,260,100,18) + R(36,228,50,46,12) + R(100,298,200,26,10) },
+
+ { n:'LUGS', t:'Zwei Verriegelungsnasen an den Seiten, der Bogen als Augenbraue.',
+   body:[70,185,260,110],
+   s: D(200,200,140) + R(70,185,260,110,24) + R(36,212,40,54,10) + R(324,212,40,54,10) + R(110,293,180,30,10) },
+
+ { n:'STUFE', t:'Reader schmal oben, Voice Bay breiter darunter. Stufenform wie ein Sockel.',
+   body:[95,165,210,90],
+   s: D(200,160,100) + R(95,165,210,90,18) + R(40,253,320,68,[8,8,18,18]) },
+
+ { n:'KEIL', t:'Schräg ansteigende Front. Der Reader neigt sich dem Spieler zu.',
+   body:[60,185,280,115],
+   s: D(200,180,112) + P([[50,300],[50,236],[116,170],[284,170],[350,236],[350,300]]) + R(70,298,260,26,10)
+      + R(130,200,140,5,0,'w') },
+
+ { n:'KRONE', t:'Drei Kerben im Disc-Rand. Kühlschlitze der Extraktionsprozessoren.',
+   body:[60,185,280,110],
+   s: D(200,190,150) + R(60,185,280,110,22) + R(100,293,200,30,10)
+      + P([[190,46],[210,46],[206,70],[194,70]],'w')
+      + `<g transform="rotate(-38 200 190)">${P([[190,46],[210,46],[206,70],[194,70]],'w')}</g>`
+      + `<g transform="rotate(38 200 190)">${P([[190,46],[210,46],[206,70],[194,70]],'w')}</g>` },
+
+ { n:'KÄFER', t:'Breite, flache Kuppel mit kleinen Füßen. Niedrig, schwer, nah am Tisch.',
+   body:[40,225,320,80],
+   s: E(200,230,172,125) + R(40,225,320,80,26) + R(70,303,56,16,4) + R(274,303,56,16,4) + R(140,303,120,20,8) },
+
+ { n:'TOTEM', t:'Hoch und schmal. Die Disc als Kopf, Reader als Rumpf, Bay als Sockel.',
+   body:[100,175,200,100],
+   s: C(200,92,72) + R(166,150,68,34,6) + R(100,175,200,100,20) + R(122,273,156,50,14)
+      + R(70,205,36,40,8) + R(294,205,36,40,8) },
+
+ { n:'TRIDENT', t:'Drei Zinken wie ein N64-Controller. Joystick links, Display Mitte, Drive rechts.',
+   body:[40,205,320,80],
+   s: D(200,172,96) + R(40,205,112,115,26) + R(142,170,116,125,20) + R(248,205,112,115,26)
+      + R(158,296,84,30,8,'w') },
+
+ { n:'HENKEL', t:'Ein Tragegriff als Bogen, die Disc sitzt frei darunter. Der Spalt ist der Auswurfraum.',
+   body:[55,225,290,80],
+   s: RING(200,230,172,150) + D(200,225,104) + R(55,225,290,80,20) + R(90,303,220,22,8) },
+
+ { n:'SPLIT', t:'Die Disc wird gerade ausgeworfen und steht schräg im Schlitz.',
+   body:[60,200,280,95],
+   s: D(200,205,118,'k',-14) + R(60,200,280,95,20) + R(100,293,200,30,10) + R(96,198,208,6,0,'w') },
+
+ { n:'BULLAUGE', t:'Negativraum-Studie: die Disc als Fenster in einem Block. Fast ein Gesicht ohne Gesicht.',
+   body:[50,252,300,66],
+   s: R(50,60,300,262,40) + C(200,150,100,'w') + C(200,150,80) + C(200,150,14,'w')
+      + R(120,290,160,6,0,'w') },
+
+ { n:'ROBOTER', t:'Zwei Antennen als Disc-Sensoren. Charakter, ohne explizit Mensch zu sein.',
+   body:[60,190,280,110],
+   s: D(200,200,112) + R(110,88,16,96,4) + R(274,88,16,96,4) + C(118,82,13) + C(282,82,13)
+      + R(60,190,280,110,28) + R(100,298,200,26,10) },
+];
+
+// ---- Rendering --------------------------------------------------------------
+function face([x, y, w, h]) {
+  const r = h * 0.17, cy = y + h * 0.58;
+  return `<g class="face">
+    <circle cx="${x + w*0.2}" cy="${cy}" r="${r}"/>
+    <circle cx="${x + w*0.8}" cy="${cy}" r="${r}"/>
+    <rect x="${x + w*0.34}" y="${cy - r*0.9}" width="${w*0.32}" height="${r*1.7}" rx="3"/>
+  </g>`;
+}
+const gridLines = `<g class="gl">${[...Array(9)].map((_,i)=>`<line x1="${i*50}" y1="0" x2="${i*50}" y2="340"/>`).join('')}
+  ${[...Array(8)].map((_,i)=>`<line x1="0" y1="${i*50}" x2="400" y2="${i*50}"/>`).join('')}</g>`;
+const svg = v => `<svg viewBox="0 0 400 340" xmlns="http://www.w3.org/2000/svg">
+  <line class="ground" x1="10" y1="326" x2="390" y2="326"/>${v.s}${face(v.body)}${gridLines}</svg>`;
+
+const grid = document.getElementById('grid');
+const small = document.getElementById('small');
+const picks = new Set(JSON.parse(localStorage.getItem('dvd.silPicks') || '[]'));
+V.forEach((v, i) => {
+  const id = String(i + 1).padStart(2, '0');
+  const el = document.createElement('div');
+  el.className = 'card' + (picks.has(id) ? ' pick' : '');
+  el.innerHTML = `<div class="id">S${id}</div><h3>${v.n}</h3>${svg(v)}<p>${v.t}</p>`;
+  el.onclick = () => {
+    picks.has(id) ? picks.delete(id) : picks.add(id);
+    el.classList.toggle('pick');
+    localStorage.setItem('dvd.silPicks', JSON.stringify([...picks]));
+  };
+  grid.appendChild(el);
+  const s = document.createElement('div');
+  s.innerHTML = svg(v).replace('<svg ', `<svg title="${v.n}" `);
+  small.appendChild(s);
+});
+const toggle = (btn, cls) => btn.onclick = () => { btn.classList.toggle('on'); document.body.classList.toggle(cls); };
+toggle(document.getElementById('bFace'), 'faces');
+toggle(document.getElementById('bGrid'), 'gridlines');
+document.getElementById('bClear').onclick = () => {
+  picks.clear(); localStorage.removeItem('dvd.silPicks');
+  document.querySelectorAll('.card').forEach(c => c.classList.remove('pick'));
+};
+</script>
+</body>
+</html>
