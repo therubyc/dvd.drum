@@ -114,6 +114,8 @@ private:
     std::array<std::atomic<float>*, 6> twOn {}, twDepth {}, twGate {}, twExtra {};
     std::array<std::atomic<float>*, dvd::kNumVoices> twVoiceOn {}, twVoiceAmt {};
     std::atomic<float>* twAlle = nullptr;
+    std::atomic<float>* twMode = nullptr; // 0 off, 1..6 = FILL .. MADNESS (one mode at a time)
+    static constexpr bool kSequencerEnabled = false; // the internal sequencer is parked for now (the host sequences)
     int twVoice = 0, twBar = 0; // voice and bar (0..3 of a 4-bar cycle) of the hit being processed
     std::array<Pending, 256> pending {};
     int numPending = 0;

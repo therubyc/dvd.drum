@@ -136,8 +136,25 @@ void MachineVoice::prepare (double sampleRate, uint32_t seed)
     (void) romHat (true);
     sampleRate_ = sampleRate;
     rng_.seed (seed);
+    fam_.prepare (sampleRate, seed);
     active_ = false;
     updateDerived();
+}
+
+float MachineVoice::pitchHz() const
+{
+    if (isFamily (type_))
+        return fam_.pitchHz();
+    switch (type_)
+    {
+        case MachineType::Six: case MachineType::Cym: case MachineType::Tin: case MachineType::Clap:
+        case MachineType::GndNoise: case MachineType::GndImpulse: case MachineType::Sample:
+            return 1000.0f * pitchMul_;
+        case MachineType::Skin:
+            return baseHz_ * pitchMul_ * (modeRatio_[0] > 0.0f ? modeRatio_[0] : 1.0f);
+        default:
+            return baseHz_ * pitchMul_;
+    }
 }
 
 void MachineVoice::setMachine (MachineType type)
@@ -169,6 +186,12 @@ void MachineVoice::updateDerived()
 {
     const auto& p = syn_;
     const double sr = sampleRate_;
+
+    if (isFamily (type_))
+    {
+        fam_.set (type_, variant_, syn_);
+        return;
+    }
 
     switch (type_)
     {
@@ -507,8 +530,7 @@ void MachineVoice::updateDerived()
             break;
         }
 
-        case MachineType::Off:
-        case MachineType::Count:
+        default:
             break;
     }
 }
@@ -521,6 +543,11 @@ void MachineVoice::trigger (float velocity, float semitones)
     velocity_ = clampf (velocity, 0.0f, 1.0f);
     pitchMul_ = std::exp2 (clampf (semitones, -48.0f, 48.0f) * (1.0f / 12.0f));
     active_ = true;
+    if (isFamily (type_))
+    {
+        fam_.trigger (velocity_, pitchMul_);
+        return;
+    }
     amp_ = velocity_;
     envB_ = envW_ = velocity_;
     phase_ = 0.0;
@@ -585,6 +612,13 @@ float MachineVoice::process()
         return 0.0f;
 
     float y = 0.0f;
+
+    if (isFamily (type_))
+    {
+        y = fam_.process (fmMul_);
+        active_ = fam_.isActive();
+        return y;
+    }
 
     switch (type_)
     {
@@ -1070,8 +1104,7 @@ float MachineVoice::process()
             break;
         }
 
-        case MachineType::Off:
-        case MachineType::Count:
+        default:
             active_ = false;
             break;
     }

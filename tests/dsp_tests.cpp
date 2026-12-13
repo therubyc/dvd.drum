@@ -581,6 +581,66 @@ int main()
         check (dvd::stepAt (poly, 0, 7) == 1 && dvd::stepAt (poly, 0, -1) == 2, "SEQ: a voice loops over its own length");
     }
 
+
+    {
+        // FAMILIES: every variant of the new machines plays, stays finite and in range, and ends
+        bool ok = true;
+        std::string bad;
+        for (auto m : { dvd::MachineType::FmDrum, dvd::MachineType::Plate, dvd::MachineType::Rom12, dvd::MachineType::Disc, dvd::MachineType::Mod })
+            for (int v = 0; v < dvd::numVariants (m); ++v)
+            {
+                const auto r = renderVoice ([m, v] (dvd::VoiceParams& p) { p.setMachine (m); p.variant = v; }, 2.0);
+                bool fin = true;
+                for (float x : r.l) fin = fin && std::isfinite (x) && std::abs (x) <= 4.0f;
+                const float pk = peakAbs (r.l);
+                if (! fin || pk < 0.01f)
+                {
+                    ok = false;
+                    bad += std::string (" ") + dvd::machineInfo (m).name + "/" + dvd::variantName (m, v);
+                }
+            }
+        check (ok, "FAMILIES: every FM DRUM, PLATE, ROM12, DISC and MOD variant plays and stays finite" + bad);
+        check (dvd::familyOf (dvd::MachineType::Six, 0) == dvd::Family::Anlg && dvd::familyOf (dvd::MachineType::Skin, 7) == dvd::Family::Anlg
+                   && dvd::familyOf (dvd::MachineType::Skin, 0) == dvd::Family::Phys && dvd::familyOf (dvd::MachineType::Tin, 0) == dvd::Family::Bit
+                   && std::string (dvd::roleName (6)) == "CH" && std::string (dvd::familyName (dvd::Family::Disc)) == "DISC",
+               "FAMILIES: machines map to families, slots to roles");
+        bool kitsOneFamily = true;
+        for (int k = 0; k < dvd::kNumKits; ++k)
+        {
+            const auto kit = dvd::makeKit (k);
+            const auto f = dvd::familyOf (kit.voices[0].machine, kit.voices[0].variant);
+            for (const auto& v : kit.voices)
+                kitsOneFamily = kitsOneFamily && dvd::familyOf (v.machine, v.variant) == f;
+            kitsOneFamily = kitsOneFamily && std::string (kit.name) == dvd::familyName (f);
+        }
+        check (kitsOneFamily, "FAMILIES: every kit is one family and carries its name");
+    }
+
+    {
+        // ANALOG section: bypassed by default, the filter darkens, noise adds a tail of its own, the VCA cuts
+        auto pulse = [] (std::function<void (dvd::VoiceParams&)> extra) {
+            return renderVoice ([extra] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::GndNoise); p.syn[1] = 50; extra (p); }, 0.6);
+        };
+        const auto dry = pulse ([] (dvd::VoiceParams&) {});
+        const auto lp = pulse ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 50; });
+        const auto svf = pulse ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 50; p[dvd::ChainParam::Amdl] = 32; });
+        const double fDry = zeroCrossingHz (dry.l, 0, 4800), fLp = zeroCrossingHz (lp.l, 0, 4800), fSvf = zeroCrossingHz (svf.l, 0, 4800);
+        check (fLp < fDry * 0.5 && fSvf < fDry * 0.5, "ANALOG: the ladder and the state-variable filter both darken the voice");
+        const auto env = pulse ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 30; p[dvd::ChainParam::Aenv] = 127; p[dvd::ChainParam::Adec] = 60; });
+        check (zeroCrossingHz (env.l, 0, 960) > zeroCrossingHz (env.l, 9600, 14400) * 2.0, "ANALOG: the filter envelope opens the start of the hit");
+        const auto sine = [] (std::function<void (dvd::VoiceParams&)> extra) {
+            return renderVoice ([extra] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::GndSine); p.syn[1] = 10; extra (p); }, 0.6);
+        };
+        const auto plain = sine ([] (dvd::VoiceParams&) {});
+        const auto noisy = sine ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Nois] = 100; p[dvd::ChainParam::Ndec] = 90; });
+        check (rms (noisy.l, 9600, 14400) > rms (plain.l, 9600, 14400) * 3.0 + 1.0e-4, "ANALOG: NOISE mixes noise in with its own envelope");
+        const auto cut = sine ([] (dvd::VoiceParams& p) { p.syn[1] = 90; p[dvd::ChainParam::Vdec] = 10; });
+        const auto full = sine ([] (dvd::VoiceParams& p) { p.syn[1] = 90; });
+        check (rms (cut.l, 9600, 14400) < rms (full.l, 9600, 14400) * 0.2, "ANALOG: the VCA decay shortens the hit");
+        const auto same = sine ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 127; p[dvd::ChainParam::Ares] = 0; p[dvd::ChainParam::Aenv] = 64; });
+        check (same.l == plain.l, "ANALOG: with the defaults the section changes nothing");
+    }
+
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

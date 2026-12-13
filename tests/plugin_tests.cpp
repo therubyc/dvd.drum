@@ -87,7 +87,7 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 13 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 4 * dvd::kNumLinks,
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 4 * dvd::kNumLinks,
            "parameter count matches 12 voices + master + twist + patch + OSC + sequencer");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
@@ -127,29 +127,29 @@ int main (int argc, char** argv)
            "loadMachine sets machine, type 0 and the machine's default synth parameters");
 
     // TWIST: RATCHET at full depth repeats a hit; DROP takes bank D away.
-    auto setP = [&p] (const char* id, float v) { auto* q = p.getState().getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
+    auto setP = [&p] (const char* id, float v) { auto* q = p.getState().getParameter (id); if (q == nullptr) { std::fprintf (stderr, "no param %s\n", id); std::abort(); } q->setValueNotifyingHost (q->convertTo0to1 (v)); };
     p.loadMachine (10, static_cast<int> (dvd::MachineType::Chip));
     renderPeak (p, -1, 200);
     const auto before = p.hitCount (10);
-    setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
+    setP ("tw_mode", 3.0f); setP ("tw_d3", 10.0f);
     for (int k = 0; k < 8; ++k) renderPeak (p, 46, 20);
     check (p.hitCount (10) > before + 8, "RATCHET adds repeats to played hits");
     check (p.twistFired (2) > 0, "RATCHET reports that it acted (for the editor)");
-    setP ("tw_on3", 0.0f);
+    setP ("tw_mode", 0.0f);
     // SHATTER: one hit breaks into several repeats
-    setP ("tw_on2", 1.0f); setP ("tw_d2", 10.0f);
+    setP ("tw_mode", 2.0f); setP ("tw_d2", 10.0f);
     const auto beforeSh = p.hitCount (10);
     for (int k = 0; k < 8; ++k) renderPeak (p, 46, 20);
     check (p.hitCount (10) > beforeSh + 8, "SHATTER adds stutter repeats");
-    setP ("tw_on2", 0.0f);
+    setP ("tw_mode", 0.0f);
     // FILL: over several bars, hits in the last quarter get extra hits, so more than one per played hit
-    setP ("tw_on1", 1.0f); setP ("tw_d1", 10.0f);
+    setP ("tw_mode", 1.0f); setP ("tw_d1", 10.0f);
     const auto beforeFill = p.hitCount (10);
     for (int k = 0; k < 160; ++k) renderPeak (p, 46, 20);
     check (p.hitCount (10) > beforeFill + 190, "FILL adds extra hits towards the bar end");
-    setP ("tw_on1", 0.0f);
+    setP ("tw_mode", 0.0f);
     // bar gate: RATCHET only in bar 1 of 4 -> far fewer repeats than in every bar
-    setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
+    setP ("tw_mode", 3.0f); setP ("tw_d3", 10.0f);
     auto ratchetHits = [&] { const auto b0 = p.hitCount (10); for (int k = 0; k < 64; ++k) renderPeak (p, 46, 8); return p.hitCount (10) - b0; };
     const auto everyBar = ratchetHits();
     setP ("tw_g3", 1.0f);
@@ -159,16 +159,22 @@ int main (int argc, char** argv)
     // per voice: TWIST off for voice 11 -> no repeats at all
     setP ("tw_v11_on", 0.0f);
     check (ratchetHits() == 64, "TWIST per voice: switched off, the voice plays only its own hits");
-    setP ("tw_v11_on", 1.0f); setP ("tw_on3", 0.0f);
-    // push (RIBBON / MORPH): a mode that is off still acts while it is pushed
+    setP ("tw_v11_on", 1.0f); setP ("tw_mode", 0.0f);
+    // one mode at a time: the old per-mode switches do nothing, only the selected mode acts
+    setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
+    check (ratchetHits() == 64, "TWIST: with no mode selected nothing acts, even if an old switch is on");
+    setP ("tw_on3", 0.0f);
+    // push (RIBBON / MORPH) drives the selected mode harder
+    setP ("tw_mode", 3.0f); setP ("tw_d3", 1.0f);
+    const auto gentle = ratchetHits();
     setP ("tw_x3", 10.0f);
-    check (ratchetHits() > 64 + 20, "TWIST push: RIBBON/MORPH drive a mode that is switched off");
-    setP ("tw_x3", 0.0f);
-    setP ("tw_on5", 1.0f); setP ("tw_d5", 10.0f);
+    check (ratchetHits() > gentle + 20, "TWIST push: RIBBON/MORPH drive the selected mode harder");
+    setP ("tw_x3", 0.0f); setP ("tw_mode", 0.0f); setP ("tw_d3", 10.0f);
+    setP ("tw_mode", 5.0f); setP ("tw_d5", 10.0f);
     renderPeak (p, -1, 300);
     const auto beforeDrop = p.hitCount (10);
     check (renderPeak (p, 46, 20) < 1.0e-4f && p.hitCount (10) == beforeDrop, "DROP silences bank D");
-    setP ("tw_on5", 0.0f);
+    setP ("tw_mode", 0.0f);
 
     // PATCH: TRIG (voice 1 plays voice 10), CHOKE (cuts it again), DUCK (voice 1 pulls voice 11 down)
     setP ("pt_src1", 1.0f); setP ("pt_dst1", 10.0f); setP ("pt_type1", 1.0f);
@@ -244,19 +250,19 @@ int main (int argc, char** argv)
         p.loadMachine (6, static_cast<int> (dvd::MachineType::Skin));
     }
 
-    // KIT: MODULAR SWAMP wires PATCH links and switches TWIST on; CLASSIC takes them off again
+    // KIT: the family kits load their voices; FM is FM all the way
     p.loadKit (1);
-    check (p.getState().getRawParameterValue ("pt_type1")->load() == 3.0f && p.getState().getRawParameterValue ("tw_on3")->load() > 0.5f
-               && p.getState().getRawParameterValue ("v1_machine")->load() == static_cast<float> (dvd::MachineType::Circuit),
-           "kit MODULAR SWAMP loads voices, PATCH links and TWIST");
+    check (p.getState().getRawParameterValue ("v1_machine")->load() == static_cast<float> (dvd::MachineType::FmDrum)
+               && dvd::familyOf (dvd::MachineType::FmDrum, 0) == dvd::Family::Fm,
+           "kit FM loads FM voices");
     {
         bool allOk = true;
         for (int k = 0; k < dvd::kNumKits; ++k) { p.loadKit (k); const float pk = renderPeak (p, 36, 20); allOk = allOk && std::isfinite (pk) && std::string (dvd::makeKit (k).name).size() > 0; }
-        check (allOk && dvd::kNumKits >= 20, "every kit loads and plays (at least 20 kits)");
+        check (allOk && dvd::kNumKits >= 7, "every family kit loads and plays");
     }
     p.loadKit (0);
-    check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_on3")->load() < 0.5f,
-           "kit CLASSIC clears links and TWIST");
+    check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_mode")->load() < 0.5f,
+           "kit ANLG clears links and TWIST");
     p.releaseResources();
     // SEQUENCER: plays the steps on its own clock (no host here), loops each voice over its length, saves with the project
     {
@@ -269,11 +275,9 @@ int main (int argc, char** argv)
         q.setPattern (pat);
         check (renderPeak (q, -1, 20) == 0.0f && q.seqPosition() == -1, "SEQ: silent while seq_on is off");
         q.getState().getParameter ("seq_on")->setValueNotifyingHost (1.0f);
-        const auto k0 = q.hitCount (0), s0 = q.hitCount (2);
-        renderPeak (q, -1, 188); // 188 * 512 = 96256 samples = 16 sixteenths at 120 bpm (+ a little)
-        check (q.hitCount (0) - k0 == 4 && q.hitCount (2) - s0 == 1, (std::string ("SEQ: steps play on the sixteenth grid, each voice loops over its length (")
-               + std::to_string (q.hitCount (0) - k0) + ", " + std::to_string (q.hitCount (2) - s0) + ")").c_str());
-        check (q.seqPosition() >= 0, "SEQ: the playhead position is reported while running");
+        const auto k0 = q.hitCount (0);
+        renderPeak (q, -1, 188);
+        check (q.hitCount (0) == k0, "SEQ: the internal sequencer is parked, the host sequences");
         q.setSeqStep (5, 9, 64);
         juce::MemoryBlock blk; q.getStateInformation (blk);
         DvdDrumProcessor r;
@@ -281,7 +285,7 @@ int main (int argc, char** argv)
         const auto back = r.getPattern();
         check (back.vel[5][9] == 64 && back.len[0] == 8 && back.vel[0][4] == 100, "SEQ: steps and lengths are saved with the project");
         r.loadStyle (6);
-        check (r.getState().getParameter ("seq_on")->getValue() > 0.5f && r.getPattern().len[0] == 3 && r.styleIndex() == 6, "SEQ: loading a style switches the sequencer on");
+        check (r.getPattern().len[0] == 3 && r.styleIndex() == 6, "SEQ: a style still loads into the parked pattern");
     }
 
     // SAMPLE folders: RND picks a file from the voice's role folder and turns the voice into a SAMPLE voice

@@ -38,7 +38,7 @@ void Voice::setParams (const VoiceParams& params)
 void Voice::trigger (float velocity, float semitones)
 {
     machine_.trigger (velocity, semitones);
-    chain_.trigger();
+    chain_.trigger (velocity, machine_.pitchHz());
     pendingDeclick_ = true;
     silentSamples_ = 0;
 }
