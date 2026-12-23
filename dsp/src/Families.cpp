@@ -96,11 +96,13 @@ namespace
 
     //==========================================================================
     // PLATE mode tables
-    constexpr std::array<float, 12> kMembrane { 1.0f, 1.594f, 2.136f, 2.296f, 2.653f, 2.918f, 3.156f, 3.501f, 3.600f, 4.060f, 4.154f, 4.601f };
-    constexpr std::array<float, 12> kPlate { 1.0f, 1.35f, 2.41f, 2.75f, 3.10f, 4.40f, 5.37f, 6.17f, 7.09f, 8.16f, 9.02f, 10.6f };
-    constexpr std::array<float, 12> kWood { 1.0f, 2.76f, 5.40f, 8.93f, 13.34f, 0, 0, 0, 0, 0, 0, 0 };
-    constexpr std::array<float, 12> kBar { 1.0f, 3.93f, 9.61f, 16.4f, 0, 0, 0, 0, 0, 0, 0, 0 };
-    constexpr std::array<float, 12> kHands { 1.0f, 1.71f, 2.33f, 3.12f, 0, 0, 0, 0, 0, 0, 0, 0 };
+    using ModeTable = std::array<float, 20>;
+    constexpr ModeTable kMembrane { 1.0f, 1.594f, 2.136f, 2.296f, 2.653f, 2.918f, 3.156f, 3.501f, 3.600f, 4.060f, 4.154f, 4.601f };
+    // hats and cymbals: many close, uneven modes, so no single one whistles
+    constexpr ModeTable kSheet { 1.0f, 1.31f, 1.73f, 2.09f, 2.41f, 2.88f, 3.17f, 3.62f, 4.03f, 4.37f, 4.91f, 5.28f, 5.83f, 6.31f, 6.77f, 7.42f, 7.96f, 8.71f, 9.38f, 10.3f };
+    constexpr ModeTable kWood { 1.0f, 2.76f, 5.40f, 8.93f, 13.34f };
+    constexpr ModeTable kBar { 1.0f, 3.93f, 9.61f, 16.4f };
+    constexpr ModeTable kHands { 1.0f, 1.71f, 2.33f, 3.12f };
 } // namespace
 
 void FamilyVoice::prepare (double sampleRate, uint32_t seed)
@@ -109,9 +111,29 @@ void FamilyVoice::prepare (double sampleRate, uint32_t seed)
         (void) rom12 (k); // never build ROMs on the audio thread
     sr_ = sampleRate;
     rng_.seed (seed ^ 0xa5a5a5a5u);
+    prepareDecimator();
     line_.assign (static_cast<size_t> (sampleRate / 20.0) + 4, 0.0f);
     active_ = false;
     derive();
+}
+
+void FamilyVoice::prepareDecimator()
+{
+    // sixth-order Butterworth just under the top of the band
+    static constexpr float q[3] { 0.518f, 0.707f, 1.932f };
+    const auto hz = std::min (16000.0f, static_cast<float> (sr_) * 0.36f);
+    for (int k = 0; k < 3; ++k)
+    {
+        dec_[static_cast<size_t> (k)].setCutoff (sr_ * kOver, hz, q[k]);
+        dec_[static_cast<size_t> (k)].reset();
+    }
+}
+
+float FamilyVoice::decimate (float x)
+{
+    for (auto& d : dec_)
+        x = d.lowpass (x);
+    return x;
 }
 
 void FamilyVoice::set (MachineType type, int variant, const std::array<float, kNumSynParams>& p)
@@ -145,9 +167,9 @@ void FamilyVoice::derive()
                 { 30.0f, 130.0f, 0.10f, 1.6f, 1.0f, 4.0f, 36.0f, 3500.0f, 0.7f, 0.0f, false, 0, 1.0f },     // BD
                 { 110.0f, 420.0f, 0.05f, 0.7f, 1.41f, 6.0f, 12.0f, 4800.0f, 0.8f, 0.0f, false, 0, 0.9f },  // SD
                 { 500.0f, 2600.0f, 0.06f, 0.6f, 2.71f, 10.0f, 0.0f, 1300.0f, 1.2f, 300.0f, false, 4, 1.0f }, // CP
-                { 1400.0f, 7000.0f, 0.015f, 0.25f, 1.0f, 9.0f, 0.0f, 9000.0f, 0.7f, 5200.0f, true, 0, 1.3f }, // CH
-                { 1400.0f, 7000.0f, 0.12f, 1.6f, 1.0f, 9.0f, 0.0f, 9000.0f, 0.7f, 5200.0f, true, 0, 1.2f },  // OH
-                { 700.0f, 4200.0f, 0.6f, 4.5f, 1.0f, 11.0f, 0.0f, 7000.0f, 0.6f, 2800.0f, true, 0, 1.2f },   // CY
+                { 320.0f, 1500.0f, 0.015f, 0.25f, 1.0f, 7.0f, 0.0f, 11000.0f, 0.6f, 5000.0f, true, 0, 1.3f }, // CH
+                { 320.0f, 1500.0f, 0.12f, 1.6f, 1.0f, 7.0f, 0.0f, 11000.0f, 0.6f, 5000.0f, true, 0, 1.2f },  // OH
+                { 240.0f, 1200.0f, 0.6f, 4.5f, 1.0f, 8.0f, 0.0f, 10000.0f, 0.6f, 2800.0f, true, 0, 1.2f },   // CY
                 { 700.0f, 3200.0f, 0.008f, 0.12f, 3.5f, 3.0f, 0.0f, 6000.0f, 1.0f, 200.0f, false, 0, 1.0f }, // RS
                 { 55.0f, 420.0f, 0.10f, 1.4f, 1.0f, 2.5f, 14.0f, 2500.0f, 0.7f, 0.0f, false, 0, 1.0f },     // TOM
             } };
@@ -174,15 +196,15 @@ void FamilyVoice::derive()
         case MachineType::Plate:
         {
             // PTCH DEC STRK MATR POS BEND INHR NOIS
-            const std::array<float, 12>* tab = &kPlate;
+            const ModeTable* tab = &kSheet;
             float lo = 300.0f, hi = 3000.0f, dlo = 0.05f, dhi = 3.0f;
             switch (v)
             {
                 case 0: tab = &kMembrane; lo = 32.0f; hi = 140.0f; dlo = 0.12f; dhi = 1.8f; modes_ = 10; break; // BD
                 case 1: tab = &kWood; lo = 350.0f; hi = 2400.0f; dlo = 0.02f; dhi = 0.3f; modes_ = 5; break;    // RS
-                case 2: lo = 2200.0f; hi = 7500.0f; dlo = 0.02f; dhi = 0.3f; modes_ = 12; break;                   // CH
-                case 3: lo = 2200.0f; hi = 7500.0f; dlo = 0.2f; dhi = 2.0f; modes_ = 12; break;                    // OH
-                case 4: lo = 300.0f; hi = 1600.0f; dlo = 1.0f; dhi = 6.0f; modes_ = 12; break;                     // CY
+                case 2: lo = 800.0f; hi = 2600.0f; dlo = 0.02f; dhi = 0.3f; modes_ = 20; break;                   // CH
+                case 3: lo = 800.0f; hi = 2600.0f; dlo = 0.2f; dhi = 2.0f; modes_ = 20; break;                    // OH
+                case 4: lo = 300.0f; hi = 1600.0f; dlo = 1.0f; dhi = 6.0f; modes_ = 20; break;                     // CY
                 case 5: tab = &kBar; lo = 90.0f; hi = 1400.0f; dlo = 0.08f; dhi = 2.0f; modes_ = 4; break;        // BAR
                 case 6: tab = &kHands; lo = 600.0f; hi = 2200.0f; dlo = 0.03f; dhi = 0.35f; modes_ = 4; break;     // CP
                 default: lo = 40.0f; hi = 1200.0f; dlo = 0.2f; dhi = 6.0f; modes_ = 0; break;                     // PLUCK
@@ -192,11 +214,14 @@ void FamilyVoice::derive()
             const float matr = norm127 (p[3]); // 0 wood (high modes die fast) .. 1 metal (all ring)
             const float pos = 0.05f + 0.45f * norm127 (p[4]);
             const float inh = norm127 (p[6]);
+            drive_ = 0.0f; // the eighth knob is NOIS here, not DRIV
             bend_ = norm127 (p[5]) * (v == 0 ? 14.0f : 5.0f);
             noiseExc_ = norm127 (p[7]);
             strikeLen_ = 1 + static_cast<int> ((1.0f - norm127 (p[2])) * 0.004f * fs);
             env2Coef_ = decayCoef (0.06f, sr); // bend
             env3Coef_ = decayCoef (v == 6 ? 0.008f : v >= 2 && v <= 4 ? 0.02f : 0.006f, sr); // noise excitation
+            const bool sheet = v >= 2 && v <= 4;
+            top_.setCutoff (sr, std::min (11000.0f, nyq), 0.6f);
             float norm = 0.0f;
             for (int k = 0; k < kModes; ++k)
             {
@@ -206,6 +231,8 @@ void FamilyVoice::derive()
                 const float t = dec / (1.0f + (1.0f - matr) * 1.5f * (mRatio_[ks] - 1.0f));
                 mR_[ks] = decayCoef (std::max (0.004f, t), sr);
                 mG_[ks] = base > 0.0f ? std::abs (std::sin (kPi * static_cast<float> (k + 1) * pos)) / (1.0f + 0.25f * static_cast<float> (k)) : 0.0f;
+                if (sheet && base > 0.0f) // even strengths, only the lowest modes held back: a wash, not a note
+                    mG_[ks] = (0.35f + 0.65f * mG_[ks] * (1.0f + 0.25f * static_cast<float> (k))) * std::min (1.0f, 0.25f + 0.2f * static_cast<float> (k));
                 norm += mG_[ks];
             }
             for (auto& g : mG_)
@@ -217,6 +244,8 @@ void FamilyVoice::derive()
             }
             static constexpr std::array<float, 8> gains { 2.5f, 1.6f, 2.0f, 1.6f, 1.6f, 1.6f, 2.4f, 1.0f };
             gain_ = gains[static_cast<size_t> (std::clamp (v, 0, 7))];
+            // noise keeps feeding the ringing modes, so it gets loud fast: NOIS changes the colour, not the level
+            gain_ /= 1.0f + noiseExc_ * (v == 6 ? 7.0f : v == 7 ? 0.0f : 1.0f);
             break;
         }
 
@@ -263,6 +292,7 @@ void FamilyVoice::derive()
             env3Coef_ = decayCoef (v == 0 ? 0.004f : 0.15f, sr);               // EFM burst
             f1_.setCutoff (sr, std::min (r.bpHz, nyq), r.bpQ);
             f2_.setCutoff (sr, std::min (v >= 3 && v <= 5 ? 4500.0f : 60.0f, nyq), 0.7f);
+            top_.setCutoff (sr, std::min (9500.0f, nyq), 0.6f);
             gain_ = v == 7 ? 2.2f : 1.0f;
             break;
         }
@@ -360,7 +390,7 @@ float FamilyVoice::process (float fmMul)
     if (drive_ > 0.0f)
     {
         const float k = 1.0f + drive_ * drive_ * 8.0f;
-        y = sat (k * y) / sat (k);
+        y = sat (k * y) / (sat (k) * (1.0f + drive_)); // the tails come up a lot, so the whole comes down
     }
     ++t_;
     return y;
@@ -376,20 +406,34 @@ float FamilyVoice::fm()
     if (metal_)
     {
         // two inharmonic FM pairs, their sum high-passed: glassy, not square-ish
-        const float m1 = std::sin (kTwoPi * wrap (ph_[1], hz * ratio_ * 1.47 / fs) + fdbk_ * prevMod_);
-        prevMod_ = m1;
-        const float c1 = std::sin (kTwoPi * wrap (ph_[0], hz / fs) + ix * m1);
-        const float m2 = std::sin (kTwoPi * wrap (ph_[3], hz * ratio_ * 2.13 / fs));
-        const float c2 = std::sin (kTwoPi * wrap (ph_[2], hz * 1.53 / fs) + ix * 0.8f * m2);
-        const float n = noise_ > 0.0f ? rng_.bipolar() * noise_ * 0.6f : 0.0f;
-        s = f2_.highpass (0.5f * (c1 + c2) + n) * 0.7f;
+        // Both modulators drive both carriers, so the sidebands are many and close; the index never falls to
+        // zero, because that would leave two bare sines ringing on as a whistle.
+        const float im = index_ * (0.45f + 0.55f * env2_) + 0.8f;
+        const float osr = fs * static_cast<float> (kOver);
+        s = 0.0f;
+        for (int o = 0; o < kOver; ++o)
+        {
+            const float m1 = std::sin (kTwoPi * wrap (ph_[1], hz * ratio_ * 1.47f / osr) + fdbk_ * prevMod_);
+            prevMod_ = m1;
+            const float m2 = std::sin (kTwoPi * wrap (ph_[3], hz * ratio_ * 2.13f / osr));
+            const float c1 = std::sin (kTwoPi * wrap (ph_[0], hz / osr) + im * (m1 + 0.6f * m2));
+            const float c2 = std::sin (kTwoPi * wrap (ph_[2], hz * 1.53f / osr) + im * (0.8f * m2 - 0.5f * m1));
+            s = decimate (0.5f * (c1 + c2));
+        }
+        const float n = rng_.bipolar() * (0.12f + noise_ * 0.5f);
+        s = f1_.lowpass (f2_.highpass (s + n)) * 0.7f;
     }
     else
     {
-        const float m = std::sin (kTwoPi * wrap (ph_[1], hz * ratio_ / fs) + fdbk_ * 0.5f * (prevMod_ + prevMod2_));
-        prevMod2_ = prevMod_;
-        prevMod_ = m;
-        s = std::sin (kTwoPi * wrap (ph_[0], hz / fs) + ix * m);
+        const float osr = fs * static_cast<float> (kOver);
+        s = 0.0f;
+        for (int o = 0; o < kOver; ++o)
+        {
+            const float m = std::sin (kTwoPi * wrap (ph_[1], hz * ratio_ / osr) + fdbk_ * 0.5f * (prevMod_ + prevMod2_));
+            prevMod2_ = prevMod_;
+            prevMod_ = m;
+            s = decimate (std::sin (kTwoPi * wrap (ph_[0], hz / osr) + ix * m));
+        }
         if (noise_ > 0.0f)
         {
             float l, b, h;
@@ -464,6 +508,14 @@ float FamilyVoice::plate()
     env2_ *= env2Coef_;
     const float base = hz_ * pitchMul_ * fmMul_ * bendMul;
     float out = 0.0f, energy = 0.0f;
+    if ((t_ & 15) == 0 || fmMul_ != 1.0f) // the bend is slow: new coefficients every 16 samples are plenty
+        for (int k = 0; k < modes_; ++k)
+        {
+            const auto ks = static_cast<size_t> (k);
+            const float w = kTwoPi * std::min (base * mRatio_[ks], fs * 0.45f) / fs;
+            mCos_[ks] = std::cos (w);
+            mSin_[ks] = std::sin (w);
+        }
     for (int k = 0; k < modes_; ++k)
     {
         const auto ks = static_cast<size_t> (k);
@@ -471,8 +523,8 @@ float FamilyVoice::plate()
         if (f >= fs * 0.45f || mG_[ks] <= 0.0f)
             continue;
         const float r = mR_[ks];
-        const float c = 2.0f * r * std::cos (kTwoPi * f / fs);
-        const float y = c * y1_[ks] - r * r * y2_[ks] + exc * mG_[ks] * std::sin (kTwoPi * f / fs);
+        const float c = 2.0f * r * mCos_[ks];
+        const float y = c * y1_[ks] - r * r * y2_[ks] + exc * mG_[ks] * mSin_[ks];
         y2_[ks] = y1_[ks];
         y1_[ks] = y;
         out += y;
@@ -480,6 +532,8 @@ float FamilyVoice::plate()
     }
     if (t_ > strikeLen_ + static_cast<int64_t> (0.05 * sr_) && energy < kQuiet * 0.1f)
         active_ = false;
+    if (variant_ >= 2 && variant_ <= 4)
+        out = top_.lowpass (out);
     return out * gain_;
 }
 
@@ -584,7 +638,7 @@ float FamilyVoice::disc()
     {
         float l, b, h;
         f1_.tick (bits, l, b, h);
-        noise = (v >= 3 && v <= 5) ? f2_.highpass (bits) * 0.6f : b;
+        noise = (v >= 3 && v <= 5) ? top_.lowpass (f2_.highpass (bits)) * 0.6f : b;
     }
 
     float tone = 0.0f;
@@ -646,21 +700,27 @@ float FamilyVoice::mod()
     }
     const float pitch = hitSemis_ + lfo * lfoDepth_ + penv_ * env2_ * (v == 5 ? env2_ : 1.0f);
     float hz = hz_ * pitchMul_ * fmMul_ * semis (pitch);
-    hz = std::min (hz, fs * 0.4f);
+    hz = std::min (hz, 5000.0f); // sweeps and LFOs stop where they would only hurt
 
     // FM / cross FM from a second oscillator
     const float ratio = v == 4 ? 1.414f : v == 7 ? 1.003f : 2.0f;
-    const float m = std::sin (kTwoPi * wrap (ph_[1], hz * ratio / fs) + (v == 4 ? fmIdx_ * 0.5f * prevOut_ : 0.0f));
-    const float ph = wrap (ph_[0], hz / fs);
-    const float phm = ph + (fmIdx_ * m) / kTwoPi;
-    const float x = phm - std::floor (phm);
-    // morphing waveform: sine -> triangle -> saw -> square
-    const float shapes[4] = { std::sin (kTwoPi * x), 1.0f - 4.0f * std::abs (x - 0.5f), 2.0f * x - 1.0f, x < 0.5f ? 1.0f : -1.0f };
     const int w0 = std::min (2, static_cast<int> (wave_));
     const float fr = clampf (wave_ - static_cast<float> (w0), 0.0f, 1.0f);
-    float s = shapes[w0] + fr * (shapes[w0 + 1] - shapes[w0]);
-    if (v == 7) s = 0.5f * (s + std::sin (kTwoPi * wrap (ph_[2], hz * 1.007f / fs))); // DRONE: a second, detuned voice
-    prevOut_ = s;
+    const float osr = fs * static_cast<float> (kOver);
+    float s = 0.0f;
+    for (int o = 0; o < kOver; ++o)
+    {
+        const float m = std::sin (kTwoPi * wrap (ph_[1], hz * ratio / osr) + (v == 4 ? fmIdx_ * 0.5f * prevOut_ : 0.0f));
+        const float ph = wrap (ph_[0], hz / osr);
+        const float phm = ph + (fmIdx_ * m) / kTwoPi;
+        const float x = phm - std::floor (phm);
+        // morphing waveform: sine -> triangle -> saw -> square
+        const float shapes[4] = { std::sin (kTwoPi * x), 1.0f - 4.0f * std::abs (x - 0.5f), 2.0f * x - 1.0f, x < 0.5f ? 1.0f : -1.0f };
+        float w = shapes[w0] + fr * (shapes[w0 + 1] - shapes[w0]);
+        if (v == 7) w = 0.5f * (w + std::sin (kTwoPi * wrap (ph_[2], hz * 1.007f / osr))); // DRONE: a second, detuned voice
+        prevOut_ = w;
+        s = decimate (w);
+    }
 
     if (v == 1) // BLOP: a resonant low-pass that falls with the envelope - the squelch
     {

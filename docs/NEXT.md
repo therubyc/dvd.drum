@@ -8,6 +8,11 @@
 - TWIST: one mode at a time (tw_mode), the old per-mode switches are ignored.
 - Internal sequencer parked (kSequencerEnabled = false); the host sequences.
 - Demos: dvd-render --kit NAME [--sample V:FILE].
+- Panel (2026-12-23): 8 knobs under the display, one coloured bar above each; every field in the display carries the number and
+  colour of its knob. The window over the big knob names what it turns. Kit rail on top (click, arrows, wheel), kit loading picture.
+  Drags are relative; mouse test: `dvd-plugin-tests --preview full.json && node tests/ui/panel_test.js full.json [picture folder]`.
+- Highs: FM/MOD oscillators run 4x oversampled, FM hats never decay into bare sines, PLATE has 20 dense modes and NOIS no longer
+  raises its level, resonance eases above 1.5 kHz, kit levels are set by peak plus a cap on the 2-9 kHz band.
 
 # Next steps (agreed plan)
 

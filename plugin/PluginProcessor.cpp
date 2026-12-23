@@ -267,10 +267,14 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     sixteenth = sampleRateHz * 60.0 / bpm / 4.0;
     // bar position in sixteenths at block start (4/4): from the host if it knows, else from our own clock
     barStart = static_cast<double> (sampleClock) / sixteenth;
+    bool hostHasPosition = false;
     if (auto* ph = getPlayHead())
         if (auto pos = ph->getPosition())
             if (auto q = pos->getPpqPosition())
+            {
                 barStart = *q * 4.0;
+                hostHasPosition = true;
+            }
 
     struct Ev { int pos; int voice; float vel; bool primary; float semis; };
     std::array<Ev, 512> evs {};
@@ -322,7 +326,11 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         seqStep.store (static_cast<int> (((now % dvd::kMaxSteps) + dvd::kMaxSteps) % dvd::kMaxSteps), std::memory_order_relaxed);
     }
     else
-        seqStep.store (-1, std::memory_order_relaxed);
+    {
+        // parked: only the host's position goes to the panel, so recorded MORPH moves stay on the bar
+        const auto now = static_cast<int64_t> (std::floor (barStart));
+        seqStep.store (hostPlaying && hostHasPosition ? static_cast<int> (((now % dvd::kMaxSteps) + dvd::kMaxSteps) % dvd::kMaxSteps) : -1, std::memory_order_relaxed);
+    }
     for (const auto metadata : midi)
     {
         const auto message = metadata.getMessage();
@@ -656,7 +664,8 @@ DvdDrumProcessor::VoiceMod DvdDrumProcessor::getMod (int voice) const
 
 void DvdDrumProcessor::loadKit (int index)
 {
-    const auto kit = dvd::makeKit (juce::jlimit (0, dvd::kNumKits - 1, index));
+    currentKit = juce::jlimit (0, dvd::kNumKits - 1, index);
+    const auto kit = dvd::makeKit (currentKit);
     auto set = [this] (const juce::String& id, float value)
     {
         if (auto* p = state.getParameter (id))
@@ -759,6 +768,7 @@ void DvdDrumProcessor::getStateInformation (juce::MemoryBlock& destData)
     }
     tree.removeChild (tree.getChildWithName ("SEQ"), nullptr);
     tree.appendChild (seqTree, nullptr);
+    tree.setProperty ("kit", currentKit, nullptr);
     if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -813,6 +823,7 @@ void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
                 seqVariation = static_cast<uint32_t> (static_cast<juce::int64> (seqTree.getProperty ("variation", 0)));
             }
             tree.removeChild (seqTree, nullptr);
+            currentKit = juce::jlimit (0, dvd::kNumKits - 1, static_cast<int> (tree.getProperty ("kit", 0)));
             state.replaceState (tree);
         }
 }

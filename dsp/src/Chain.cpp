@@ -147,7 +147,7 @@ float Chain::noiseSample()
             metalPh_[k] -= 1.0f;
         sq *= metalPh_[k] < 0.5f ? 1.0f : -1.0f;
     }
-    const float metal = 0.6f * sq + 0.4f * w * sq;
+    const float metal = 0.3f * sq + 0.7f * w * sq; // mostly rung noise: the bare squares whistle
     const float u = (colour_ - 0.5f) * 2.0f;
     return pink + u * (metal - pink);
 }
@@ -165,21 +165,23 @@ float Chain::analog (float x)
         const auto fs = static_cast<float> (sampleRate_);
         float hz = cut_ * std::exp2 (envOct_ * fEnv_);
         fEnv_ *= fCoef_;
+        // resonance eases off above 1.5 kHz, where a full peak only screams
+        const float res = res_ * (hz > 1500.0f ? 1.0f - 0.5f * (1.0f - 1500.0f / hz) : 1.0f);
         if (ladder_)
         {
             // the dvd.bass ladder, twice oversampled; drive in, level made up for the resonance
             hz = clampf (hz, 20.0f, fs * 0.19f);
             const float in = x * 0.7f;
-            float z = lad_.process (in, hz, fs * 2.0f, res_ * 0.98f, 0.012f);
-            z += lad_.process (in, hz, fs * 2.0f, res_ * 0.98f, 0.012f);
-            x = z * 0.5f * (1.0f + res_ * 1.6f) / 0.7f;
+            float z = lad_.process (in, hz, fs * 2.0f, res * 0.98f, 0.012f);
+            z += lad_.process (in, hz, fs * 2.0f, res * 0.98f, 0.012f);
+            x = z * 0.5f * (1.0f + res * 1.6f) / 0.7f;
         }
         else
         {
             // 12 dB state-variable filter with soft saturation, morphing LP -> BP -> HP
             hz = clampf (hz, 20.0f, fs * 0.45f);
             const float g = std::tan (kPi * hz / fs);
-            const float k = 2.0f - 1.96f * res_;
+            const float k = 2.0f - 1.96f * res;
             const float a1 = 1.0f / (1.0f + g * (g + k)), a2 = g * a1, a3 = g * a2;
             const float in = std::tanh (x * 0.8f) / 0.8f;
             const float v3 = in - aIc2_;

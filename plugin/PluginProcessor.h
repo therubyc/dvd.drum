@@ -84,6 +84,7 @@ public:
     /** Loads one of the styles: steps, lengths, swing and the 4-bar MORPH moves; switches the sequencer on. Message thread. */
     void loadStyle (int index, uint32_t variation = 0);
     int styleIndex() const { return seqStyle; }
+    int kitIndex() const { return currentKit; } // the family kit loaded last (saved with the project)
     uint32_t styleVariation() const { return seqVariation; }
     /** The step under the playhead (absolute sixteenth modulo 64), -1 while the sequencer is stopped. */
     int seqPosition() const { return seqStep.load (std::memory_order_relaxed); }
@@ -141,6 +142,7 @@ private:
     std::atomic<int> seqStep { -1 };
     std::atomic<float>* seqOn = nullptr;
     int seqStyle = 0;
+    int currentKit = 0;
     uint32_t seqVariation = 0;
     std::array<bool, 4> seqMorphOn {};
     std::array<std::array<std::array<float, 2>, 16>, 4> seqMorph {};

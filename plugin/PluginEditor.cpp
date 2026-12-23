@@ -120,7 +120,10 @@ DvdEditor::DvdEditor (DvdDrumProcessor& p)
 {
     for (auto* param : processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+        {
             params.add (ranged);
+            byId[ranged->getParameterID()] = ranged;
+        }
     lastSent.assign (static_cast<size_t> (params.size()), std::numeric_limits<float>::quiet_NaN());
     for (int v = 0; v < dvd::kNumVoices; ++v)
         lastHits[static_cast<size_t> (v)] = processor.hitCount (v);
@@ -169,11 +172,8 @@ std::optional<juce::WebBrowserComponent::Resource> DvdEditor::getResource (const
 
 juce::RangedAudioParameter* DvdEditor::find (const juce::var& id) const
 {
-    const auto s = id.toString();
-    for (auto* p : params)
-        if (p->getParameterID() == s)
-            return p;
-    return nullptr;
+    const auto it = byId.find (id.toString());
+    return it == byId.end() ? nullptr : it->second;
 }
 
 void DvdEditor::handleUiEvent (const juce::var& payload)
@@ -315,6 +315,16 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         return;
     }
 
+    if (op == "sets")
+    {
+        // everything that moved since the last picture, in one message
+        if (auto* all = payload["p"].getDynamicObject())
+            for (const auto& e : all->getProperties())
+                if (auto* q = find (e.name.toString()))
+                    q->setValueNotifyingHost (q->convertTo0to1 (static_cast<float> (e.value)));
+        return;
+    }
+
     auto* p = find (payload["id"]);
     if (p == nullptr)
         return;
@@ -396,6 +406,7 @@ void DvdEditor::sendFull()
         for (int k = 0; k < dvd::kNumKits; ++k)
             kits.add (juce::String (dvd::makeKit (k).name));
         o->setProperty ("kits", kits);
+        o->setProperty ("kit", processor.kitIndex());
     }
     {
         // SEQUENCER: steps (velocity 0..127), lengths, swing, style and the 4-bar MORPH moves (null = still bar)
@@ -480,5 +491,6 @@ void DvdEditor::timerCallback()
     o->setProperty ("tw", tw);
     o->setProperty ("lv", levels);
     o->setProperty ("st", processor.seqPosition());
+    o->setProperty ("kit", processor.kitIndex());
     browser.emitEventIfBrowserIsVisible ("tick", juce::var (o));
 }

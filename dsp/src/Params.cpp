@@ -366,15 +366,16 @@ Kit buildKit (int index)
             break;
     }
 
-    // levels, measured voice by voice (peak per role: BD -6 dBFS ... hats -14, cymbals -16)
+    // levels, measured voice by voice (peak per role: BD -6 dBFS ... hats -13, cymbals -15),
+    // and never louder in the 2 to 9 kHz band than an ear-weighted cap per role: that band is what hurts
     static constexpr std::array<std::array<float, kNumVoices>, kNumKits> kVol { {
-        { 100, 88, 99, 126, 89, 84, 74, 64, 54, 73, 74, 72 },   // ANLG
-        { 104, 91, 86, 84, 91, 80, 60, 58, 58, 54, 72, 59 },    // FM
-        { 69, 61, 72, 75, 84, 98, 49, 49, 75, 52, 94, 64 },     // PHYS
-        { 105, 93, 94, 87, 94, 86, 67, 71, 76, 59, 80, 72 },    // BIT
+        { 100, 88, 98, 122, 90, 84, 78, 68, 44, 44, 66, 72 },   // ANLG
+        { 104, 91, 85, 84, 90, 49, 88, 70, 46, 52, 72, 88 },    // FM
+        { 69, 61, 72, 81, 84, 97, 59, 41, 87, 35, 95, 58 },     // PHYS
+        { 105, 93, 90, 87, 95, 86, 46, 60, 76, 46, 80, 59 },    // BIT
         { 100, 100, 100, 100, 100, 100, 90, 90, 85, 85, 100, 100 }, // SMPL (depends on the samples)
-        { 103, 89, 68, 55, 93, 93, 64, 57, 53, 55, 56, 89 },    // DISC
-        { 87, 83, 120, 116, 94, 72, 55, 54, 51, 94, 81, 75 },   // MOD
+        { 103, 89, 68, 55, 92, 94, 76, 56, 51, 51, 56, 89 },    // DISC
+        { 87, 83, 120, 124, 95, 73, 56, 62, 53, 77, 81, 55 },   // MOD
     } };
     const auto& vols = kVol[static_cast<size_t> (std::clamp (index, 0, kNumKits - 1))];
     for (int v = 0; v < kNumVoices; ++v)

@@ -32,6 +32,8 @@ private:
     float rom();
     float disc();
     float mod();
+    void prepareDecimator();
+    float decimate (float x); // one step at kOver times the sample rate
     float efm (int k, float rate); // EFM bit stream k (two streams), run lengths 3T..11T
 
     double sr_ = 48000.0;
@@ -48,17 +50,21 @@ private:
     float hz_ = 100.0f, amp_ = 0.0f, ampCoef_ = 0.0f, env2_ = 0.0f, env2Coef_ = 0.0f, env3_ = 0.0f, env3Coef_ = 0.0f;
     float gain_ = 1.0f, drive_ = 0.0f;
     std::array<double, 6> ph_ {};
-    Svf f1_, f2_;
+    Svf f1_, f2_, top_; // top_: rounds off the very top of hats and cymbals
+
+    // FM and MOD oscillators run oversampled: their sidebands would fold back as whistling tones otherwise
+    static constexpr int kOver = 4;
+    std::array<Svf, 3> dec_ {};
 
     // FM
     float ratio_ = 1.0f, index_ = 0.0f, fdbk_ = 0.0f, noise_ = 0.0f, sweep_ = 0.0f, prevMod_ = 0.0f, prevMod2_ = 0.0f;
     bool metal_ = false;
     int bursts_ = 0;
 
-    // PLATE: up to 12 two-pole resonators, or a Karplus-Strong string
-    static constexpr int kModes = 12;
+    // PLATE: up to 20 two-pole resonators, or a Karplus-Strong string
+    static constexpr int kModes = 20;
     int modes_ = 0;
-    std::array<float, kModes> mRatio_ {}, mW_ {}, mR_ {}, mG_ {}, y1_ {}, y2_ {};
+    std::array<float, kModes> mRatio_ {}, mW_ {}, mR_ {}, mG_ {}, y1_ {}, y2_ {}, mCos_ {}, mSin_ {};
     float bend_ = 0.0f, strike_ = 1.0f, strikeState_ = 0.0f, noiseExc_ = 0.0f;
     int strikeLen_ = 1;
     std::vector<float> line_;

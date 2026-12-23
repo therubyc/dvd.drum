@@ -260,6 +260,12 @@ int main (int argc, char** argv)
         for (int k = 0; k < dvd::kNumKits; ++k) { p.loadKit (k); const float pk = renderPeak (p, 36, 20); allOk = allOk && std::isfinite (pk) && std::string (dvd::makeKit (k).name).size() > 0; }
         check (allOk && dvd::kNumKits >= 7, "every family kit loads and plays");
     }
+    {
+        p.loadKit (3);
+        juce::MemoryBlock blk; p.getStateInformation (blk);
+        DvdDrumProcessor r; r.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        check (p.kitIndex() == 3 && r.kitIndex() == 3, "KIT: the chosen kit is saved with the project");
+    }
     p.loadKit (0);
     check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_mode")->load() < 0.5f,
            "kit ANLG clears links and TWIST");

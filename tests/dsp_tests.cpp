@@ -583,6 +583,39 @@ int main()
 
 
     {
+        // FAMILIES: no hat, ride or cymbal of a kit whistles - the strongest single line between 2 and 12 kHz stays
+        // a small part of that band (a bare sine, as FM RIDE used to leave behind, is nearly all of it)
+        std::string bad;
+        for (int k = 0; k < dvd::kNumKits; ++k)
+            for (int v = 6; v < 10; ++v)
+            {
+                const auto kit = dvd::makeKit (k);
+                const auto& vp = kit.voices[static_cast<size_t> (v)];
+                if (vp.machine == dvd::MachineType::Sample)
+                    continue; // needs a file
+                const auto r = renderVoice ([&vp] (dvd::VoiceParams& p) { p = vp; }, 0.2);
+                constexpr int n = 4096, at = 480; // past the attack
+                double sum = 0.0, top = 0.0;
+                for (int bin = 171; bin < 1024; ++bin) // 11.7 Hz per bin
+                {
+                    const double w = 6.283185307179586 * bin / n, c = 2.0 * std::cos (w);
+                    double s1 = 0.0, s2 = 0.0;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const double hann = 0.5 - 0.5 * std::cos (6.283185307179586 * i / n);
+                        const double s0 = static_cast<double> (r.l[static_cast<size_t> (at + i)]) * hann + c * s1 - s2;
+                        s2 = s1; s1 = s0;
+                    }
+                    const double e = s1 * s1 + s2 * s2 - c * s1 * s2;
+                    sum += e; top = std::max (top, e);
+                }
+                if (sum > 1.0e-9 && top > 0.35 * sum)
+                    bad += std::string (" ") + kit.name + "/" + dvd::roleName (v);
+            }
+        check (bad.empty(), "FAMILIES: no hat or cymbal is a bare whistling tone" + bad);
+    }
+
+    {
         // FAMILIES: every variant of the new machines plays, stays finite and in range, and ends
         bool ok = true;
         std::string bad;
