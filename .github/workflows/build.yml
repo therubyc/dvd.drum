@@ -3,6 +3,10 @@ name: build
 # Builds only on demand (Actions tab -> build -> Run workflow) or for release tags (v*), to save Actions minutes.
 on:
   workflow_dispatch:
+    inputs:
+      mac_runner:
+        description: Mac runner (the build is universal either way; use macos-15-intel when no arm64 machine is free)
+        default: macos-latest
   push:
     tags: ['v*']
 
@@ -43,7 +47,7 @@ jobs:
           - name: windows
             os: windows-latest
           - name: macos
-            os: macos-latest
+            os: ${{ inputs.mac_runner || 'macos-latest' }}
 
     steps:
       - uses: actions/checkout@v4
