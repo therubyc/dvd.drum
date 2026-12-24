@@ -27,7 +27,10 @@
   the knob (the knob still shifts the whole movement). 48 lanes, saved with the project. Panel: hold A (or click AUTO) and turn, X clears.
 - MUTE / SOLO per pad (host notes and TRIG cables; a click on the pad still sounds). RND per voice, undo / redo in the panel.
 - Panel: big knob = TWIST only, DRIVE sits on MASTER / CHAR. FX and MASTER pages have new drawings (technical, few lines). H lists all keys.
-- Proposed, waiting for David: one control surface per family on the SYN page.
+- Signal path in the display header (SYN > FX1 > AM > NOIS > FILT > VCA > EQ > FX2 > SRR > DIST > PAN): lit = does something, click = its page.
+  Page keys follow it (SYN AMP ANLG FX TWST SMPL); SMPL stays grey until the pad plays a file. Said twice and removed: kit display, HIT
+  lamp, voice name above MORPH, kit name in the display. Colours stay as they are (David, 2026-12-24).
+- Idea, not decided: one control surface per family on the SYN page. Machines inside one family have different knobs, so try PHYS and SMPL first.
 
 # Next steps (agreed plan)
 
