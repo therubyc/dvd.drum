@@ -158,6 +158,7 @@ int main (int argc, char** argv)
     setP ("tw_g3", 15.0f);
     // per voice: TWIST off for voice 11 -> no repeats at all
     setP ("tw_v11_on", 0.0f);
+    renderPeak (p, -1, 50); // repeats of the last hit that are still on their way
     check (ratchetHits() == 64, "TWIST per voice: switched off, the voice plays only its own hits");
     setP ("tw_v11_on", 1.0f); setP ("tw_mode", 0.0f);
     // one mode at a time: the old per-mode switches do nothing, only the selected mode acts
