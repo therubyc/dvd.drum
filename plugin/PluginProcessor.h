@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Moves.h"
 #include "OscBridge.h"
 #include "dvd/Engine.h"
 #include "dvd/Factory.h"
@@ -55,6 +56,19 @@ public:
     struct VoiceMod { std::array<std::array<float, 16>, 8> steps {}; std::array<float, 8> rnd {}; std::array<int, 16> rat {}; };
     void setMod (int voice, const VoiceMod& m);
     VoiceMod getMod (int voice) const;
+    /** MOVES: recorded knob movements per voice. Message thread; id = a voice parameter such as "v3_syn1". */
+    bool recordMove (const juce::String& id, float value, int bars);
+    void stopMove() { moves.stop(); }
+    void clearMove (const juce::String& id);
+    void clearMoves (int voice) { moves.clear (voice, -1); }
+    const Moves& getMoves() const { return moves; }
+    static juce::String moveId (int target);
+    /** Bit masks, voice 0 = bit 0. Muted voices ignore notes, not the pads of the editor. */
+    void setMutes (int muteMask, int soloMask) { mutes.store (muteMask & 0xfff); solos.store (soloMask & 0xfff); }
+    int muteMask() const { return mutes.load(); }
+    int soloMask() const { return solos.load(); }
+    /** Copies the audio file of one voice to another. */
+    void copySample (int from, int to);
     /** SAMPLE machine: decodes an audio file (WAV/AIFF/FLAC/...) for one voice; false if it cannot be read.
         Message thread only. The file is kept and saved with the plugin state. */
     bool loadSample (int voice, const void* data, size_t size, const juce::String& name);
@@ -143,6 +157,12 @@ private:
     std::array<VoiceMod, dvd::kNumVoices> mods {};
     std::array<bool, dvd::kNumVoices> modActive {};
     std::array<std::array<float, 8>, dvd::kNumVoices> modOffset {}; // current per-voice offsets, 0..127 units
+    Moves moves;
+    std::array<std::array<float, Moves::kSlots>, dvd::kNumVoices> moveOffset {};
+    std::array<bool, dvd::kNumVoices> moveOn {};
+    void advanceMoves (double sixteenths);
+    std::atomic<int> mutes { 0 }, solos { 0 };
+    bool silenced (int voice) const { const int s = solos.load (std::memory_order_relaxed), b = 1 << voice; return s != 0 ? (s & b) == 0 : (mutes.load (std::memory_order_relaxed) & b) != 0; }
     juce::SpinLock modLock;
     void applyVoice (int voice); // pushes one voice's parameters (plus MOD offsets) to the engine
     std::array<std::array<std::atomic<uint8_t>, dvd::kMaxSteps>, dvd::kNumVoices> seqVel {};

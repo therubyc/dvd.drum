@@ -304,6 +304,21 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         sendFull();
         return;
     }
+    if (op == "move") // a knob that is being recorded: the parameter itself stays where it is
+    {
+        if (! processor.recordMove (payload["id"].toString(), static_cast<float> (payload["v"]), static_cast<int> (payload["bars"])))
+            status ("ALL MOVES ARE USED. X ON A KNOB CLEARS ONE");
+        return;
+    }
+    if (op == "movestop") { processor.stopMove(); return; }
+    if (op == "moveclear")
+    {
+        if (payload.hasProperty ("id")) processor.clearMove (payload["id"].toString());
+        else processor.clearMoves (static_cast<int> (payload["voice"]));
+        return;
+    }
+    if (op == "mutes") { processor.setMutes (static_cast<int> (payload["m"]), static_cast<int> (payload["s"])); return; }
+    if (op == "smpcopy") { processor.copySample (static_cast<int> (payload["from"]), static_cast<int> (payload["to"])); sendFull(); return; }
     if (op == "kit")
     {
         processor.loadKit (static_cast<int> (payload["k"]));
@@ -492,5 +507,33 @@ void DvdEditor::timerCallback()
     o->setProperty ("lv", levels);
     o->setProperty ("st", processor.seqPosition());
     o->setProperty ("kit", processor.kitIndex());
+    o->setProperty ("mute", processor.muteMask());
+    o->setProperty ("solo", processor.soloMask());
+    {
+        // MOVES: where every lane is right now, and the curves whenever they changed
+        const auto& mv = processor.getMoves();
+        const bool fresh = mv.changes() != lastMoves;
+        juce::Array<juce::var> list;
+        for (int l = 0; l < Moves::kLanes; ++l)
+        {
+            const int target = mv.target (l);
+            if (target < 0)
+                continue;
+            auto* e = new juce::DynamicObject();
+            e->setProperty ("id", DvdDrumProcessor::moveId (target));
+            e->setProperty ("o", std::round (mv.offset (l) * 10.0f) / 10.0f);
+            if (fresh || mv.recording (l))
+            {
+                juce::Array<juce::var> c;
+                for (int i = 0, n = mv.bars (l) * 16 * Moves::kPerStep; i < 64; ++i)
+                    c.add (mv.cell (l, i * n / 64) / 100);
+                e->setProperty ("c", c);
+            }
+            e->setProperty ("b", mv.bars (l));
+            list.add (juce::var (e));
+        }
+        lastMoves = mv.changes();
+        o->setProperty ("mv", list);
+    }
     browser.emitEventIfBrowserIsVisible ("tick", juce::var (o));
 }

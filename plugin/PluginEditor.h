@@ -42,6 +42,7 @@ private:
     void status (const juce::String& text);
     std::array<uint32_t, dvd::kNumVoices> lastHits {};
     std::array<uint32_t, 6> lastFired {};
+    uint32_t lastMoves = 0xffffffffu;
     bool pageReady = false;
     juce::WebBrowserComponent browser;
 

@@ -47,7 +47,7 @@ Recipe recipe (int voice)
         case 5: // PC: a conga slap
             return { 0.5f, 1.5f, 9000.0f, 0.25f, { { M::Skin, 2, 1.0f, { { "ptch", 66 }, { "dec", 45 }, { "strk", 120 } } }, { M::Plate, 1, 0.4f, { { "ptch", 55 }, { "dec", 30 } } } } };
         case 6: // CH: two thin plates pressed together
-            return { 0.25f, 1.3f, 10500.0f, 0.10f, { { M::Tin, 0, 0.9f, { { "dec", 35 } } }, { M::Plate, 2, 0.8f, { { "ptch", 75 }, { "dec", 35 }, { "matr", 110 }, { "nois", 90 } } } } };
+            return { 0.25f, 1.3f, 10500.0f, 0.10f, { { M::Tin, 0, 0.9f, { { "dec", 62 } } }, { M::Plate, 2, 0.8f, { { "ptch", 75 }, { "dec", 62 }, { "matr", 110 }, { "nois", 90 } } } } };
         case 7: // OH: the same pair, let go
             return { 0.8f, 1.3f, 10000.0f, 0.15f, { { M::Tin, 1, 0.9f, { { "dec", 60 } } }, { M::Plate, 3, 0.8f, { { "ptch", 75 }, { "dec", 45 }, { "matr", 115 }, { "nois", 90 } } } } };
         case 8: // RD: stick on a ride

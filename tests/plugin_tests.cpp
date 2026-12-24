@@ -91,7 +91,7 @@ int main (int argc, char** argv)
            "parameter count matches 12 voices + master + twist + patch + OSC + sequencer");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
-    renderPeak (p, -1, 200); // let voice 1 ring out (~2 s)
+    renderPeak (p, -1, 600); // let the long kick ring out (~6 s)
     check (renderPeak (p, 60, 10) < 1.0e-4f, "unmapped note (C3) stays silent");
 
     // Change a parameter, save state, change it again, restore: the saved value must return.
@@ -258,7 +258,7 @@ int main (int argc, char** argv)
     {
         bool allOk = true;
         for (int k = 0; k < dvd::kNumKits; ++k) { p.loadKit (k); const float pk = renderPeak (p, 36, 20); allOk = allOk && std::isfinite (pk) && std::string (dvd::makeKit (k).name).size() > 0; }
-        check (allOk && dvd::kNumKits >= 7, "every family kit loads and plays");
+        check (allOk && dvd::kNumKits >= 8, "every family kit loads and plays");
     }
     {
         // every pad of every kit is audible through the whole plugin, SMPL without any file included
@@ -297,6 +297,59 @@ int main (int argc, char** argv)
     check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_mode")->load() < 0.5f,
            "kit ANLG clears links and TWIST");
     p.releaseResources();
+    // MOVES: a recorded movement keeps playing over the knob, is saved with the project, and can be forgotten
+    {
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.prepareToPlay (48000.0, 512);
+        q.loadKit (0);
+        const auto lanes = [] (const DvdDrumProcessor& d) { return d.getMoves().size(); };
+        check (lanes (q) == 0, "MOVES: none at first");
+        const float knob = q.getState().getRawParameterValue ("v1_syn1")->load();
+        for (int i = 0; i < 100; ++i) // about one bar at 120 BPM
+        {
+            q.recordMove ("v1_syn1", static_cast<float> (i % 50) * 2.0f, 1);
+            renderPeak (q, -1, 2);
+        }
+        q.stopMove();
+        int lane = -1, moved = 0;
+        for (int l = 0; l < Moves::kLanes; ++l)
+            if (q.getMoves().target (l) >= 0)
+                lane = l;
+        if (lane >= 0)
+            for (int c = 0; c < 128; ++c)
+                moved += q.getMoves().cell (lane, c) != 0 ? 1 : 0;
+        check (lanes (q) == 1 && moved > 90 && q.getState().getRawParameterValue ("v1_syn1")->load() == knob, "MOVES: the movement is recorded and the knob stays where it was");
+        juce::MemoryBlock blk;
+        q.getStateInformation (blk);
+        DvdDrumProcessor r;
+        r.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        int lane2 = -1, same = 0;
+        for (int l = 0; l < Moves::kLanes; ++l)
+            if (r.getMoves().target (l) >= 0)
+                lane2 = l;
+        if (lane >= 0 && lane2 >= 0)
+            for (int c = 0; c < 128; ++c)
+                same += r.getMoves().cell (lane2, c) == q.getMoves().cell (lane, c) ? 1 : 0;
+        check (lanes (r) == 1 && same == 128, "MOVES: saved with the project");
+        q.clearMove ("v1_syn1");
+        check (lanes (q) == 0, "MOVES: X clears it");
+    }
+    // MUTE and SOLO silence the notes from the host
+    {
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.prepareToPlay (48000.0, 512);
+        q.loadKit (0);
+        q.getState().getParameter ("master_mode")->setValueNotifyingHost (0.0f);
+        q.setMutes (1, 0);
+        const float muted = renderPeak (q, 36, 10);
+        q.setMutes (0, 2);
+        const float other = renderPeak (q, 36, 10);
+        q.setMutes (0, 0);
+        const float open = renderPeak (q, 36, 10);
+        check (muted < 0.001f && other < 0.001f && open > 0.05f, "MUTE and SOLO: only the pads that may play do");
+    }
     // SEQUENCER: plays the steps on its own clock (no host here), loops each voice over its length, saves with the project
     {
         DvdDrumProcessor q;

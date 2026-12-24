@@ -202,9 +202,12 @@ void DvdDrumProcessor::applyVoice (int v)
         juce::jlimit (0, dvd::kNumMachines - 1, static_cast<int> (p.machine->load())));
     params.variant = juce::jlimit (0, dvd::numVariants (params.machine) - 1, static_cast<int> (p.type->load()));
     for (int i = 0; i < dvd::kNumSynParams; ++i)
-        params.syn[static_cast<size_t> (i)] = juce::jlimit (0.0f, 127.0f, p.syn[static_cast<size_t> (i)]->load() + modOffset[static_cast<size_t> (v)][static_cast<size_t> (i)]);
+        params.syn[static_cast<size_t> (i)] = juce::jlimit (0.0f, 127.0f, p.syn[static_cast<size_t> (i)]->load() + modOffset[static_cast<size_t> (v)][static_cast<size_t> (i)] + moveOffset[static_cast<size_t> (v)][static_cast<size_t> (i)]);
     for (int i = 0; i < dvd::kNumChainParams; ++i)
-        params.chain[static_cast<size_t> (i)] = p.chain[static_cast<size_t> (i)]->load();
+    {
+        const float off = moveOffset[static_cast<size_t> (v)][static_cast<size_t> (dvd::kNumSynParams + i)], x = p.chain[static_cast<size_t> (i)]->load();
+        params.chain[static_cast<size_t> (i)] = juce::exactlyEqual (off, 0.0f) ? x : juce::jlimit (0.0f, 127.0f, x + off);
+    }
     engine.setVoiceParams (v, params);
 }
 
@@ -357,20 +360,34 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
     std::stable_sort (evs.begin(), evs.begin() + numEvs, [] (const Ev& x, const Ev& y) { return x.pos < y.pos; });
 
+    // MOVES follow the song, or our own clock while the host stands still; they are updated every 128 samples
+    const double moveStart = synced || ! hostHasPosition ? barStart : static_cast<double> (sampleClock) / sixteenth;
+    auto renderTo = [&] (int from, int to)
+    {
+        while (from < to)
+        {
+            const int n = moves.size() > 0 ? juce::jmin (to - from, 128 - from % 128) : to - from;
+            if (moves.size() > 0 && from % 128 == 0)
+                advanceMoves (moveStart + static_cast<double> (from) / sixteenth);
+            engine.render (left + from, right + from, n);
+            from += n;
+        }
+    };
+    advanceMoves (moveStart);
+
     int position = 0;
     for (int e = 0; e < numEvs; ++e)
     {
         const auto& ev = evs[static_cast<size_t> (e)];
         if (ev.pos > position)
         {
-            engine.render (left + position, right + position, ev.pos - position);
+            renderTo (position, ev.pos);
             position = ev.pos;
         }
         triggerHit (ev.voice, ev.vel, ev.pos, ev.primary, numSamples, ev.semis);
     }
 
-    if (position < numSamples)
-        engine.render (left + position, right + position, numSamples - position);
+    renderTo (position, numSamples);
     sampleClock += numSamples;
 
     for (int v = 0; v < dvd::kNumVoices; ++v)
@@ -418,6 +435,9 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
         }
     }
 
+    if (silenced (voice))
+        return;
+
     // MOD: on a played hit the voice takes the values of the current step (plus its random spread)
     int modRepeats = 0;
     if (primary && voice >= 0 && voice < dvd::kNumVoices && modActive[static_cast<size_t> (voice)])
@@ -452,7 +472,7 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
     // PATCH event links: TRIG plays the target, CHOKE cuts it. Only from played hits, so links never loop.
     for (const auto& k : links)
     {
-        if (k.source != played || k.source == k.target || k.amount <= 0.0f)
+        if (k.source != played || k.source == k.target || k.amount <= 0.0f || (k.type == dvd::LinkType::Trig && silenced (k.target)))
             continue;
         if (k.type == dvd::LinkType::Choke)
             engine.chokeVoice (k.target);
@@ -518,6 +538,73 @@ int DvdDrumProcessor::playVoice (int voice, float velocity, float semitones, int
     return engine.noteOn (36 + voice, velocity, semitones, lifeVariation.hit (voice, velocity, at, synced, sampleClock + offset));
 }
 
+void DvdDrumProcessor::advanceMoves (double sixteenths)
+{
+    std::array<bool, dvd::kNumVoices> on {};
+    std::array<std::array<float, Moves::kSlots>, dvd::kNumVoices>& off = moveOffset;
+    for (size_t v = 0; v < off.size(); ++v)
+        if (moveOn[v])
+            off[v].fill (0.0f);
+    moves.advance (sixteenths,
+        [this] (int v, int slot) {
+            const auto& p = pointers[static_cast<size_t> (v)];
+            return slot < dvd::kNumSynParams ? p.syn[static_cast<size_t> (slot)]->load() : p.chain[static_cast<size_t> (slot - dvd::kNumSynParams)]->load();
+        },
+        [&] (int v, int slot, float x) { off[static_cast<size_t> (v)][static_cast<size_t> (slot)] = x; on[static_cast<size_t> (v)] = true; });
+    for (size_t v = 0; v < off.size(); ++v)
+    {
+        if (on[v] || moveOn[v]) // once more after the last move is gone
+            applyVoice (static_cast<int> (v));
+        moveOn[v] = on[v];
+    }
+}
+
+namespace
+{
+    // "v3_syn1" -> voice 2, slot 0; slots after the machine's knobs are the chain
+    bool parseMoveId (const juce::String& id, int& voice, int& slot)
+    {
+        voice = id.substring (1).getIntValue() - 1;
+        const auto name = id.fromFirstOccurrenceOf ("_", false, false);
+        if (! id.startsWithChar ('v') || voice < 0 || voice >= dvd::kNumVoices)
+            return false;
+        for (slot = 0; slot < Moves::kSlots; ++slot)
+            if (DvdDrumProcessor::moveId (voice * Moves::kSlots + slot) == id)
+                return true;
+        return false;
+    }
+}
+
+juce::String DvdDrumProcessor::moveId (int target)
+{
+    const int v = target / Moves::kSlots, slot = target % Moves::kSlots;
+    return slot < dvd::kNumSynParams ? synId (v, slot) : chainId (v, slot - dvd::kNumSynParams);
+}
+
+bool DvdDrumProcessor::recordMove (const juce::String& id, float value, int bars)
+{
+    int v = 0, slot = 0;
+    return parseMoveId (id, v, slot) && moves.record (v, slot, value, bars);
+}
+
+void DvdDrumProcessor::clearMove (const juce::String& id)
+{
+    int v = 0, slot = 0;
+    if (parseMoveId (id, v, slot))
+        moves.clear (v, slot);
+}
+
+void DvdDrumProcessor::copySample (int from, int to)
+{
+    if (from < 0 || from >= dvd::kNumVoices || to < 0 || to >= dvd::kNumVoices || from == to)
+        return;
+    const auto& file = sampleFiles[static_cast<size_t> (from)];
+    if (file.getSize() > 0)
+        loadSample (to, file.getData(), file.getSize(), sampleNames[static_cast<size_t> (from)]);
+    else
+        useFactorySample (to);
+}
+
 void DvdDrumProcessor::queueTrigger (int voice, float velocity)
 {
     if (voice < 0 || voice >= dvd::kNumVoices)
@@ -531,6 +618,7 @@ void DvdDrumProcessor::loadMachine (int voice, int machine)
         return;
     machine = juce::jlimit (0, dvd::kNumMachines - 1, machine);
     const auto& info = dvd::machineInfo (static_cast<dvd::MachineType> (machine));
+    moves.clear (voice, -1, true); // its knobs mean something else now
 
     auto set = [this] (const juce::String& id, float value)
     {
@@ -698,6 +786,8 @@ DvdDrumProcessor::VoiceMod DvdDrumProcessor::getMod (int voice) const
 void DvdDrumProcessor::loadKit (int index)
 {
     currentKit = juce::jlimit (0, dvd::kNumKits - 1, index);
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+        moves.clear (v, -1, true);
     const auto kit = dvd::makeKit (currentKit);
     auto set = [this] (const juce::String& id, float value)
     {
@@ -801,6 +891,29 @@ void DvdDrumProcessor::getStateInformation (juce::MemoryBlock& destData)
     }
     tree.removeChild (tree.getChildWithName ("SEQ"), nullptr);
     tree.appendChild (seqTree, nullptr);
+    juce::ValueTree moveTree ("MOVES");
+    for (int l = 0; l < Moves::kLanes; ++l)
+        if (moves.target (l) >= 0)
+        {
+            juce::ValueTree e ("M");
+            e.setProperty ("id", moveId (moves.target (l)), nullptr);
+            e.setProperty ("bars", moves.bars (l), nullptr);
+            juce::StringArray d; // value and how often it repeats
+            for (int i = 0, n = moves.bars (l) * 16 * Moves::kPerStep; i < n;)
+            {
+                int k = i;
+                while (k < n && moves.cell (l, k) == moves.cell (l, i))
+                    ++k;
+                d.add (juce::String (moves.cell (l, i)) + "*" + juce::String (k - i));
+                i = k;
+            }
+            e.setProperty ("data", d.joinIntoString (" "), nullptr);
+            moveTree.appendChild (e, nullptr);
+        }
+    tree.removeChild (tree.getChildWithName ("MOVES"), nullptr);
+    tree.appendChild (moveTree, nullptr);
+    tree.setProperty ("mutes", mutes.load(), nullptr);
+    tree.setProperty ("solos", solos.load(), nullptr);
     tree.setProperty ("kit", currentKit, nullptr);
     if (auto xml = tree.createXml())
         copyXmlToBinary (*xml, destData);
@@ -858,6 +971,23 @@ void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
                 seqVariation = static_cast<uint32_t> (static_cast<juce::int64> (seqTree.getProperty ("variation", 0)));
             }
             tree.removeChild (seqTree, nullptr);
+            moves.stop();
+            moves.clearAll();
+            const auto moveTree = tree.getChildWithName ("MOVES");
+            for (int l = 0; l < moveTree.getNumChildren(); ++l)
+            {
+                const auto e = moveTree.getChild (l);
+                int v = 0, slot = 0, i = 0;
+                std::array<int16_t, Moves::kCells> d {};
+                juce::StringArray runs; runs.addTokens (e.getProperty ("data").toString(), " ", "");
+                for (const auto& r : runs)
+                    for (int k = r.fromFirstOccurrenceOf ("*", false, false).getIntValue(); k > 0 && i < Moves::kCells; --k)
+                        d[static_cast<size_t> (i++)] = static_cast<int16_t> (juce::jlimit (-12700, 12700, r.getIntValue()));
+                if (parseMoveId (e.getProperty ("id").toString(), v, slot))
+                    moves.restore (l, v * Moves::kSlots + slot, static_cast<int> (e.getProperty ("bars")), d);
+            }
+            tree.removeChild (moveTree, nullptr);
+            setMutes (static_cast<int> (tree.getProperty ("mutes", 0)), static_cast<int> (tree.getProperty ("solos", 0)));
             currentKit = juce::jlimit (0, dvd::kNumKits - 1, static_cast<int> (tree.getProperty ("kit", 0)));
             for (const char* id : { "life", "dna" }) // projects from before LIFE and DNA stay exactly as they were
                 if (! tree.getChildWithProperty ("id", id).isValid())

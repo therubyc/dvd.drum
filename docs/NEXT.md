@@ -21,6 +21,13 @@
 - Panel (2026-12-24): sides 84 px, display 376 x 170. One large picture per master character (charArt), per machine (machScene), per
   TWIST mode (twArt) and per pad role x family (roleArt). Two help lines: value, and what the knob does (EXPL in device.html; the
   mouse test fails when a parameter has no sentence). Keys 1-6 = pages, 7 = MASTER, arrows = kits. Pads muted by DROP say MUTED.
+- VOLT (2026-12-24): eighth family and kit, two machines (VOLT, VOLT NOISE in dsp/src/Families.cpp): voltage-controlled oscillator with
+  FM, curved VCA, noise through a resonant filter, spring. DEEP BD has a DIODE type; decays of all kits are longer and re-levelled.
+- MOVES (plugin/Moves.h): knob movements per voice, recorded in the plugin and looped over 1, 2 or 4 bars, stored as the distance from
+  the knob (the knob still shifts the whole movement). 48 lanes, saved with the project. Panel: hold A (or click AUTO) and turn, X clears.
+- MUTE / SOLO per pad (host notes and TRIG cables; a click on the pad still sounds). RND per voice, undo / redo in the panel.
+- Panel: big knob = TWIST only, DRIVE sits on MASTER / CHAR. FX and MASTER pages have new drawings (technical, few lines). H lists all keys.
+- Proposed, waiting for David: one control surface per family on the SYN page.
 
 # Next steps (agreed plan)
 

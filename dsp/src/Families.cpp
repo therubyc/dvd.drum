@@ -113,6 +113,12 @@ void FamilyVoice::prepare (double sampleRate, uint32_t seed)
     rng_.seed (seed ^ 0xa5a5a5a5u);
     prepareDecimator();
     line_.assign (static_cast<size_t> (sampleRate / 20.0) + 4, 0.0f);
+    static constexpr double loops[5] { 0.0371, 0.0437, 0.0533, 0.0067, 0.0021 };
+    for (size_t k = 0; k < spring_.size(); ++k)
+        spring_[k].assign (static_cast<size_t> (sampleRate * loops[k]) + 1, 0.0f);
+    springPos_.fill (0);
+    springLp_.fill (0.0f);
+    springLeft_ = 0;
     active_ = false;
     derive();
 }
@@ -314,6 +320,65 @@ void FamilyVoice::derive()
             break;
         }
 
+        case MachineType::Volt:
+        {
+            // PTCH DEC WAVE BEND BTIM FM FMF ATTK (MULTI: FM and FMF are the second and third oscillator)
+            struct R { float lo, hi, dlo, dhi, knee, click; };
+            static constexpr std::array<R, 3> rs { {
+                { 28.0f, 130.0f, 0.10f, 2.2f, 0.7f, 0.0006f },   // KICK
+                { 32.0f, 900.0f, 0.06f, 2.0f, 1.6f, 0.0008f },   // DRUM
+                { 60.0f, 4000.0f, 0.05f, 2.0f, 0.25f, 0.0004f }, // MULTI
+            } };
+            const auto& r = rs[static_cast<size_t> (std::clamp (v, 0, 2))];
+            hz_ = expMap (p[0], r.lo, r.hi);
+            knee_ = r.knee;
+            ampCoef_ = std::exp (-1.0f / (expMap (p[1], r.dlo, r.dhi) * fs));
+            wave_ = norm127 (p[2]);
+            bend_a_ = bip (p[3]) * (v == 2 ? 30.0f : 34.0f);
+            env2Coef_ = std::exp (-1.0f / (expMap (p[4], 0.006f, 0.35f) * fs));
+            fmIdx_ = v == 2 ? 0.0f : norm127 (p[5]) * norm127 (p[5]) * 3.5f;
+            ratio_ = expMap (p[6], 0.25f, 9.0f);
+            ratio2_ = semis (std::round (norm127 (p[5]) * 24.0f * 2.0f) * 0.5f);
+            ratio3_ = semis (std::round (norm127 (p[6]) * 24.0f * 2.0f) * 0.5f);
+            attack_ = norm127 (p[7]);
+            pulseCoef_ = std::exp (-1.0f / (r.click * fs));
+            drive_ = 0.0f;
+            gain_ = v == 2 ? 0.8f : 1.0f;
+            break;
+        }
+
+        case MachineType::VoltNoise:
+        {
+            // PTCH DEC MIX CUT RES BEND ATTK SPRG
+            struct R { float lo, hi, dlo, dhi, knee, clo, chi, hp; };
+            static constexpr std::array<R, 5> rs { {
+                { 90.0f, 420.0f, 0.05f, 0.9f, 0.5f, 400.0f, 15000.0f, 60.0f },    // SNARE
+                { 60.0f, 160.0f, 0.05f, 0.9f, 0.4f, 500.0f, 12000.0f, 380.0f },   // CLAP (PTCH: speed of the bursts)
+                { 260.0f, 1600.0f, 0.03f, 0.5f, 1.8f, 900.0f, 17000.0f, 900.0f }, // CLOSED
+                { 260.0f, 1600.0f, 0.12f, 2.2f, 1.8f, 900.0f, 17000.0f, 900.0f }, // OPEN
+                { 200.0f, 1400.0f, 0.4f, 4.0f, 0.3f, 900.0f, 16000.0f, 1100.0f }, // CYMBAL
+            } };
+            const auto& r = rs[static_cast<size_t> (std::clamp (v, 0, 4))];
+            hz_ = expMap (p[0], r.lo, r.hi);
+            knee_ = r.knee;
+            const float dec = expMap (p[1], r.dlo, r.dhi);
+            ampCoef_ = std::exp (-1.0f / (dec * fs));
+            env3Coef_ = std::exp (-1.0f / (std::min (dec * 0.55f, 0.16f) * fs)); // the body of the snare is shorter than its noise
+            mix_ = norm127 (p[2]);
+            f1_.setCutoff (sr, std::min (expMap (p[3], r.clo, r.chi), nyq), 0.6f + 5.0f * norm127 (p[4]) * norm127 (p[4]));
+            f2_.setCutoff (sr, std::min (r.hp, nyq), 0.7f);
+            top_.setCutoff (sr, std::min (15000.0f, nyq), 0.6f);
+            bend_a_ = bip (p[5]) * 18.0f;
+            env2Coef_ = std::exp (-1.0f / (0.022f * fs));
+            attack_ = norm127 (p[6]);
+            pulseCoef_ = std::exp (-1.0f / (0.0007f * fs));
+            springMix_ = norm127 (p[7]);
+            springFb_ = 0.62f + 0.24f * springMix_;
+            drive_ = 0.0f;
+            gain_ = 1.2f - 0.35f * norm127 (p[4]);
+            break;
+        }
+
         default:
             break;
     }
@@ -327,6 +392,9 @@ void FamilyVoice::trigger (float velocity, float pitchMul)
     t_ = 0;
     amp_ = vel_;
     env2_ = env3_ = 1.0f;
+    pulse_ = 1.0f;
+    if (type_ == MachineType::Volt || type_ == MachineType::VoltNoise)
+        amp_ = 1.0f; // the velocity is applied after the curve
     ph_.fill (0.0);
     prevMod_ = prevMod2_ = 0.0f;
     y1_.fill (0.0f);
@@ -385,6 +453,8 @@ float FamilyVoice::process (float fmMul)
         case MachineType::Rom12: y = rom(); break;
         case MachineType::Disc: y = disc(); break;
         case MachineType::Mod: y = mod(); break;
+        case MachineType::Volt: y = volt(); break;
+        case MachineType::VoltNoise: y = voltNoise(); break;
         default: active_ = false; break;
     }
     if (drive_ > 0.0f)
@@ -736,6 +806,128 @@ float FamilyVoice::mod()
     if (amp_ < kQuiet)
         active_ = false;
     return y;
+}
+
+//==============================================================================
+// VOLT. The signal path of a purely analog, all-oscillator drum module: a triangle core shaped to a sine and pushed
+// into a square, pitch falling exponentially in volts, linear FM from a second oscillator, a needle pulse mixed in
+// behind the VCA. Our own circuit, tuned against recordings.
+float FamilyVoice::volt()
+{
+    const auto fs = static_cast<float> (sr_);
+    const int v = variant_;
+    const float osr = fs * static_cast<float> (kOver);
+    const float hz = std::min (hz_ * pitchMul_ * fmMul_ * semis (bend_a_ * env2_), 7000.0f);
+    env2_ *= env2Coef_;
+
+    const float push = 0.35f + wave_ * wave_ * 24.0f, norm = 1.0f / sat (push * 1.05f);
+    auto shape = [push, norm] (float s) { return sat (push * (s + 0.05f)) * norm; }; // the offset leaves some second harmonic
+    float s = 0.0f;
+    for (int o = 0; o < kOver; ++o)
+    {
+        const float m = fmIdx_ > 0.0f ? std::sin (kTwoPi * wrap (ph_[1], hz_ * ratio_ / osr)) : 0.0f;
+        float w = shape (std::sin (kTwoPi * wrap (ph_[0], hz * std::max (0.0f, 1.0f + fmIdx_ * m) / osr)));
+        if (v == 2)
+        {
+            w += shape (std::sin (kTwoPi * wrap (ph_[2], std::min (hz * ratio2_, 9000.0f) / osr)));
+            w += shape (std::sin (kTwoPi * wrap (ph_[3], std::min (hz * ratio3_, 9000.0f) / osr)));
+            w *= 0.45f;
+        }
+        s = decimate (w);
+    }
+    const float curve = std::max (0.0f, (1.0f + knee_) * amp_ - knee_);
+    amp_ *= ampCoef_;
+    const float open = std::min (1.0f, static_cast<float> (t_ + 1) / (0.0004f * fs));
+    float y = s * curve * curve * open + pulse_ * attack_ * 0.55f;
+    pulse_ *= pulseCoef_;
+    if (curve <= 0.0f || curve * curve < kQuiet)
+        active_ = false;
+    return y * gain_ * vel_;
+}
+
+float FamilyVoice::spring (float x)
+{
+    // three damped loops into two all-passes: small, metallic, dark
+    float sum = 0.0f;
+    for (size_t k = 0; k < 3; ++k)
+    {
+        auto& d = spring_[k];
+        auto& pos = springPos_[k];
+        const float out = d[static_cast<size_t> (pos)];
+        springLp_[k] += 0.42f * (out - springLp_[k]);
+        d[static_cast<size_t> (pos)] = x + springLp_[k] * springFb_ + 1.0e-20f;
+        pos = pos + 1 < static_cast<int> (d.size()) ? pos + 1 : 0;
+        sum += out;
+    }
+    sum *= 0.4f;
+    for (size_t k = 3; k < 5; ++k)
+    {
+        auto& d = spring_[k];
+        auto& pos = springPos_[k];
+        const float del = d[static_cast<size_t> (pos)], in = sum + 0.6f * del;
+        d[static_cast<size_t> (pos)] = in;
+        sum = del - 0.6f * in;
+        pos = pos + 1 < static_cast<int> (d.size()) ? pos + 1 : 0;
+    }
+    return sum;
+}
+
+float FamilyVoice::voltNoise()
+{
+    const auto fs = static_cast<float> (sr_);
+    const int v = variant_;
+    const float bent = pitchMul_ * fmMul_ * semis (bend_a_ * env2_);
+    env2_ *= env2Coef_;
+    float curve = std::max (0.0f, (1.0f + knee_) * amp_ - knee_);
+    curve *= curve;
+    amp_ *= ampCoef_;
+    const float noise = rng_.bipolar();
+    float s = 0.0f;
+    const float needle = pulse_ * attack_;
+    pulse_ *= pulseCoef_;
+
+    if (v == 0) // SNARE: a drum body next to low-passed noise
+    {
+        const float hz = std::min (hz_ * bent, 3000.0f);
+        const float body = 0.75f * std::sin (kTwoPi * wrap (ph_[0], hz / fs)) + 0.35f * std::sin (kTwoPi * wrap (ph_[1], hz * 1.83f / fs));
+        const float lowCurve = std::max (0.0f, 1.4f * env3_ - 0.4f);
+        env3_ *= env3Coef_;
+        s = body * lowCurve * std::min (1.0f, 2.0f * (1.0f - mix_)) + f2_.highpass (f1_.lowpass (noise * curve * 1.5f + needle)) * std::min (1.0f, 2.0f * mix_) + needle * 0.35f;
+    }
+    else if (v == 1) // CLAP: a few saw-shaped bursts, then the tail; MIX sets how much of the tail is left
+    {
+        const float ms = static_cast<float> (t_) / fs, gap = 1.0f / (hz_ * pitchMul_);
+        const float n = ms / gap;
+        const float e = n < 3.0f ? std::exp (-(n - std::floor (n)) * 2.6f) : curve * (0.25f + 0.75f * mix_);
+        s = f2_.highpass (f1_.lowpass (noise * e * 1.6f + needle)) * 1.3f;
+        if (n < 3.0f)
+            amp_ = 1.0f;
+    }
+    else // CLOSED, OPEN, CYMBAL: six square waves against noise
+    {
+        static constexpr std::array<float, 6> hat { 1.0f, 1.342f, 1.231f, 1.654f, 1.936f, 2.536f };
+        const float osr = fs * static_cast<float> (kOver);
+        for (int o = 0; o < kOver; ++o)
+        {
+            float w = 0.0f;
+            for (size_t k = 0; k < hat.size(); ++k)
+                w += wrap (ph_[k], std::min (hz_ * bent * hat[k] * (v == 4 ? 1.09f : 1.0f), 6000.0f) / osr) < 0.5f ? 1.0f : -1.0f;
+            s = decimate (w * 0.3f);
+        }
+        s = top_.lowpass (f1_.lowpass (f2_.highpass (s * (1.0f - mix_) * 1.2f + noise * mix_ * 1.2f)));
+        s = s * curve * (v == 4 ? 0.45f + 0.55f * env3_ : 1.0f) + needle * 0.25f;
+        if (v == 4) env3_ *= env3Coef_;
+    }
+    s *= gain_ * vel_;
+    if (springMix_ > 0.0f)
+    {
+        if (curve > kQuiet)
+            springLeft_ = static_cast<int> (fs * (0.25f + 1.6f * springMix_));
+        s += spring (s) * springMix_ * 0.9f;
+    }
+    if (curve < kQuiet && (springMix_ <= 0.0f || --springLeft_ <= 0))
+        active_ = false;
+    return s;
 }
 
 } // namespace dvd

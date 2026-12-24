@@ -33,12 +33,14 @@ namespace
         { "rom12", "ROM12", { "PTCH", "DEC", "STRT", "BITS", "RATE", "TONE", "GRIT", "DRIV" }, { 64, 127, 0, 127, 0, 127, 0, 0 }, 0, 1, 3 },
         { "disc", "DISC", { "PTCH", "DEC", "RATE", "ERR", "SERV", "BODY", "RTRY", "DRIV" }, { 50, 50, 64, 20, 30, 64, 0, 0 }, 0, 1, 3 },
         { "mod", "MOD", { "PTCH", "DEC", "WAVE", "LFOR", "LFOD", "RND", "FM", "PENV" }, { 64, 40, 0, 60, 30, 40, 0, 64 }, 0, 1, 4 },
+        { "volt", "VOLT", { "PTCH", "DEC", "WAVE", "BEND", "BTIM", "FM", "FMF", "ATTK" }, { 45, 60, 20, 90, 50, 0, 50, 50 }, 0, 1, 3 },
+        { "volt-noise", "VOLT NOISE", { "PTCH", "DEC", "MIX", "CUT", "RES", "BEND", "ATTK", "SPRG" }, { 60, 50, 64, 90, 40, 64, 40, 0 }, 0, 1, 3 },
     } };
 
     // Variants per machine, in MachineType order. Empty strings end the list.
     const std::array<std::array<const char*, kMaxVariants>, kNumMachines> kVariants { {
         { "-" }, { "-" }, { "-" }, { "-" }, { "-" },
-        { "ANALOG", "SOFT", "RISE", "EURO", "SUB", "CL" },
+        { "ANALOG", "SOFT", "RISE", "EURO", "SUB", "CL", "DIODE" },
         { "FM", "COWBELL", "TONG", "TICK" },
         { "TOM", "SNARE", "CONGA", "BONGO", "TABLA", "TIMPANI", "FRAME", "SYNTH" },
         { "SUB", "LONG" },
@@ -54,6 +56,8 @@ namespace
         { "BD", "SD", "CP", "CH", "OH", "CY", "RS", "TOM" },
         { "BD", "SD", "CP", "CH", "OH", "CY", "RS", "NS" },
         { "BLIP", "BLOP", "WOBBLE", "S&H", "CHAOS", "ZAP", "BUBBLE", "DRONE" },
+        { "KICK", "DRUM", "MULTI" },
+        { "SNARE", "CLAP", "CLOSED", "OPEN", "CYMBAL" },
     } };
 
     const std::array<ChainParamInfo, kNumChainParams> kChain { {
@@ -237,7 +241,7 @@ namespace
 // FAMILY KITS. Every kit is one family: all twelve voices are made the same way, tuned together.
 // Slots keep their roles in every kit: A BD B2 SD | B CP TM PC | C CH OH RD | D CY CB FX.
 constexpr std::array<const char*, kNumVoices> kRoles { "BD", "B2", "SD", "CP", "TM", "PC", "CH", "OH", "RD", "CY", "CB", "FX" };
-constexpr std::array<const char*, kNumFamilies> kFamilyNames { "ANLG", "FM", "PHYS", "BIT", "SMPL", "DISC", "MOD", "GND" };
+constexpr std::array<const char*, kNumFamilies> kFamilyNames { "ANLG", "FM", "PHYS", "BIT", "SMPL", "DISC", "MOD", "VOLT", "GND" };
 
 Kit buildKit (int index)
 {
@@ -257,33 +261,33 @@ Kit buildKit (int index)
         default:
         case 0: // ANLG: modelled analog drum machine voices, hats and cymbals the classic way
             kit.name = "ANLG";
-            set (0, M::DeepKick, 0, { { "ptch", 38 }, { "dec", 62 } });
+            set (0, M::DeepKick, 6, { { "ptch", 41 }, { "dec", 108 }, { "bend", 78 }, { "btim", 88 }, { "hold", 22 }, { "driv", 45 }, { "clik", 45 }, { "tone", 78 } });
             set (1, M::Boom, 0, { { "ptch", 40 }, { "dec", 80 }, { "tone", 115 }, { "driv", 85 }, { "clik", 60 }, { "vol", 80 } });
-            set (2, M::Skin, 7, { { "ptch", 60 }, { "dec", 38 }, { "buzz", 70 }, { "noise", 40 }, { "ncol", 30 }, { "ndec", 30 } });
-            set (3, M::Clap, 0, { { "acut", 110 }, { "ares", 30 }, { "amdl", 0 } });
-            set (4, M::Circuit, 1, { { "ptch", 40 }, { "dec", 55 } });
-            set (5, M::Circuit, 1, { { "ptch", 70 }, { "dec", 40 }, { "vol", 85 } });
-            set (6, M::Six, 3, { { "vol", 78 } });
-            set (7, M::Six, 4, { { "vol", 72 } });
+            set (2, M::Skin, 7, { { "ptch", 60 }, { "dec", 92 }, { "buzz", 70 }, { "noise", 40 }, { "ncol", 30 }, { "ndec", 30 } });
+            set (3, M::Clap, 0, { { "acut", 110 }, { "ares", 30 }, { "amdl", 0 }, { "dec", 83 } });
+            set (4, M::Circuit, 1, { { "ptch", 40 }, { "dec", 71 }, { "noise", 25 }, { "ndec", 30 } });
+            set (5, M::Circuit, 1, { { "ptch", 70 }, { "dec", 56 }, { "vol", 85 } });
+            set (6, M::Six, 3, { { "dec", 70 }, { "vol", 78 } });
+            set (7, M::Six, 4, { { "dec", 95 }, { "vol", 72 } });
             set (8, M::Cym, 3, { { "vol", 66 } });
             set (9, M::Cym, 4, { { "vol", 64 } });
-            set (10, M::Circuit, 3, { { "ptch", 92 }, { "dec", 30 }, { "res", 124 }, { "vol", 70 } });
+            set (10, M::Skin, 7, { { "ptch", 127 }, { "dec", 70 }, { "buzz", 0 }, { "dist", 60 } });
             set (11, M::Circuit, 2, { { "ptch", 84 }, { "dec", 75 }, { "driv", 60 }, { "vol", 70 } });
             break;
 
         case 1: // FM: two-operator FM all the way, glassy hats, tonal snare
             kit.name = "FM";
-            set (0, M::FmDrum, 0, { { "ptch", 52 }, { "dec", 62 }, { "rati", 40 }, { "indx", 85 }, { "idec", 45 }, { "swep", 80 } });
+            set (0, M::FmDrum, 0, { { "ptch", 46 }, { "dec", 72 }, { "rati", 40 }, { "indx", 85 }, { "idec", 66 }, { "swep", 104 } });
             set (1, M::FmDrum, 0, { { "ptch", 34 }, { "dec", 90 }, { "rati", 40 }, { "indx", 70 }, { "idec", 85 }, { "swep", 30 }, { "vol", 85 } });
-            set (2, M::FmDrum, 1, { { "ptch", 50 }, { "dec", 45 }, { "rati", 60 }, { "indx", 70 }, { "idec", 30 }, { "nois", 70 }, { "swep", 50 } });
-            set (3, M::FmDrum, 2, { { "ptch", 55 }, { "dec", 50 }, { "indx", 90 }, { "fdbk", 100 }, { "vol", 90 } });
-            set (4, M::FmDrum, 7, { { "ptch", 45 }, { "dec", 55 }, { "indx", 40 }, { "swep", 60 } });
+            set (2, M::FmDrum, 1, { { "ptch", 50 }, { "dec", 77 }, { "rati", 60 }, { "indx", 70 }, { "idec", 30 }, { "nois", 70 }, { "swep", 50 } });
+            set (3, M::FmDrum, 2, { { "ptch", 55 }, { "dec", 89 }, { "indx", 90 }, { "fdbk", 100 }, { "vol", 90 } });
+            set (4, M::FmDrum, 7, { { "ptch", 45 }, { "dec", 77 }, { "indx", 40 }, { "swep", 60 } });
             set (5, M::Metal, 2, { { "ptch", 70 }, { "dec", 40 }, { "vol", 75 } });
-            set (6, M::FmDrum, 3, { { "ptch", 70 }, { "dec", 40 }, { "rati", 90 }, { "indx", 90 }, { "idec", 60 }, { "vol", 70 } });
-            set (7, M::FmDrum, 4, { { "ptch", 70 }, { "dec", 45 }, { "rati", 90 }, { "indx", 90 }, { "idec", 80 }, { "vol", 62 } });
+            set (6, M::FmDrum, 3, { { "ptch", 70 }, { "dec", 95 }, { "rati", 90 }, { "indx", 90 }, { "idec", 60 }, { "vol", 70 } });
+            set (7, M::FmDrum, 4, { { "ptch", 70 }, { "dec", 71 }, { "rati", 90 }, { "indx", 90 }, { "idec", 80 }, { "vol", 62 } });
             set (8, M::FmDrum, 5, { { "ptch", 80 }, { "dec", 20 }, { "rati", 70 }, { "indx", 40 }, { "idec", 40 }, { "vol", 60 } });
             set (9, M::FmDrum, 5, { { "ptch", 55 }, { "dec", 70 }, { "rati", 100 }, { "indx", 90 }, { "idec", 90 }, { "fdbk", 60 }, { "nois", 40 }, { "vol", 58 } });
-            set (10, M::Metal, 1, { { "ptch", 75 }, { "dec", 45 }, { "indx", 14 }, { "vol", 75 } });
+            set (10, M::Metal, 1, { { "ptch", 75 }, { "dec", 59 }, { "indx", 14 }, { "vol", 75 } });
             set (11, M::FmDrum, 6, { { "ptch", 60 }, { "dec", 60 }, { "rati", 110 }, { "indx", 60 }, { "vol", 75 } });
             break;
 
@@ -291,15 +295,15 @@ Kit buildKit (int index)
             kit.name = "PHYS";
             set (0, M::Plate, 0, { { "ptch", 52 }, { "dec", 60 }, { "strk", 127 }, { "matr", 45 }, { "pos", 30 }, { "bend", 70 }, { "nois", 20 } });
             set (1, M::Skin, 5, { { "ptch", 40 }, { "dec", 80 }, { "vol", 85 } });
-            set (2, M::Skin, 1, { { "ptch", 62 }, { "dec", 40 }, { "strk", 127 }, { "pos", 70 }, { "buzz", 120 } });
-            set (3, M::Plate, 6, { { "ptch", 50 }, { "dec", 50 }, { "matr", 30 }, { "nois", 110 } });
+            set (2, M::Skin, 1, { { "ptch", 62 }, { "dec", 59 }, { "strk", 127 }, { "pos", 70 }, { "buzz", 120 } });
+            set (3, M::Plate, 6, { { "ptch", 50 }, { "dec", 101 }, { "matr", 30 }, { "nois", 110 } });
             set (4, M::Skin, 0, { { "ptch", 36 }, { "dec", 60 }, { "bend", 40 } });
             set (5, M::Plate, 5, { { "ptch", 60 }, { "dec", 50 }, { "strk", 110 }, { "matr", 50 }, { "nois", 0 }, { "vol", 85 } });
-            set (6, M::Plate, 2, { { "ptch", 60 }, { "dec", 35 }, { "strk", 127 }, { "matr", 110 }, { "inhr", 60 }, { "nois", 90 }, { "vol", 72 } });
+            set (6, M::Plate, 2, { { "ptch", 60 }, { "dec", 107 }, { "strk", 127 }, { "matr", 110 }, { "inhr", 60 }, { "nois", 90 }, { "vol", 72 } });
             set (7, M::Plate, 3, { { "ptch", 60 }, { "dec", 55 }, { "strk", 127 }, { "matr", 120 }, { "inhr", 60 }, { "nois", 90 }, { "vol", 64 } });
             set (8, M::Plate, 4, { { "ptch", 90 }, { "dec", 20 }, { "strk", 127 }, { "matr", 120 }, { "pos", 20 }, { "inhr", 40 }, { "nois", 10 }, { "vol", 60 } });
             set (9, M::Plate, 4, { { "ptch", 60 }, { "dec", 60 }, { "strk", 100 }, { "matr", 125 }, { "inhr", 80 }, { "nois", 70 }, { "vol", 56 } });
-            set (10, M::Plate, 1, { { "ptch", 70 }, { "dec", 40 }, { "strk", 120 }, { "matr", 40 }, { "nois", 0 }, { "vol", 80 } });
+            set (10, M::Plate, 1, { { "ptch", 70 }, { "dec", 95 }, { "strk", 120 }, { "matr", 40 }, { "nois", 0 }, { "vol", 80 } });
             set (11, M::Plate, 7, { { "ptch", 50 }, { "dec", 60 }, { "strk", 70 }, { "matr", 70 }, { "vol", 75 } });
             break;
 
@@ -334,15 +338,15 @@ Kit buildKit (int index)
             kit.name = "DISC";
             set (0, M::Disc, 0, { { "ptch", 45 }, { "dec", 55 }, { "rate", 50 }, { "serv", 40 }, { "body", 100 } });
             set (1, M::Disc, 0, { { "ptch", 38 }, { "dec", 90 }, { "rate", 45 }, { "serv", 100 }, { "body", 127 }, { "vol", 80 } });
-            set (2, M::Disc, 1, { { "ptch", 55 }, { "dec", 45 }, { "rate", 60 }, { "err", 50 }, { "body", 70 } });
-            set (3, M::Disc, 2, { { "ptch", 50 }, { "dec", 50 }, { "rate", 60 }, { "rtry", 40 }, { "vol", 85 } });
-            set (4, M::Disc, 0, { { "ptch", 95 }, { "dec", 50 }, { "rate", 40 }, { "serv", 60 }, { "body", 110 } });
+            set (2, M::Disc, 1, { { "ptch", 55 }, { "dec", 83 }, { "rate", 60 }, { "err", 50 }, { "body", 70 } });
+            set (3, M::Disc, 2, { { "ptch", 50 }, { "dec", 89 }, { "rate", 60 }, { "rtry", 40 }, { "vol", 85 } });
+            set (4, M::Disc, 0, { { "ptch", 95 }, { "dec", 71 }, { "rate", 40 }, { "serv", 60 }, { "body", 110 } });
             set (5, M::Disc, 6, { { "ptch", 50 }, { "dec", 60 }, { "rate", 70 }, { "body", 90 }, { "vol", 80 } });
-            set (6, M::Disc, 3, { { "ptch", 64 }, { "dec", 45 }, { "rate", 80 }, { "err", 30 }, { "vol", 72 } });
+            set (6, M::Disc, 3, { { "ptch", 64 }, { "dec", 95 }, { "rate", 80 }, { "err", 30 }, { "vol", 72 } });
             set (7, M::Disc, 4, { { "ptch", 64 }, { "dec", 55 }, { "rate", 80 }, { "err", 80 }, { "vol", 62 } });
-            set (8, M::Disc, 5, { { "ptch", 70 }, { "dec", 20 }, { "rate", 60 }, { "err", 20 }, { "vol", 56 } });
+            set (8, M::Disc, 5, { { "ptch", 70 }, { "dec", 47 }, { "rate", 60 }, { "err", 20 }, { "vol", 56 } });
             set (9, M::Disc, 5, { { "ptch", 60 }, { "dec", 60 }, { "rate", 70 }, { "err", 60 }, { "vol", 54 } });
-            set (10, M::Disc, 6, { { "ptch", 100 }, { "dec", 40 }, { "rate", 90 }, { "body", 127 }, { "vol", 70 } });
+            set (10, M::Disc, 6, { { "ptch", 100 }, { "dec", 107 }, { "rate", 90 }, { "body", 127 }, { "vol", 70 } });
             set (11, M::Disc, 7, { { "ptch", 50 }, { "dec", 70 }, { "rate", 40 }, { "serv", 80 }, { "vol", 66 } });
             break;
 
@@ -352,33 +356,50 @@ Kit buildKit (int index)
             set (1, M::Mod, 1, { { "ptch", 15 }, { "dec", 70 }, { "wave", 85 }, { "lfod", 0 }, { "rnd", 0 }, { "penv", 64 }, { "vol", 80 } });
             set (2, M::Mod, 2, { { "ptch", 70 }, { "dec", 35 }, { "wave", 40 }, { "lfor", 110 }, { "lfod", 20 }, { "rnd", 0 },
                                  { "noise", 100 }, { "ncol", 20 }, { "ndec", 40 }, { "acut", 112 }, { "amdl", 45 } });
-            set (3, M::Mod, 3, { { "ptch", 80 }, { "dec", 30 }, { "wave", 127 }, { "lfor", 120 }, { "lfod", 60 }, { "rnd", 0 },
+            set (3, M::Mod, 3, { { "ptch", 80 }, { "dec", 47 }, { "wave", 127 }, { "lfor", 120 }, { "lfod", 60 }, { "rnd", 0 },
                                  { "noise", 80 }, { "ndec", 45 }, { "acut", 95 }, { "ares", 40 }, { "amdl", 70 }, { "vol", 85 } });
             set (4, M::Mod, 1, { { "ptch", 40 }, { "dec", 45 }, { "wave", 85 }, { "lfod", 0 }, { "rnd", 50 } });
             set (5, M::Mod, 0, { { "ptch", 80 }, { "dec", 25 }, { "lfor", 100 }, { "lfod", 20 }, { "rnd", 70 }, { "vol", 80 } });
-            set (6, M::Mod, 3, { { "ptch", 110 }, { "dec", 15 }, { "wave", 127 }, { "lfor", 127 }, { "lfod", 50 }, { "rnd", 40 },
+            set (6, M::Mod, 3, { { "ptch", 110 }, { "dec", 41 }, { "wave", 127 }, { "lfor", 127 }, { "lfod", 50 }, { "rnd", 40 },
                                  { "acut", 100 }, { "ares", 70 }, { "amdl", 127 }, { "vol", 62 } });
-            set (7, M::Mod, 4, { { "ptch", 115 }, { "dec", 40 }, { "wave", 127 }, { "lfor", 110 }, { "lfod", 60 }, { "fm", 90 },
+            set (7, M::Mod, 4, { { "ptch", 115 }, { "dec", 71 }, { "wave", 127 }, { "lfor", 110 }, { "lfod", 60 }, { "fm", 90 },
                                  { "acut", 105 }, { "amdl", 127 }, { "vol", 55 } });
             set (8, M::Mod, 6, { { "ptch", 70 }, { "dec", 40 }, { "lfor", 85 }, { "lfod", 40 }, { "rnd", 30 }, { "vol", 62 } });
             set (9, M::Mod, 7, { { "ptch", 100 }, { "dec", 85 }, { "wave", 60 }, { "lfor", 40 }, { "lfod", 8 }, { "fm", 70 },
                                  { "acut", 80 }, { "amdl", 120 }, { "vol", 50 } });
-            set (10, M::Mod, 0, { { "ptch", 95 }, { "dec", 30 }, { "wave", 20 }, { "lfor", 95 }, { "lfod", 30 }, { "rnd", 20 }, { "vol", 70 } });
+            set (10, M::Mod, 0, { { "ptch", 95 }, { "dec", 53 }, { "wave", 20 }, { "lfor", 95 }, { "lfod", 30 }, { "rnd", 20 }, { "vol", 70 } });
             set (11, M::Mod, 2, { { "ptch", 60 }, { "dec", 90 }, { "wave", 60 }, { "lfor", 50 }, { "lfod", 70 }, { "fm", 40 },
                                   { "acut", 80 }, { "ares", 90 }, { "aenv", 100 }, { "adec", 70 }, { "vol", 62 } });
+            break;
+
+        case 7: // VOLT: one oscillator per drum, sine to square, needle attack; noise through a resonant low-pass and a spring
+            kit.name = "VOLT";
+            set (0, M::Volt, 0, { { "ptch", 40 }, { "dec", 72 }, { "wave", 14 }, { "bend", 122 }, { "btim", 50 }, { "attk", 60 } });
+            set (1, M::Volt, 1, { { "ptch", 32 }, { "dec", 90 }, { "wave", 70 }, { "bend", 76 }, { "btim", 60 }, { "attk", 20 } });
+            set (2, M::VoltNoise, 0, { { "ptch", 55 }, { "dec", 62 }, { "mix", 54 }, { "cut", 96 }, { "res", 45 }, { "bend", 84 }, { "attk", 70 }, { "sprg", 40 } });
+            set (3, M::VoltNoise, 1, { { "ptch", 55 }, { "dec", 62 }, { "mix", 100 }, { "cut", 84 }, { "res", 70 }, { "attk", 60 }, { "sprg", 34 } });
+            set (4, M::Volt, 1, { { "ptch", 36 }, { "dec", 78 }, { "wave", 18 }, { "bend", 92 }, { "btim", 82 }, { "attk", 40 } });
+            set (5, M::Volt, 1, { { "ptch", 88 }, { "dec", 52 }, { "wave", 24 }, { "bend", 72 }, { "btim", 50 }, { "fm", 44 }, { "fmf", 84 }, { "attk", 50 } });
+            set (6, M::VoltNoise, 2, { { "ptch", 70 }, { "dec", 88 }, { "mix", 70 }, { "cut", 108 }, { "res", 62 }, { "attk", 50 } });
+            set (7, M::VoltNoise, 3, { { "ptch", 70 }, { "dec", 82 }, { "mix", 66 }, { "cut", 108 }, { "res", 62 }, { "attk", 50 } });
+            set (8, M::VoltNoise, 4, { { "ptch", 64 }, { "dec", 44 }, { "mix", 58 }, { "cut", 110 }, { "res", 30 }, { "attk", 90 } });
+            set (9, M::VoltNoise, 4, { { "ptch", 62 }, { "dec", 76 }, { "mix", 84 }, { "cut", 106 }, { "res", 40 }, { "attk", 40 } });
+            set (10, M::Volt, 2, { { "ptch", 66 }, { "dec", 50 }, { "wave", 70 }, { "bend", 64 }, { "fm", 37 }, { "fmf", 0 }, { "attk", 50 } });
+            set (11, M::Volt, 2, { { "ptch", 62 }, { "dec", 74 }, { "wave", 40 }, { "bend", 118 }, { "btim", 74 }, { "fm", 40 }, { "fmf", 100 }, { "attk", 30 } });
             break;
     }
 
     // levels, measured voice by voice (peak per role: BD -6 dBFS ... hats -13, cymbals -15),
     // and never louder in the 2 to 9 kHz band than an ear-weighted cap per role: that band is what hurts
     static constexpr std::array<std::array<float, kNumVoices>, kNumKits> kVol { {
-        { 100, 89, 98, 122, 90, 84, 78, 68, 47, 47, 66, 75 },   // ANLG
-        { 101, 90, 85, 84, 90, 49, 99, 76, 49, 55, 72, 88 },    // FM
-        { 119, 61, 56, 81, 84, 97, 67, 45, 93, 38, 95, 58 },     // PHYS
+        { 99, 89, 98, 122, 87, 84, 78, 68, 47, 47, 69, 75 },   // ANLG
+        { 101, 90, 83, 84, 90, 49, 73, 68, 49, 55, 72, 88 },    // FM
+        { 119, 61, 55, 74, 84, 97, 44, 45, 93, 38, 89, 58 },     // PHYS
         { 105, 93, 90, 87, 95, 86, 52, 65, 80, 49, 80, 59 },    // BIT
-        { 123, 109, 104, 99, 109, 96, 60, 46, 61, 53, 87, 82 }, // SMPL (built-in recordings)
-        { 103, 88, 68, 55, 92, 94, 85, 61, 54, 54, 56, 89 },    // DISC
-        { 87, 83, 120, 124, 95, 73, 63, 64, 53, 82, 81, 55 },   // MOD
+        { 123, 109, 104, 99, 109, 96, 56, 46, 61, 53, 87, 82 }, // SMPL (built-in recordings)
+        { 103, 88, 68, 54, 92, 94, 68, 61, 51, 54, 50, 89 },    // DISC
+        { 87, 83, 120, 119, 95, 73, 49, 52, 53, 82, 78, 55 },   // MOD
+        { 100, 89, 61, 43, 89, 79, 48, 45, 46, 45, 63, 40 },    // VOLT
     } };
     const auto& vols = kVol[static_cast<size_t> (std::clamp (index, 0, kNumKits - 1))];
     for (int v = 0; v < kNumVoices; ++v)
@@ -400,6 +421,7 @@ Family familyOf (MachineType type, int variant)
         case M::Sample: return Family::Smpl;
         case M::Disc: return Family::Disc;
         case M::Mod: return Family::Mod;
+        case M::Volt: case M::VoltNoise: return Family::Volt;
         default: return Family::Anlg; // PULSE, DEEP, BOOM, CIRCUIT, SIX, CYM, CLAP
     }
 }

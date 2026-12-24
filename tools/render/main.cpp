@@ -49,7 +49,7 @@ Usage: dvd-render --out FILE [options]
   --pattern V:STEPS     step pattern for voice V, e.g. 1:x...x...x...x... ('x' = 1.0,
                         'o' = 0.5, anything else = rest), repeated over the whole length
   --bpm BPM             tempo for --pattern, 16th-note steps (default 120)
-  --kit NAME|N          load a family kit first (ANLG, FM, PHYS, BIT, SMPL, DISC, MOD)
+  --kit NAME|N          load a family kit first (ANLG, FM, PHYS, BIT, SMPL, DISC, MOD, VOLT)
   --sample V:FILE       load a WAV file into voice V (SAMPLE machine; without it a built-in sound plays)
   --life PERCENT        LIFE: accents, drift and small differences from hit to hit (default 0)
   --dna PERCENT         DNA: tolerance and fatigue of the machine (default 0)

@@ -32,6 +32,9 @@ private:
     float rom();
     float disc();
     float mod();
+    float volt();
+    float voltNoise();
+    float spring (float x);
     void prepareDecimator();
     float decimate (float x); // one step at kOver times the sample rate
     float efm (int k, float rate); // EFM bit stream k (two streams), run lengths 3T..11T
@@ -86,6 +89,15 @@ private:
     float wave_ = 0.0f, lfoHz_ = 2.0f, lfoDepth_ = 0.0f, rnd_ = 0.0f, fmIdx_ = 0.0f, penv_ = 0.0f;
     float hitSemis_ = 0.0f, sh_ = 0.0f, shTarget_ = 0.0f, shSmooth_ = 0.0f, prevOut_ = 0.0f;
     double lfoPh_ = 0.0;
+
+    // VOLT: the VCA closes like a transistor, not like a pure exponential: (1 + knee) e^-t/tau - knee, squared
+    float knee_ = 1.0f, bend_a_ = 0.0f, attack_ = 0.0f, mix_ = 0.5f, body2_ = 1.0f, burstHz_ = 90.0f, springMix_ = 0.0f;
+    float pulse_ = 0.0f, pulseCoef_ = 0.0f, ratio2_ = 1.0f, ratio3_ = 1.0f;
+    std::array<std::vector<float>, 5> spring_ {}; // three loops and two all-passes
+    std::array<int, 5> springPos_ {};
+    std::array<float, 3> springLp_ {};
+    float springFb_ = 0.7f;
+    int springLeft_ = 0;
 };
 
 } // namespace dvd

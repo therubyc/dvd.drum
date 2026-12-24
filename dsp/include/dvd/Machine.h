@@ -73,6 +73,7 @@ private:
     int holdSamples_ = 0, holdRemaining_ = 0;
     float driveK_ = 1.0f, driveNorm_ = 1.0f;
     float clickAmount_ = 0.0f, clickEnv_ = 0.0f, clickCoef_ = 0.0f;
+    int preSamples_ = 0; // DIODE: the trigger pulse before the oscillator is reset
     // CIRCUIT: excitation -> mixer -> dvd.bass ladder (2x) -> VCA
     circuit::Ladder ladder_;
     float circRes_ = 0.0f, circPenv_ = 0.0f, circPdecCoef_ = 0.0f, circExc_ = 0.0f, circDrive_ = 1.0f, circColour_ = 0.39f;

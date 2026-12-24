@@ -255,6 +255,12 @@ void MachineVoice::updateDerived()
             driveNorm_ = 1.0f / softSat (driveK_);
             clickAmount_ = (variant_ == 1 || variant_ == 4) ? 0.0f : norm127 (p[6]);
             clickCoef_ = decayCoef (variant_ == 5 ? 0.0012f : 0.004f, sr);
+            if (variant_ == 6) // DIODE: measured on analog kicks with a free-running oscillator and a diode limiter
+            {
+                driveK_ = 0.62f + drive * drive * 3.0f;
+                driveNorm_ = 1.0f / softSat (driveK_ * 1.08f);
+                clickCoef_ = decayCoef (0.12f, sr);
+            }
             if (variant_ == 4)
                 driveK_ = 1.0f; // SUB: a clean sine, nothing on top
             toneOpen_ = p[7] >= 127.0f || variant_ == 4;
@@ -389,9 +395,9 @@ void MachineVoice::updateDerived()
             if (classic_ && cym) // classic ride / crash
                 seconds = variant_ == 3 ? 0.8f + d * 2.5f : 1.0f + d * 3.0f;
             else if (classic_) // classic drum-machine hats: short closed, longer open
-                seconds = variant_ == 3 ? 0.025f + d * 0.09f : 0.18f + d * 0.9f;
+                seconds = variant_ == 3 ? 0.025f + d * 0.24f : 0.18f + d * 0.9f;
             else if (rom_)
-                seconds = romOpen_ ? 0.24f + d * 0.85f : 0.03f + d * 0.12f; // open: shorter fall after a hold
+                seconds = romOpen_ ? 0.24f + d * 0.85f : 0.03f + d * 0.12f + std::max (0.0f, d - 0.6f) * 0.9f; // open: shorter fall after a hold
             else if (! cym)
                 seconds = variant_ == 0 ? 0.02f + d * 0.12f : variant_ == 1 ? 0.06f + d * 0.25f : 0.2f + d * 1.2f;
             else
@@ -557,6 +563,12 @@ void MachineVoice::trigger (float velocity, float semitones)
     impulseRemaining_ = impulseLength_;
     sweep_ = 1.0f;
     holdRemaining_ = holdSamples_;
+    preSamples_ = 0;
+    if (type_ == MachineType::DeepKick && variant_ == 6 && clickAmount_ > 0.0f)
+    {
+        preSamples_ = static_cast<int> (0.0022 * sampleRate_);
+        phase_ = 0.5 + 0.25 * std::min (1.0, clickAmount_ * 1.5); // the reset lands near the trough: that step is the click
+    }
     clickEnv_ = 1.0f;
     if (type_ == MachineType::Sample)
     {
@@ -674,6 +686,13 @@ float MachineVoice::process()
 
         case MachineType::DeepKick:
         {
+            if (preSamples_ > 0) // DIODE: a short swing of the trigger pulse, then the oscillator snaps to its start
+            {
+                const float u = 1.0f - static_cast<float> (preSamples_--) / static_cast<float> (0.0022 * sampleRate_);
+                y = 0.45f * std::min (1.0f, clickAmount_ * 1.5f) * std::sin (u * 4.2f) * velocity_;
+                break;
+            }
+
             // Analog-style sweep: the distance to the end pitch falls exponentially in Hz.
             // RISE plays the sweep upwards: it starts below the end pitch and climbs to it
             const float hz = variant_ == 2 ? (baseHz_ * pitchMul_ * fmMul_) * (1.0f + (bendRatio_ - 1.0f) * (1.0f - sweep_)) / bendRatio_
@@ -687,7 +706,9 @@ float MachineVoice::process()
 
             // DRIV shapes the oscillator before the VCA, so the overtones stay in the tail
             // (measured on the reference kicks: 3rd harmonic ~ -14 dB even when quiet).
-            if (driveK_ > 1.0f)
+            if (variant_ == 6)
+                s = (softSat (driveK_ * (s + 0.08f)) - softSat (driveK_ * 0.08f)) * driveNorm_; // the diodes are not a perfect pair
+            else if (driveK_ > 1.0f)
                 s = softSat (driveK_ * s) * driveNorm_;
 
             y = s * amp_;
@@ -698,7 +719,7 @@ float MachineVoice::process()
             }
             if (clickAmount_ > 0.0f)
             {
-                y += (variant_ == 5 ? 1.2f : rng_.bipolar()) * clickEnv_ * clickAmount_ * velocity_; // CL: a pulse, not noise
+                y += (variant_ == 5 ? 1.2f : variant_ == 6 ? 0.05f * rng_.bipolar() : rng_.bipolar()) * clickEnv_ * clickAmount_ * velocity_; // CL: a pulse, not noise
                 clickEnv_ *= clickCoef_;
             }
             if (! toneOpen_)

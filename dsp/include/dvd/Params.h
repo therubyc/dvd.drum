@@ -33,6 +33,8 @@ enum class MachineType : int
     Rom12,      // ROM12: our own 12-bit drum ROM played raw, without interpolation (BIT family)
     Disc,       // DISC: sounds from the disc player itself - EFM bit stream, servo, spindle, read errors
     Mod,        // MOD: modular bleeps - VCO with LFO on pitch, S&H, cross FM, random pitch per hit
+    Volt,       // VOLT: voltage-controlled oscillator bending from sine to square, FM, needle attack, three-oscillator MULTI
+    VoltNoise,  // VOLT NOISE: body or oscillators against noise, resonant low-pass, small spring (snare, clap, hats, cymbal)
     Count
 };
 
@@ -168,11 +170,11 @@ struct Kit
     int masterMode = 0; // MasterMode index
     int badKeys = 0;    // parameter names the kit uses that do not exist (kept at 0 by a test)
 };
-constexpr int kNumKits = 7;
+constexpr int kNumKits = 8;
 Kit makeKit (int index);
 
 /** Families: every machine (and variant) belongs to one. A voice is named FAMILY·ROLE, the role comes from its slot. */
-enum class Family : int { Anlg = 0, Fm, Phys, Bit, Smpl, Disc, Mod, Gnd, Count };
+enum class Family : int { Anlg = 0, Fm, Phys, Bit, Smpl, Disc, Mod, Volt, Gnd, Count };
 constexpr int kNumFamilies = static_cast<int> (Family::Count);
 Family familyOf (MachineType type, int variant);
 const char* familyName (Family f);
