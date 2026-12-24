@@ -57,6 +57,10 @@ DvdDrumProcessor::DvdDrumProcessor()
                                               state.getRawParameterValue ("pt_type" + n), state.getRawParameterValue ("pt_amt" + n) };
     }
     oscPort = state.getRawParameterValue (kOscPortId);
+    lifePtr = state.getRawParameterValue ("life");
+    dnaPtr = state.getRawParameterValue ("dna");
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+        useFactorySample (v);
 }
 
 juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayout()
@@ -168,6 +172,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayo
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { kOscEnabledId, 1 }, "OSC Out", false));
     layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "seq_on", 1 }, "Sequencer", false));
     layout.add (std::make_unique<juce::AudioParameterInt> (juce::ParameterID { kOscPortId, 1 }, "OSC Port", 1024, 65535, 7000));
+    // variation from hit to hit: LIFE = the player, DNA = the machine
+    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "life", 1 }, "Life", juce::NormalisableRange<float> (0.0f, 1.0f), 0.4f));
+    layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "dna", 1 }, "DNA", juce::NormalisableRange<float> (0.0f, 1.0f), 0.2f));
 
     return layout;
 }
@@ -178,6 +185,8 @@ void DvdDrumProcessor::prepareToPlay (double sampleRate, int)
     numPending = 0;
     pullParameters();
     engine.prepare (sampleRate);
+    lifeVariation.prepare (sampleRate);
+    wasPlaying = false;
 }
 
 bool DvdDrumProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -230,6 +239,8 @@ void DvdDrumProcessor::pullParameters()
     mp.oversampling = (masterPtrs[9]->load() > 0.5f || isNonRealtime()) ? 4 : 2;
     engine.setMasterParams (mp);
 
+    lifeVariation.set (lifePtr->load(), dnaPtr->load());
+
     osc.setEnabled (oscEnabled->load() > 0.5f);
     osc.setPort (static_cast<int> (oscPort->load()));
 }
@@ -249,7 +260,7 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         const int vel = uiTriggers[static_cast<size_t> (v)].exchange (0, std::memory_order_acq_rel);
         if (vel > 0)
         {
-            engine.noteOn (36 + v, static_cast<float> (vel) / 127.0f);
+            playVoice (v, static_cast<float> (vel) / 127.0f, 0.0f, 0);
             hits[static_cast<size_t> (v)].fetch_add (1, std::memory_order_relaxed);
             osc.pushTrigger (v, static_cast<float> (vel) / 127.0f);
         }
@@ -275,6 +286,11 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
                 barStart = *q * 4.0;
                 hostHasPosition = true;
             }
+
+    synced = hostPlaying && hostHasPosition;
+    if (synced && ! wasPlaying)
+        lifeVariation.reset(); // every start of the song begins with a rested machine
+    wasPlaying = synced;
 
     struct Ev { int pos; int voice; float vel; bool primary; float semis; };
     std::array<Ev, 512> evs {};
@@ -417,7 +433,7 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
             applyVoice (voice);
         }
     }
-    const int played = engine.noteOn (36 + voice, vel, semis);
+    const int played = playVoice (voice, vel, semis, offset);
     if (played < 0)
         return;
     osc.pushTrigger (played, vel);
@@ -443,7 +459,7 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
         else if (k.type == dvd::LinkType::Trig)
         {
             const float tv = juce::jlimit (0.05f, 1.0f, vel * k.amount);
-            if (engine.noteOn (36 + k.target, tv) >= 0)
+            if (playVoice (k.target, tv, 0.0f, offset) >= 0)
             {
                 osc.pushTrigger (k.target, tv);
                 hits[static_cast<size_t> (k.target)].fetch_add (1, std::memory_order_relaxed);
@@ -494,6 +510,12 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
             schedule (now + static_cast<int64_t> (sixteenth * t), played, vel * std::pow (0.82f, static_cast<float> (r)), -1.5f * static_cast<float> (r) * (0.5f + shat));
         }
     }
+}
+
+int DvdDrumProcessor::playVoice (int voice, float velocity, float semitones, int offset)
+{
+    const double at = barStart + static_cast<double> (offset) / sixteenth;
+    return engine.noteOn (36 + voice, velocity, semitones, lifeVariation.hit (voice, velocity, at, synced, sampleClock + offset));
 }
 
 void DvdDrumProcessor::queueTrigger (int voice, float velocity)
@@ -613,6 +635,17 @@ bool DvdDrumProcessor::loadSample (int voice, const void* data, size_t size, con
     sampleFiles[v].replaceAll (data, size);
     sampleNames[v] = name;
     return true;
+}
+
+void DvdDrumProcessor::useFactorySample (int voice)
+{
+    const auto v = static_cast<size_t> (voice);
+    if (samples[v] != nullptr)
+        retiredSamples.push_back ({ juce::Time::getMillisecondCounterHiRes(), samples[v] });
+    samples[v] = std::shared_ptr<const dvd::SampleData> (&dvd::factorySample (voice), [] (const dvd::SampleData*) {}); // lives as long as the program
+    engine.setSample (voice, samples[v].get());
+    sampleFiles[v].reset();
+    sampleNames[v] = juce::String ("BUILT-IN ") + dvd::roleName (voice);
 }
 
 std::vector<float> DvdDrumProcessor::samplePeaks (int voice, int n) const
@@ -797,6 +830,8 @@ void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
             }
             tree.removeChild (modTree, nullptr);
             const auto smpTree = tree.getChildWithName ("SAMPLES");
+            for (int v = 0; v < dvd::kNumVoices; ++v)
+                useFactorySample (v);
             for (const auto& e : smpTree)
             {
                 juce::MemoryBlock mb;
@@ -824,6 +859,9 @@ void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
             }
             tree.removeChild (seqTree, nullptr);
             currentKit = juce::jlimit (0, dvd::kNumKits - 1, static_cast<int> (tree.getProperty ("kit", 0)));
+            for (const char* id : { "life", "dna" }) // projects from before LIFE and DNA stay exactly as they were
+                if (! tree.getChildWithProperty ("id", id).isValid())
+                    tree.appendChild (juce::ValueTree ("PARAM", { { "id", id }, { "value", 0.0f } }), nullptr);
             state.replaceState (tree);
         }
 }

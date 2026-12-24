@@ -14,6 +14,14 @@
 - Highs: FM/MOD oscillators run 4x oversampled, FM hats never decay into bare sines, PLATE has 20 dense modes and NOIS no longer
   raises its level, resonance eases above 1.5 kHz, kit levels are set by peak plus a cap on the 2-9 kHz band.
 
+- LIFE and DNA (2026-12-24, dsp/src/Life.cpp): LIFE = the player (two-bar accents, slow drift, small differences per hit), DNA = the
+  machine (tolerances, wander, tiring on fast hits). Both follow the song position, so a bounce equals playback. New instances start
+  at 40 % / 20 %, older projects load with 0 / 0. dvd-render: --life N --dna N.
+- SMPL has twelve built-in recordings (dsp/src/Factory.cpp), so the kit sounds without files; a file on a pad replaces them.
+- Panel (2026-12-24): sides 84 px, display 376 x 170. One large picture per master character (charArt), per machine (machScene), per
+  TWIST mode (twArt) and per pad role x family (roleArt). Two help lines: value, and what the knob does (EXPL in device.html; the
+  mouse test fails when a parameter has no sentence). Keys 1-6 = pages, 7 = MASTER, arrows = kits. Pads muted by DROP say MUTED.
+
 # Next steps (agreed plan)
 
 Layers: event layer in the processor (TWIST, PATCH event links TRIG/CHOKE) -> 12 voices (4 banks of 3) in the DSP

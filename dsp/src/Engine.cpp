@@ -13,9 +13,11 @@ void Voice::prepare (double sampleRate, uint32_t seed)
     chain_.prepare (sampleRate);
     machine_.setMachine (params_.machine);
     machine_.setVariant (params_.variant);
-    machine_.setParams (params_.syn);
+    applySynth();
     chain_.setParams (params_.chain);
 
+    tiltCoef_ = std::min (1.0f, static_cast<float> (18850.0 / sampleRate));
+    tiltState_ = 0.0f;
     declickCoef_ = decayCoef (0.004f, sampleRate);
     followerCoef_ = decayCoef (0.3f, sampleRate);
     silentLimit_ = static_cast<int> (sampleRate * 0.5);
@@ -31,12 +33,26 @@ void Voice::setParams (const VoiceParams& params)
     params_ = params;
     machine_.setMachine (params.machine);
     machine_.setVariant (params.variant);
-    machine_.setParams (params.syn);
+    applySynth();
     chain_.setParams (params.chain);
 }
 
-void Voice::trigger (float velocity, float semitones)
+/** The machine's knobs, with this hit's decay factor on the DECAY knob (its times are exponential: about e^3 over
+    the whole travel). At 127 the knob means "no decay" and stays there. */
+void Voice::applySynth()
 {
+    auto syn = params_.syn;
+    const int k = machineInfo (params_.machine).decayIndex;
+    if (k >= 0 && shape_.decay != 1.0f && syn[static_cast<size_t> (k)] < 127.0f)
+        syn[static_cast<size_t> (k)] = std::clamp (syn[static_cast<size_t> (k)] + 42.0f * std::log (shape_.decay), 0.0f, 126.0f);
+    machine_.setParams (syn);
+}
+
+void Voice::trigger (float velocity, float semitones, const HitShape& shape)
+{
+    shape_ = shape;
+    applySynth();
+    semitones += shape.semitones;
     machine_.trigger (velocity, semitones);
     chain_.trigger (velocity, machine_.pitchHz());
     pendingDeclick_ = true;
@@ -45,7 +61,12 @@ void Voice::trigger (float velocity, float semitones)
 
 float Voice::machineSample()
 {
-    float y = machine_.process();
+    float y = machine_.process() * shape_.gain;
+    if (shape_.tilt != 0.0f)
+    {
+        tiltState_ += tiltCoef_ * (y - tiltState_);
+        y += shape_.tilt * (y - tiltState_);
+    }
 
     if (pendingDeclick_)
     {
@@ -118,20 +139,20 @@ const VoiceParams& Engine::voiceParams (int voice) const
     return voices_[static_cast<size_t> (std::clamp (voice, 0, kNumVoices - 1))].params();
 }
 
-int Engine::noteOn (int note, float velocity, float semitones)
+int Engine::noteOn (int note, float velocity, float semitones, const HitShape& shape)
 {
     const int voice = note - kBaseNote;
     if (voice < 0 || voice >= kNumVoices || velocity <= 0.0f)
         return -1;
-    triggerVoice (voice, velocity, semitones);
+    triggerVoice (voice, velocity, semitones, shape);
     return voice;
 }
 
-void Engine::triggerVoice (int voice, float velocity, float semitones)
+void Engine::triggerVoice (int voice, float velocity, float semitones, const HitShape& shape)
 {
     if (voice >= 0 && voice < kNumVoices)
     {
-        voices_[static_cast<size_t> (voice)].trigger (velocity, semitones);
+        voices_[static_cast<size_t> (voice)].trigger (velocity, semitones, shape);
         chokeGain_[static_cast<size_t> (voice)] = 1.0f;
         choking_[static_cast<size_t> (voice)] = false;
         // Hit-driven links of this source: SYNC resets the target's phases; LFO restarts its cycle and

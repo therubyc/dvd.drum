@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dvd/Chain.h"
+#include "dvd/Life.h"
 #include "dvd/Machine.h"
 #include "dvd/Master.h"
 
@@ -34,7 +35,7 @@ public:
     void setParams (const VoiceParams& params);
     const VoiceParams& params() const { return params_; }
 
-    void trigger (float velocity, float semitones = 0.0f);
+    void trigger (float velocity, float semitones = 0.0f, const HitShape& shape = {});
 
     /** False once the machine has finished and the chain has rung out. */
     bool isAwake() const { return silentSamples_ < silentLimit_ || pendingDeclick_; }
@@ -62,6 +63,11 @@ private:
     bool pendingDeclick_ = false;
     float lastMachineOut_ = 0.0f, declick_ = 0.0f, declickCoef_ = 0.0f;
 
+    // LIFE / DNA: what this hit has of its own
+    void applySynth();
+    HitShape shape_;
+    float tiltState_ = 0.0f, tiltCoef_ = 0.3f;
+
     float follower_ = 0.0f, followerCoef_ = 0.0f;
     int silentSamples_ = 0, silentLimit_ = 0;
 };
@@ -79,8 +85,8 @@ public:
     const VoiceParams& voiceParams (int voice) const;
 
     /** Returns the triggered voice index, or -1 if the note is not mapped. */
-    int noteOn (int note, float velocity, float semitones = 0.0f);
-    void triggerVoice (int voice, float velocity, float semitones = 0.0f);
+    int noteOn (int note, float velocity, float semitones = 0.0f, const HitShape& shape = {});
+    void triggerVoice (int voice, float velocity, float semitones = 0.0f, const HitShape& shape = {});
     /** CHOKE: fades the voice out in a few milliseconds. */
     void chokeVoice (int voice);
     /** SAMPLE machine: the audio for one voice; the caller keeps it alive while it may still be playing. */

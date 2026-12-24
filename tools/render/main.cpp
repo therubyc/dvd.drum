@@ -3,6 +3,7 @@
 
 #include "WavFile.h"
 #include "dvd/Engine.h"
+#include "dvd/Factory.h"
 
 #include <algorithm>
 #include <array>
@@ -49,7 +50,9 @@ Usage: dvd-render --out FILE [options]
                         'o' = 0.5, anything else = rest), repeated over the whole length
   --bpm BPM             tempo for --pattern, 16th-note steps (default 120)
   --kit NAME|N          load a family kit first (ANLG, FM, PHYS, BIT, SMPL, DISC, MOD)
-  --sample V:FILE       load a WAV file into voice V (for the SAMPLE machine)
+  --sample V:FILE       load a WAV file into voice V (SAMPLE machine; without it a built-in sound plays)
+  --life PERCENT        LIFE: accents, drift and small differences from hit to hit (default 0)
+  --dna PERCENT         DNA: tolerance and fatigue of the machine (default 0)
   --list                list machines and their parameters
   --help
 
@@ -227,6 +230,7 @@ int main (int argc, char** argv)
     std::string outPath;
     int sampleRate = 48000, bits = 24, voice = 0;
     double seconds = 1.5, bpm = 120.0;
+    float life = 0.0f, dna = 0.0f;
     auto kit = dvd::defaultKit();
     std::vector<Hit> hits;
     std::vector<std::pair<int, std::string>> patterns;
@@ -250,6 +254,8 @@ int main (int argc, char** argv)
         else if (arg == "--seconds") seconds = std::atof (next().c_str());
         else if (arg == "--bits") bits = std::atoi (next().c_str());
         else if (arg == "--bpm") bpm = std::atof (next().c_str());
+        else if (arg == "--life") life = std::strtof (next().c_str(), nullptr) / 100.0f;
+        else if (arg == "--dna") dna = std::strtof (next().c_str(), nullptr) / 100.0f;
         else if (arg == "--kit")
         {
             const std::string k = next();
@@ -359,11 +365,17 @@ int main (int argc, char** argv)
     for (int v = 0; v < dvd::kNumVoices; ++v)
         engine.setVoiceParams (v, kit[static_cast<size_t> (v)]);
     engine.prepare (sampleRate);
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+        engine.setSample (v, &dvd::factorySample (v));
     for (const auto& [vi, data] : samples)
         engine.setSample (vi, data.get());
 
     const int total = static_cast<int> (std::ceil (seconds * sampleRate));
     std::vector<float> left (static_cast<size_t> (total)), right (static_cast<size_t> (total));
+
+    dvd::Life lifeVariation;
+    lifeVariation.prepare (sampleRate);
+    lifeVariation.set (life, dna);
 
     // Render in blocks, splitting at hit times like a DAW splits at MIDI events.
     constexpr int kBlock = 256;
@@ -373,7 +385,8 @@ int main (int argc, char** argv)
     {
         while (nextHit < hits.size() && static_cast<int> (std::lround (hits[nextHit].time * sampleRate)) <= pos)
         {
-            engine.triggerVoice (hits[nextHit].voice, hits[nextHit].velocity);
+            const auto& h = hits[nextHit];
+            engine.triggerVoice (h.voice, h.velocity, 0.0f, lifeVariation.hit (h.voice, h.velocity, h.time / stepSeconds, ! patterns.empty(), pos));
             ++nextHit;
         }
         int end = std::min (total, pos + kBlock);

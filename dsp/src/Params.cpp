@@ -258,7 +258,7 @@ Kit buildKit (int index)
         case 0: // ANLG: modelled analog drum machine voices, hats and cymbals the classic way
             kit.name = "ANLG";
             set (0, M::DeepKick, 0, { { "ptch", 38 }, { "dec", 62 } });
-            set (1, M::Boom, 0, { { "ptch", 30 }, { "dec", 80 }, { "vol", 80 } });
+            set (1, M::Boom, 0, { { "ptch", 40 }, { "dec", 80 }, { "tone", 115 }, { "driv", 85 }, { "clik", 60 }, { "vol", 80 } });
             set (2, M::Skin, 7, { { "ptch", 60 }, { "dec", 38 }, { "buzz", 70 }, { "noise", 40 }, { "ncol", 30 }, { "ndec", 30 } });
             set (3, M::Clap, 0, { { "acut", 110 }, { "ares", 30 }, { "amdl", 0 } });
             set (4, M::Circuit, 1, { { "ptch", 40 }, { "dec", 55 } });
@@ -268,13 +268,13 @@ Kit buildKit (int index)
             set (8, M::Cym, 3, { { "vol", 66 } });
             set (9, M::Cym, 4, { { "vol", 64 } });
             set (10, M::Circuit, 3, { { "ptch", 92 }, { "dec", 30 }, { "res", 124 }, { "vol", 70 } });
-            set (11, M::Circuit, 2, { { "ptch", 60 }, { "vol", 70 } });
+            set (11, M::Circuit, 2, { { "ptch", 84 }, { "dec", 75 }, { "driv", 60 }, { "vol", 70 } });
             break;
 
         case 1: // FM: two-operator FM all the way, glassy hats, tonal snare
             kit.name = "FM";
-            set (0, M::FmDrum, 0, { { "ptch", 40 }, { "dec", 62 }, { "rati", 40 }, { "indx", 50 }, { "idec", 20 }, { "swep", 70 } });
-            set (1, M::FmDrum, 0, { { "ptch", 20 }, { "dec", 95 }, { "rati", 30 }, { "indx", 20 }, { "idec", 50 }, { "swep", 30 }, { "vol", 85 } });
+            set (0, M::FmDrum, 0, { { "ptch", 52 }, { "dec", 62 }, { "rati", 40 }, { "indx", 85 }, { "idec", 45 }, { "swep", 80 } });
+            set (1, M::FmDrum, 0, { { "ptch", 34 }, { "dec", 90 }, { "rati", 40 }, { "indx", 70 }, { "idec", 85 }, { "swep", 30 }, { "vol", 85 } });
             set (2, M::FmDrum, 1, { { "ptch", 50 }, { "dec", 45 }, { "rati", 60 }, { "indx", 70 }, { "idec", 30 }, { "nois", 70 }, { "swep", 50 } });
             set (3, M::FmDrum, 2, { { "ptch", 55 }, { "dec", 50 }, { "indx", 90 }, { "fdbk", 100 }, { "vol", 90 } });
             set (4, M::FmDrum, 7, { { "ptch", 45 }, { "dec", 55 }, { "indx", 40 }, { "swep", 60 } });
@@ -289,9 +289,9 @@ Kit buildKit (int index)
 
         case 2: // PHYS: struck membranes, wood, metal plates, a string
             kit.name = "PHYS";
-            set (0, M::Plate, 0, { { "ptch", 45 }, { "dec", 55 }, { "strk", 100 }, { "matr", 20 }, { "pos", 10 }, { "bend", 70 }, { "nois", 0 } });
+            set (0, M::Plate, 0, { { "ptch", 52 }, { "dec", 60 }, { "strk", 127 }, { "matr", 45 }, { "pos", 30 }, { "bend", 70 }, { "nois", 20 } });
             set (1, M::Skin, 5, { { "ptch", 40 }, { "dec", 80 }, { "vol", 85 } });
-            set (2, M::Skin, 1, { { "ptch", 62 }, { "dec", 40 }, { "strk", 110 }, { "pos", 70 }, { "buzz", 90 } });
+            set (2, M::Skin, 1, { { "ptch", 62 }, { "dec", 40 }, { "strk", 127 }, { "pos", 70 }, { "buzz", 120 } });
             set (3, M::Plate, 6, { { "ptch", 50 }, { "dec", 50 }, { "matr", 30 }, { "nois", 110 } });
             set (4, M::Skin, 0, { { "ptch", 36 }, { "dec", 60 }, { "bend", 40 } });
             set (5, M::Plate, 5, { { "ptch", 60 }, { "dec", 50 }, { "strk", 110 }, { "matr", 50 }, { "nois", 0 }, { "vol", 85 } });
@@ -319,18 +319,21 @@ Kit buildKit (int index)
             set (11, M::Chip, 1, { { "ptch", 64 }, { "dec", 50 }, { "vol", 62 } });
             break;
 
-        case 4: // SMPL: your samples, through the Jomox chain: noise in, analog filter with its own envelope, VCA
+        case 4: // SMPL: your samples (built-in recordings until you load some) through the Jomox chain
             kit.name = "SMPL";
             for (int v = 0; v < kNumVoices; ++v)
-                set (v, M::Sample, 0, { { "noise", v == 2 || v == 3 ? 50.0f : 0.0f }, { "ncol", v >= 6 ? 110.0f : 30.0f }, { "ndec", 35 },
-                                        { "acut", v < 2 ? 70.0f : v >= 6 ? 100.0f : 85.0f }, { "ares", 40 }, { "aenv", 90 }, { "adec", 40 },
-                                        { "amdl", v >= 6 ? 110.0f : 0.0f } });
+            {
+                const bool low = v < 2, metal = v >= 6 && v <= 9;
+                set (v, M::Sample, 0, { { "noise", v == 2 || v == 3 ? 50.0f : 0.0f }, { "ncol", metal ? 110.0f : 30.0f }, { "ndec", 35 },
+                                        { "acut", low ? 78.0f : metal ? 82.0f : 92.0f }, { "ares", metal ? 20.0f : 40.0f },
+                                        { "aenv", metal ? 64.0f : 90.0f }, { "adec", 40 }, { "amdl", metal ? 120.0f : 0.0f } });
+            }
             break;
 
         case 5: // DISC: the player itself - spindle, servos, the EFM bit stream and its read errors
             kit.name = "DISC";
             set (0, M::Disc, 0, { { "ptch", 45 }, { "dec", 55 }, { "rate", 50 }, { "serv", 40 }, { "body", 100 } });
-            set (1, M::Disc, 0, { { "ptch", 20 }, { "dec", 90 }, { "rate", 30 }, { "serv", 100 }, { "body", 127 }, { "vol", 80 } });
+            set (1, M::Disc, 0, { { "ptch", 38 }, { "dec", 90 }, { "rate", 45 }, { "serv", 100 }, { "body", 127 }, { "vol", 80 } });
             set (2, M::Disc, 1, { { "ptch", 55 }, { "dec", 45 }, { "rate", 60 }, { "err", 50 }, { "body", 70 } });
             set (3, M::Disc, 2, { { "ptch", 50 }, { "dec", 50 }, { "rate", 60 }, { "rtry", 40 }, { "vol", 85 } });
             set (4, M::Disc, 0, { { "ptch", 95 }, { "dec", 50 }, { "rate", 40 }, { "serv", 60 }, { "body", 110 } });
@@ -369,13 +372,13 @@ Kit buildKit (int index)
     // levels, measured voice by voice (peak per role: BD -6 dBFS ... hats -13, cymbals -15),
     // and never louder in the 2 to 9 kHz band than an ear-weighted cap per role: that band is what hurts
     static constexpr std::array<std::array<float, kNumVoices>, kNumKits> kVol { {
-        { 100, 88, 98, 122, 90, 84, 78, 68, 44, 44, 66, 72 },   // ANLG
-        { 104, 91, 85, 84, 90, 49, 88, 70, 46, 52, 72, 88 },    // FM
-        { 69, 61, 72, 81, 84, 97, 59, 41, 87, 35, 95, 58 },     // PHYS
-        { 105, 93, 90, 87, 95, 86, 46, 60, 76, 46, 80, 59 },    // BIT
-        { 100, 100, 100, 100, 100, 100, 90, 90, 85, 85, 100, 100 }, // SMPL (depends on the samples)
-        { 103, 89, 68, 55, 92, 94, 76, 56, 51, 51, 56, 89 },    // DISC
-        { 87, 83, 120, 124, 95, 73, 56, 62, 53, 77, 81, 55 },   // MOD
+        { 100, 89, 98, 122, 90, 84, 78, 68, 47, 47, 66, 75 },   // ANLG
+        { 101, 90, 85, 84, 90, 49, 99, 76, 49, 55, 72, 88 },    // FM
+        { 119, 61, 56, 81, 84, 97, 67, 45, 93, 38, 95, 58 },     // PHYS
+        { 105, 93, 90, 87, 95, 86, 52, 65, 80, 49, 80, 59 },    // BIT
+        { 123, 109, 104, 99, 109, 96, 60, 46, 61, 53, 87, 82 }, // SMPL (built-in recordings)
+        { 103, 88, 68, 55, 92, 94, 85, 61, 54, 54, 56, 89 },    // DISC
+        { 87, 83, 120, 124, 95, 73, 63, 64, 53, 82, 81, 55 },   // MOD
     } };
     const auto& vols = kVol[static_cast<size_t> (std::clamp (index, 0, kNumKits - 1))];
     for (int v = 0; v < kNumVoices; ++v)

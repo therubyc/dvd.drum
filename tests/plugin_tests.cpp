@@ -87,7 +87,7 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 4 * dvd::kNumLinks,
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 4 * dvd::kNumLinks + 2,
            "parameter count matches 12 voices + master + twist + patch + OSC + sequencer");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
@@ -259,6 +259,33 @@ int main (int argc, char** argv)
         bool allOk = true;
         for (int k = 0; k < dvd::kNumKits; ++k) { p.loadKit (k); const float pk = renderPeak (p, 36, 20); allOk = allOk && std::isfinite (pk) && std::string (dvd::makeKit (k).name).size() > 0; }
         check (allOk && dvd::kNumKits >= 7, "every family kit loads and plays");
+    }
+    {
+        // every pad of every kit is audible through the whole plugin, SMPL without any file included
+        juce::String silent;
+        DvdDrumProcessor q; q.setPlayConfigDetails (0, 2, 48000.0, 512); q.prepareToPlay (48000.0, 512);
+        for (int k = 0; k < dvd::kNumKits; ++k)
+        {
+            q.loadKit (k);
+            for (int v = 0; v < dvd::kNumVoices; ++v)
+                if (renderPeak (q, 36 + v, 30) < 0.02f)
+                    silent << " " << dvd::makeKit (k).name << "/" << dvd::roleName (v);
+            renderPeak (q, -1, 200);
+        }
+        check (silent.isEmpty(), ("KIT: every pad of every kit sounds" + silent).toRawUTF8());
+    }
+    {
+        // LIFE and DNA: on in a new instance, off in projects that were saved before they existed
+        DvdDrumProcessor q;
+        auto raw = [] (DvdDrumProcessor& d, const char* id) { return d.getState().getRawParameterValue (id)->load(); };
+        const bool fresh = raw (q, "life") > 0.3f && raw (q, "dna") > 0.1f;
+        auto tree = q.getState().copyState();
+        for (const char* id : { "life", "dna" })
+            tree.removeChild (tree.getChildWithProperty ("id", id), nullptr);
+        juce::MemoryBlock blk;
+        juce::AudioProcessor::copyXmlToBinary (*tree.createXml(), blk);
+        q.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        check (fresh && raw (q, "life") == 0.0f && raw (q, "dna") == 0.0f, "LIFE and DNA are off in older projects");
     }
     {
         p.loadKit (3);

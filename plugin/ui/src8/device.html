@@ -140,11 +140,10 @@ const metalFace = (x0, y0) => (i, j) => { const r = Math.abs(n1(y0 + j)); return
 
 // ---- Layout -------------------------------------------------------------------------------
 // V9: narrow sides, a big display. Four equal bank sections of 143 px in the voice panel; each group of three in the middle.
-const CW = 37, PITCH = 44, PHH = 238;
+const CW = 37, PITCH = 44, PHH = 258;
 const col = i => 34 + 143 * ((i / 3) | 0) + 9 + PITCH * (i % 3);
-const LP = { x:34, w:112 }, CP = { x:150, w:340 }, RP = { x:494, w:112 };
-const SGX = 160, SGW = 320, SGH = 150;
-const EYE = 100;
+const LP = { x:34, w:84 }, CP = { x:122, w:396 }, RP = { x:522, w:84 };
+const SGX = 132, SGW = 376, SGH = 170, COLW = 47;
 let PT, VP;
 const VOICES = ['BD', 'SD', 'CP', 'CH', 'OH', 'RS', 'LT', 'MT', 'HT', 'CY', 'PC', 'FX'];
 const TWN = ['RAT', 'GHO', 'DRP', 'MAD', 'FIL', 'SHT'];
@@ -163,7 +162,7 @@ const CBOX = ['FX1', 'AMD', 'EQ', 'FLT', 'FX2', 'SRR', 'DST', 'V/P'], CMAP = [1,
 
 
 function chassisPts() {
-  const L = 24, R = 616, T0 = CT, B = CT + 390, k = 30, n = 9, NA = col(2) + CW + 3, NB = col(8) + CW + 3, nw = 20, nt = 12;
+  const L = 24, R = 616, T0 = CT, B = CT + 410, k = 30, n = 9, NA = col(2) + CW + 3, NB = col(8) + CW + 3, nw = 20, nt = 12;
   const top = [[L + k, T0], [96, T0], [111, T0 - 26], [529, T0 - 26], [544, T0], [R - k, T0]];
   return [...top, [R, T0 + k], [R, B - k], [R - k, B],
     [NB + nw, B], [NB + nt, B - n], [NB - nt, B - n], [NB - nw, B], [NA + nw, B], [NA + nt, B - n], [NA - nt, B - n], [NA - nw, B],
@@ -271,7 +270,6 @@ function bevelThick(m) {
     if (l > d) p(x, y, K.m1); else if (d > l) p(x, y, K.m3);
   });
 }
-function slot(cx, y, w, h) { const m = mPoly(oct(Math.round(cx - w / 2), y, w, h, 3)); fillMask(m, K.ink); bevelSunken(m); }
 function phiTicks(x, y0, len, dir) {
   [0, .236, .382, .5, .618, .764, 1].forEach(t => { const yy = Math.round(y0 + t * len), l = (t === 0 || t === 1 || t === .382 || t === .618) ? 4 : 2; line(x, yy, x + dir * l, yy, K.ink); });
 }
@@ -280,7 +278,7 @@ const well = (x, y, w, h, k) => ob(x, y, w, h, k, K.m5, { flat:true, out:K.m1 })
 function drawStatic() {
   cur = sbuf; GL.length = 0; STAT.length = 0; HOV.length = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) sbuf[y * W + x] = ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? K.dot : K.desk;
-  PT = CT + 40; VP = PT + 244;
+  PT = CT + 40; VP = PT + 264;
   const ch = mPoly(chassisPts());
   shadow(ch, 9, 11, .7);
   [6, 610].forEach(x => {
@@ -293,8 +291,8 @@ function drawStatic() {
   { const [x0, y0, x1, y1] = lip.bb; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (at(lip, x, y) && !at(ch, x, y) && (!at(lip, x, y + 1) || !at(lip, x + 1, y) || !at(lip, x - 1, y))) p(x, y, K.ink); }
   each(ch, (x, y) => { const r = Math.abs(n1(y)); p(x, y, K.m3); sh(x, y, .18 + .2 * r, K.m4); if (r > .86) sh(x, y, .3, K.m2); });
   bevelThick(ch);
-  [[34, CT + 16], [606, CT + 16], [34, CT + 374], [606, CT + 374]].forEach(([x, y]) => { circ(x, y, 5, K.ink); screw(x, y); });
-  [col(2) + CW + 3, col(8) + CW + 3].forEach(n => { rect(n - 9, CT + 390 - 7, 18, 3, K.ink); rect(n - 8, CT + 390 - 7, 16, 2, K.red); });
+  [[34, CT + 16], [606, CT + 16], [34, CT + 394], [606, CT + 394]].forEach(([x, y]) => { circ(x, y, 5, K.ink); screw(x, y); });
+  [col(2) + CW + 3, col(8) + CW + 3].forEach(n => { rect(n - 9, CT + 410 - 7, 18, 3, K.ink); rect(n - 8, CT + 410 - 7, 16, 2, K.red); });
   { const y = CT - 26; ob(150, y - 3, 340, 8, 4, K.ink, { flat:true, out:K.m3 }); [118, 502].forEach(x => { ob(x, y + 2, 22, 13, 4, K.m5, { thick:true }); }); }
   // header: wordmark, kit display, run lamp
   logoT(44, CT + 17.3, 1.0, '#e62b25'); T('drum', 98, CT + 26, 16, 'white', 'i'); T('INSTRUMENTS', 45, CT + 34, 5.5, 'white', 'i');
@@ -302,31 +300,34 @@ function drawStatic() {
   T('HIT', 586, CT + 37, 6.5, 'eng', 'b', 'center');
   line(34, CT + 33, 360, CT + 33, K.m5); line(34, CT + 34, 360, CT + 34, K.m3);
   panel(LP.x, PT, LP.w, PHH, 'TWIST'); panel(CP.x, PT, CP.w, PHH, null); panel(RP.x, PT, RP.w, PHH, 'MORPH');
-  // TWIST: six faders with engraved names
-  for (let i = 0; i < 6; i++) { const cx = LP.x + 14 + i * 17; slot(cx, PT + 20, 6, 50); T(['RAT', 'GHO', 'DRP', 'MAD', 'FIL', 'SHT'][i], cx, PT + 82, 6.6, 'eng', 'b', 'center'); hov(cx - 8, PT + 18, 16, 68, TWG[i]); }
-  line(LP.x + 12, PT + 88, LP.x + LP.w - 12, PT + 88, K.m4); line(LP.x + 12, PT + 89, LP.x + LP.w - 12, PT + 89, K.white);
-  // eyes: big knob (left), joystick (right)
-  const eye = (cx, y) => { const x = Math.round(cx - EYE / 2), m = mPoly(oct(x, y, EYE, EYE, 24)); each(m, (X, Y) => { p(X, Y, K.m4); sh(X, Y, .3, K.m5); }); bevelSunken(m); return { cx:Math.round(cx), cy:y + EYE / 2 }; };
-  const Kn = eye(LP.x + LP.w / 2, PT + 94), J = eye(RP.x + RP.w / 2, PT + 82);
-  S.J = J; S.K = Kn; S.kcx = Kn.cx; S.kcy = Kn.cy + 11;
-  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6 + Math.PI / 12; for (let r = 40; r < 44; r++) if (Math.sin(a) > -.5) p(Kn.cx + Math.cos(a) * r, Kn.cy + Math.sin(a) * r, K.m4); }
-  hov(Kn.cx - 40, Kn.cy - 40, 80, 80, 'knob');
-  ['DRIVE', 'TWIST', 'EDIT'].forEach((n, i) => { const x = LP.x + 4 + i * 35, y = PT + 200; well(x - 1, y - 1, 35, 17, 4); hov(x, y, 33, 15, ['mst', 'tws', 'asn'][i]); });
-  const wellR = 36;
-  fillMask(mFn(J.cx - 40, J.cy - 40, J.cx + 40, J.cy + 40, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= wellR), K.m3);
-  fillMask(mFn(J.cx - 40, J.cy - 40, J.cx + 40, J.cy + 40, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= wellR - 3), K.m5);
+  // TWIST: what the mode does, the six modes, how deep it goes
+  const LX = LP.x + 5, LC = LP.x + LP.w / 2, groove = y => { [[LP.x, LP.w], [RP.x, RP.w]].forEach(([x, w]) => { line(x + 8, PT + y, x + w - 8, PT + y, K.m4); line(x + 8, PT + y + 1, x + w - 8, PT + y + 1, K.white); }); };
+  glass(LX, PT + 18, 74, 28, 4); hov(LX, PT + 18, 74, 28, 'twwin');
+  for (let i = 0; i < 6; i++) { const [x, y] = twKeyAt(i); well(x - 1, y - 1, 37, 14, 3); hov(x, y, 35, 12, TWG[i]); }
+  groove(112);
+  // the big knob sits in its own well, its window right above it, the three keys that aim it right below
+  ob(LC - 28, PT + 135, 56, 52, 12, (i, j) => (.3 > bay(i, j) ? K.m5 : K.m4), { flat:true, out:K.white });
+  S.kcx = LC; S.kcy = PT + 161; hov(LC - 28, PT + 135, 56, 52, 'knob');
+  for (let i = 0; i < 3; i++) { well(LX + i * 25 - 1, PT + 190, 26, 14, 3); hov(LX + i * 25, PT + 191, 24, 12, ['mst', 'tws', 'asn'][i]); }
+  line(LP.x + 8, PT + 207, LP.x + LP.w - 8, PT + 207, K.m4); line(LP.x + 8, PT + 208, LP.x + LP.w - 8, PT + 208, K.white);
+  ['LIFE', 'DNA'].forEach((n, i) => { const cx = LP.x + 24 + i * 36; well(cx - 12, PT + 217, 24, 24, 9); T(n, cx, PT + 249, 6.8, 'eng', 'b', 'center'); });
+  // MORPH: value display, the three voice knobs, the stick, the recorded move
+  glass(RP.x + 6, PT + 18, RP.w - 12, 16, 4);
+  ['PITCH', 'DECAY', 'VOL'].forEach((n, i) => { const cx = RP.x + 16 + i * 26; well(cx - 11, PT + 43, 22, 22, 8); T(n, cx, PT + 74, 6, 'eng', 'b', 'center'); });
+  line(RP.x + 8, PT + 80, RP.x + RP.w - 8, PT + 80, K.m4); line(RP.x + 8, PT + 81, RP.x + RP.w - 8, PT + 81, K.white);
+  const J = { cx:RP.x + RP.w / 2, cy:PT + 125 }, wellR = 28; S.J = J;
+  { const m = mPoly(oct(J.cx - 38, J.cy - 38, 76, 76, 16)); each(m, (X, Y) => { p(X, Y, K.m4); sh(X, Y, .3, K.m5); }); bevelSunken(m); }
+  fillMask(mFn(J.cx - 32, J.cy - 32, J.cx + 32, J.cy + 32, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= wellR), K.m3);
+  fillMask(mFn(J.cx - 32, J.cy - 32, J.cx + 32, J.cy + 32, (x, y) => Math.hypot(x - J.cx, y - J.cy) <= wellR - 2), K.m5);
   sunkenCircle(J.cx, J.cy, wellR);
-  for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; for (let r = wellR - 6; r <= wellR - 4; r++) p(J.cx + Math.cos(a) * r, J.cy + Math.sin(a) * r, K.m4); }
-  S.JL = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy], i) => { const x = J.cx + sx * 42, y = J.cy + sy * 42; T('ABCD'[i], x, y + 3, 8, 'eng', 'b', 'center'); return { x, y }; });
-  hov(J.cx - 40, J.cy - 40, 80, 80, 'joy');
-  ['REC', 'PLAY', 'BARS'].forEach((n, i) => { const x = RP.x + 4 + i * 35, y = PT + 200; well(x - 1, y - 1, 35, 17, 4); hov(x, y, 33, 15, ['rec', 'rplay', 'rbars'][i]); });
-  // value display and the three voice knobs
-  glass(RP.x + 8, PT + 18, RP.w - 16, 16, 6);
-  ['PITCH', 'DECAY', 'VOL'].forEach((n, i) => { const cx = RP.x + 22 + i * 34; well(cx - 13, PT + 41, 26, 26, 10); T(n, cx, PT + 75, 6.4, 'eng', 'b', 'center'); hov(cx - 14, PT + 38, 28, 40, ['pitch', 'decay', 'vol'][i]); });
+  S.JL = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sy], i) => { const x = J.cx + sx * 28, y = J.cy + sy * 28; T('ABCD'[i], x, y + 3, 7.5, 'white', 'b', 'center'); return { x, y }; });
+  hov(J.cx - 34, J.cy - 34, 68, 68, 'joy');
+  glass(RP.x + 5, PT + 171, 74, 44, 4); hov(RP.x + 5, PT + 171, 74, 44, 'move');
+  for (let i = 0; i < 3; i++) { well(RP.x + 5 + i * 25 - 1, PT + 221, 26, 14, 3); hov(RP.x + 5 + i * 25, PT + 222, 24, 12, ['rec', 'rplay', 'rbars'][i]); }
   // display, step row, page keys, mode keys
   glass(SGX, PT + 14, SGW, SGH, 8, false); hov(SGX, PT + 14, SGW, SGH, 'scr');
-  for (let i = 0; i < 6; i++) well(SGX + i * 42 - 1, PT + 209, 41, 19, 4);
-  well(SGX + 255, PT + 209, 66, 19, 4);
+  for (let i = 0; i < 6; i++) well(SGX + i * COLW - 1, PT + 232, COLW - 1, 19, 4);
+  well(SGX + 6 * COLW - 1, PT + 232, 2 * COLW, 19, 4);
   // VOICES
   panel(34, VP, 572, 104, null);
   for (let b = 0; b < 4; b++) {
@@ -339,6 +340,7 @@ function drawStatic() {
   well(42, VP + 86, 44, 14, 4); hov(43, VP + 87, 42, 12, 'minim'); well(90, VP + 86, 44, 14, 4); hov(91, VP + 87, 42, 12, 'softm');
   { const x0 = 520, x1 = 596, y0 = VP + 88, y1 = VP + 97; const m = mPoly(oct(x0, y0, x1 - x0, y1 - y0, 4)); fillMask(m, K.m1); each(m, (x, y) => { if ((((x + y) >> 2) & 1) === 0) p(x, y, K.ink); }); bevelSunken(m); }
 }
+const twKeyAt = i => [LP.x + 5 + (i % 2) * 38, PT + 59 + ((i / 2) | 0) * 14];
 function sunkenCircle(cx, cy, r) { for (let y = -r - 1; y <= r + 1; y++) for (let x = -r - 1; x <= r + 1; x++) { const d = Math.hypot(x + .5, y + .5); if (d > r - 1.2 && d <= r + .2) { p(cx + x, cy + y, (x + y < 0) ? K.m4 : K.white); } } }
 
 // ---- Dynamische Teile ---------------------------------------------------------------------
@@ -379,15 +381,6 @@ function pknob(cx, cy, r, v, band) {
     p(cx + Math.cos(b) * rr, cy + Math.sin(b) * rr * .85, lit ? K.red : K.ink);
     if (r >= 12) { p(cx + Math.cos(b) * (rr + 1), cy + Math.sin(b) * (rr + 1) * .85, lit ? K.red : K.ink); if (k % 3 === 0) p(cx + Math.cos(b) * (rr + 2), cy + Math.sin(b) * (rr + 2) * .85, K.ink); }
   }
-}
-// Polar-Phi-Fader-Kappe: φ-Oktagon mit Ring
-function pcap(cx, cy, active, wd) {
-  const w = wd || 18, h = 11, x = Math.round(cx - w / 2), y = Math.round(cy - h / 2);
-  ob(x + 1, y + 2, w, h, 5, K.m5, { flat:true, noout:true });
-  ob(x, y, w, h, 5, metalFace(x, y), { thick:true });
-  circ(cx, cy, 3.4, K.m4); circ(cx, cy, 2.1, K.ink);
-  rect(cx - 1, cy - 1, 2, 2, active ? K.redh : K.red);
-  if (w >= 18) for (let k = 0; k < 3; k++) { p(cx - 7 + k, cy, K.m4); p(cx + 5 + k, cy, K.m4); }
 }
 function disc(cx, cy, R, rot, clipY) {
   for (let y = cy - R; y < clipY; y++) for (let x = cx - R; x <= cx + R; x++) {
@@ -467,21 +460,6 @@ function knobD(cx, cy, r, v, sel) {
   circ(cx, cy, r, K.ink); for (let j = -r + 1; j < r; j++) for (let i = -r + 1; i < r; i++) if (Math.hypot(i, j) < r - .3) { p(cx + i, cy + j, K.m1); sh(cx + i, cy + j, .25 + (i + j) / (3 * r), K.m3); }
   const a = -Math.PI * 1.25 + v * Math.PI * 1.5; line(cx, cy, cx + Math.cos(a) * (r - 1), cy + Math.sin(a) * (r - 1), sel ? K.red : K.ink);
   for (let k = 0; k <= 6; k++) { const b = -Math.PI * 1.25 + k / 6 * Math.PI * 1.5; p(cx + Math.cos(b) * (r + 3), cy + Math.sin(b) * (r + 3), k / 6 <= v + .01 ? (sel ? K.red : K.white) : K.m4); }
-}
-function voiceWave(x, y, w, h, v, si) {
-  const mid = y + h / 2, A = h / 2 - 3, L = .3 + .7 * v[3], hv = v[4] * .3, k = 10 - 8 * v[1], base = 2 + v[0] * 6, sw = v[2] * 6;
-  for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
-  let first = -1, pts = [], decI = -1;
-  for (let i = 0; i < w; i++) {
-    const u = i / (w * L); let a = 0, s = 0;
-    if (u <= 1) { a = u < hv ? 1 : Math.exp(-(u - hv) * k); const ph = base * (u + sw * (1 - Math.exp(-8 * u)) / 8); s = clampf(Math.sin(ph * 6.2832) * a * (1 + v[5] * 4), -1, 1); if (i < 2) s = clampf(s + v[6] * 1.2, -1, 1); if (Math.abs(s) >= .999 && first < 0) first = i; if (decI < 0 && u > hv && a < .35) decI = i; }
-    pts.push([i, s, a]);
-  }
-  pts.forEach(([i, s, a]) => { const ey = a * A; for (let yy = Math.round(mid - Math.abs(s) * A); yy <= mid + Math.abs(s) * A; yy++) sh(x + i, yy, .08 + .3 * v[7], K.m3); if (a > 0) { p(x + i, mid - ey, K.m3); p(x + i, mid + ey, K.m3); } });
-  for (let i = 1; i < w; i++) line(x + i - 1, mid - pts[i - 1][1] * A, x + i, mid - pts[i][1] * A, K.white);
-  const px_ = [x + w * .12, x + (decI < 0 ? w * .5 : decI), x + 2, x + Math.min(w - 2, w * L), x + w * hv * L, x + (first < 0 ? 8 : first), x + 1, x + w * .62][si];
-  const py_ = [mid - A, mid - A * .35, mid, mid, mid - A, mid - A, mid - A, mid + A * .6][si];
-  return { x:px_, y:py_ };
 }
 function pknob2(cx, cy, r, v, sel) {
   const big = r >= 12, r1 = r / PHI, r2 = r / PHI ** 2;
@@ -619,11 +597,11 @@ Object.assign(GLY, {
   vol:(x, y, R, c) => { capG(x - 3, y + 2, 2, 4, c); capG(x, y + 1, 2, 6, c); capG(x + 3, y, 2, 8, c); },
 });
 Object.assign(TIP, {
+  twwin:['WHAT TWIST DOES', 'GREY = WHAT YOU PLAY, WHITE AND RED = WHAT YOU HEAR'], move:['THE RECORDED MOVE', 'REC, THEN MOVE THE STICK: IT LOOPS IN TIME'], rec:['REC', 'RECORDS THE STICK FROM THE NEXT BAR ON'], rplay:['PLAY', 'LOOPS THE RECORDED MOVE'], rbars:['BARS', 'LENGTH OF THE MOVE: 1, 2 OR 4'],
+  mst:['THE BIG KNOB: DRIVE', 'IT PUSHES THE WHOLE KIT INTO THE MASTER'], tws:['THE BIG KNOB: TWIST', 'IT SETS HOW DEEP THE PICKED MODE GOES'], asn:['THE BIG KNOB: EDIT', 'IT TURNS THE FIELD YOU TOUCHED LAST'],
   vol:['GAIN STAGE', 'VOLUME OF THIS VOICE'], disc:['DATA CARRIER', 'KIT NAME, CLICK = KITS PAGE'], scr:['TERMINAL', 'DRAG A FIELD'],
-  joy:['FIELD CONTROL', 'MORPH: CORNERS = FOUR VARIATIONS, CENTRE = THE SOUND'], knob:['REACTOR OUTPUT', 'TURNS WHAT ITS WINDOW SAYS: DRIVE, TWIST OR THE PICKED FIELD'],
-  rat:['CLOCK DIVIDER', 'RATCHET DEPTH, CLICK THE SIGN = ON / OFF'], gho:['ECHO RETURN', 'GHOST DEPTH, CLICK THE SIGN = ON / OFF'], drp:['DROPOUT GATE', 'DROP DEPTH, CLICK THE SIGN = ON / OFF'],
-  mad:['NOISE INJECTOR', 'MADNESS DEPTH, CLICK THE SIGN = ON / OFF'], fil:['BUFFER REFILL', 'FILL DEPTH, CLICK THE SIGN = ON / OFF'], sht:['HULL ALARM', 'SHATTER DEPTH, CLICK THE SIGN = ON / OFF'],
-  seqled:['RUN LAMP', 'SEQUENCER ON / OFF'], topm:['STRIP MODE', 'TOP STRIP: FIRE OR STEPS'], softm:['FLAT MODE', 'SOFTWARE MODE: ALL PAGES AT ONCE'], minim:['LABEL MODE', 'MINI DISPLAYS: SYMBOL, TEXT, FIRE'],
+  joy:['MORPH', 'CORNERS = FOUR VARIATIONS, CENTRE = THE SOUND'], knob:['THE BIG KNOB', 'TURNS WHAT ITS WINDOW SAYS: DRIVE, TWIST OR THE PICKED FIELD'],
+  minim:['PAD PICTURES', 'DRAWING, TEXT OR FIRE'], softm:['FLAT', 'EVERYTHING FLAT AND LARGE, WITHOUT THE HOUSING'],
 });
 GOFF.mv = [0, 0];
 
@@ -658,18 +636,201 @@ const split = (x, y, h) => { for (let k = y; k < y + h; k += 3) p(x, k, K.m4); }
 function btn(x, y, w, h, label, on, t, o) { ob(x, y, w, h, 2, on ? MODEC() : K.m2, { thick:false }); TD(label, x + w / 2, y + h / 2 + 2.8, 7.5, on ? 'white' : 'ink', 'b', 'center'); hitp(x, y, w, h, t, o); }
 const running = () => seqPos >= 0;
 const twM = () => Math.round(val('tw_mode')), twOn = k => twM() === k;
+// ---- drawings ---------------------------------------------------------------------------------------------
+// a pen that stays inside its window: point, line, ellipse, filled box, dithered box, dithered ellipse
+function pen(x, y, w, h) {
+  const P = (X, Y, c) => { X = Math.round(X); Y = Math.round(Y); if (X >= x && X < x + w && Y >= y && Y < y + h) p(X, Y, c); };
+  const L = (a, b, c, d, col) => { const n = Math.max(1, Math.ceil(Math.max(Math.abs(c - a), Math.abs(d - b)))); for (let k = 0; k <= n; k++) P(a + (c - a) * k / n, b + (d - b) * k / n, col); };
+  const E = (cx, cy, rx, ry, col, a0 = 0, a1 = 6.2832) => { const n = Math.max(12, Math.ceil(Math.abs(a1 - a0) * Math.max(rx, ry) * 1.25)); for (let k = 0; k <= n; k++) { const a = a0 + (a1 - a0) * k / n; P(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, col); } };
+  const R = (a, b, w2, h2, col) => { for (let j = 0; j < h2; j++) for (let i = 0; i < w2; i++) P(a + i, b + j, col); };
+  const F = (a, b, w2, h2, l, col) => { a = Math.round(a); b = Math.round(b); for (let j = 0; j < h2; j++) for (let i = 0; i < w2; i++) if (l > bay(a + i, b + j)) P(a + i, b + j, col); };
+  const O = (cx, cy, rx, ry, l, col) => { cx = Math.round(cx); cy = Math.round(cy); for (let j = -Math.ceil(ry); j <= ry; j++) for (let i = -Math.ceil(rx); i <= rx; i++) if ((i / rx) ** 2 + (j / ry) ** 2 <= 1 && l > bay(cx + i, cy + j)) P(cx + i, cy + j, col); };
+  const plot = (x0, n, fn, col) => { let pv = null; for (let k = 0; k < n; k++) { const Y = fn(k / n, k); if (pv !== null) L(x0 + k - 1, pv, x0 + k, Y, col); pv = Y; } };
+  return { P, L, E, R, F, O, plot };
+}
+// MASTER: one large picture per character. lv = level 0..1, dr = DRIVE 0..1
+const CHARTXT = { CLEAN:'WHAT GOES IN COMES OUT', TAPE:'SOFT TOP, WARM SATURATION, A SLOW WOW', CONSOLE:'PUNCH AND GLUE. DRIVE PUSHES IT INTO THE RED', BIT:'OLD 12 BIT SAMPLER: STEPS AND GRIT', SPACE:'A ROOM AROUND EVERYTHING. VERB SETS HOW MUCH',
+  RIOT:'CLIPS, PUMPS AND BREAKS', PURE:'A CLEAN ANALOG CIRCUIT THAT ROUNDS OFF SOFTLY', IRON:'A TRANSFORMER: THICK LOWS, UNEVEN HARMONICS', FAULT:'A BROKEN CIRCUIT: CRACKLE AND DROPOUTS' };
+function charArt(i, x, y, w, h, lv, dr, t) {
+  const { P, L, E, R, F, O, plot } = pen(x, y, w, h), cx = x + w / 2, cy = y + h / 2, wv = u => Math.sin(u * 25 - t * 5) * Math.exp(-((u * 2) % 1) * 1.6);
+  if (i === 0) { // CLEAN: in, out, and the difference: nothing
+    [['IN', .2, K.m3, 1], ['OUT', .53, K.white, 1], ['DIFF', .85, K.greenL, 0]].forEach(([n, q, c, a]) => { const Y = y + h * q; TD(n, x + 6, Y + 3, 7, a ? 'm2' : 'greenL', 'b'); for (let k = 34; k < w - 6; k += 4) P(x + k, Y, K.m5); plot(x + 34, w - 42, u => Y - wv(u) * a * h * .14, c); }); }
+  else if (i === 1) { // TAPE: the reels turn, the tape runs over the head
+    const r = Math.min(h * .37, w * .17), Y = y + r + 5, wow = Math.sin(t * 2.2) * (1 + dr * 3), full = .5 + .28 * Math.sin(t * .05);
+    [[x + w * .24, full, 0], [x + w * .76, 1.02 - full, 2]].forEach(([X, q, ph]) => { const pk = r * (.36 + .56 * q), a0 = t * (1.4 + wow * .06) * .9 / (.4 + q) + ph;
+      O(X, Y, pk, pk, .5, K.brown); for (let k = .4; k < 1; k += .15) E(X, Y, pk * k, pk * k, K.brownL); E(X, Y, r, r, K.white); E(X, Y, r - 2, r - 2, K.m4); O(X, Y, r * .3, r * .3, 1, K.m2); E(X, Y, r * .3, r * .3, K.white);
+      for (let k = 0; k < 3; k++) { const a = a0 + k * 2.0944; for (let o = -.09; o <= .09; o += .045) L(X + Math.cos(a + o) * r * .3, Y + Math.sin(a + o) * r * .3, X + Math.cos(a + o * .5) * (r - 2), Y + Math.sin(a + o * .5) * (r - 2), k ? K.m2 : K.redh); } O(X, Y, 3, 3, 1, K.ink); });
+    const by = y + h - 11, X0 = x + w * .24 - r, X1 = x + w * .76 + r; L(X0, Y, X0 + 10, by, K.brownL); L(X1, Y, X1 - 10, by, K.brownL); plot(X0 + 10, X1 - X0 - 20, u => by + Math.sin(u * 9 + t * 6) * dr * 1.6, K.brownL); plot(X0 + 10, X1 - X0 - 20, u => by + 1 + Math.sin(u * 9 + t * 6) * dr * 1.6, K.brown);
+    O(X0 + 10, by, 4, 4, 1, K.m2); O(X1 - 10, by, 4, 4, 1, K.m2); R(cx - 15, by - 9, 30, 14, K.m3); R(cx - 14, by - 8, 28, 12, K.m2); R(cx - 1, by - 8, 2, 12, K.ink); R(cx + 7, by - 5, 4, 4, lv > .12 ? K.redh : K.red);
+    R(cx - 15, y + 8, 30, 13, K.m5); TD(String(Math.floor(t * 4) % 10000).padStart(4, '0'), cx, y + 18, 9, 'aoL', 'm', 'center'); }
+  else if (i === 2) { // CONSOLE: two needles
+    [0, 1].forEach(m => { const mw = w / 2 - 8, X = x + 5 + m * (w / 2 - 1), Y = y + 5, mh = h - 10, px_ = X + mw / 2, py = Y + mh + 8, rr = Math.min(mh * .84, mw * .56); R(X, Y, mw, mh, K.white); F(X, Y, mw, mh, .42, K.aoL); O(px_, Y + mh, mw * .34, mh * .5, .5, K.white);
+      const ang = v => -Math.PI / 2 + (v - .5) * 1.5; E(px_, py, rr, rr, K.ink, ang(0), ang(.72)); for (let k = 0; k < 3; k++) E(px_, py, rr + k, rr + k, K.red, ang(.72), ang(1));
+      ['20', '10', '7', '5', '3', '0', '3'].forEach((n, k) => { const v = [0, .2, .33, .46, .59, .72, 1][k], a = ang(v), c = k > 4 ? K.red : K.ink; L(px_ + Math.cos(a) * rr, py + Math.sin(a) * rr, px_ + Math.cos(a) * (rr + 6), py + Math.sin(a) * (rr + 6), c); TD(n, px_ + Math.cos(a) * (rr + 11), py + Math.sin(a) * (rr + 11) + 2, 5.6, k > 4 ? 'red' : 'ink', 'b', 'center'); });
+      const v = clamp(lv * (.95 + dr * .6) * (m ? .96 : 1) + .01 * Math.sin(t * 13 + m), 0, 1.03), a = ang(v); L(px_ + 2, py, px_ + 2 + Math.cos(a) * (rr + 2), py + 1 + Math.sin(a) * (rr + 2), K.m2); for (let o = 0; o < 2; o++) L(px_ + o * .7, py, px_ + o * .7 + Math.cos(a) * (rr + 2), py + Math.sin(a) * (rr + 2), K.ink);
+      TD('VU', X + 7, Y + mh - 6, 10, 'ink', 'b'); R(X + mw - 11, Y + mh - 10, 5, 5, v > .72 ? K.redh : K.brown); O(px_, Y + mh + 1, 9, 6, 1, K.ink); }); }
+  else if (i === 3) { // BIT: a disk, twelve bits, and the steps
+    const s = Math.min(h - 22, 74), X = x + 8, Y = y + 6; R(X, Y, s, s, K.ab); R(X, Y, s, 1, K.s4); R(X, Y, 1, s, K.s4); R(X + s - 5, Y, 5, 5, K.ink); R(X + s * .24, Y, s * .5, s * .32, K.m2); R(X + s * .56, Y + 3, s * .1, s * .22, K.ink); R(X + s * .12, Y + s * .46, s * .76, s * .54, K.white); for (let k = 0; k < 3; k++) R(X + s * .2, Y + s * .82 + k * 4, s * .6, 1, K.redh); TD('12 BIT', X + s / 2, Y + s * .7, 9, 'ink', 'b', 'center');
+    const X0 = X + s + 14, n = 26 - Math.round(dr * 12), sw = (x + w - 6 - X0) / n, lvls = 9 - Math.round(dr * 6); let last = null, now = 0;
+    for (let k = 0; k < n; k++) { const v = Math.round(wv(k / n) * lvls) / lvls, yy = Y + s / 2 - v * s * .46, a = X0 + k * sw, b = a + sw; if (k === (n >> 1)) now = v; F(a, Math.min(yy, Y + s / 2), Math.ceil(sw), Math.abs(yy - Y - s / 2), .3, K.s4); if (last !== null) L(a, last, a, yy, K.white); L(a, yy, b, yy, K.white); last = yy; }
+    const code = Math.round((.5 + .48 * Math.sin(t * 2.3) * (.3 + lv)) * 4095); for (let k = 0; k < 12; k++) { const on = (code >> (11 - k)) & 1; R(x + 8 + k * ((w - 16) / 12), y + h - 11, (w - 16) / 12 - 3, 7, on ? K.redh : K.m5); } }
+  else if (i === 4) { // SPACE: a corridor, every hit runs down it
+    const rn = (t * .55) % 1; for (let k = 0; k < 9; k++) { const q = Math.pow(.72, k), W2 = w * .49 * q, H2 = h * .48 * q, near = Math.abs(k / 9 - rn) < .08; [[-1, -1, 1, -1], [1, -1, 1, 1], [1, 1, -1, 1], [-1, 1, -1, -1]].forEach(([a, b, c, d]) => L(cx + a * W2, cy + b * H2, cx + c * W2, cy + d * H2, near ? K.cyanL : k % 2 ? K.m4 : K.m3)); }
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => L(cx + a * w * .49, cy + b * h * .48, cx + a * w * .02, cy + b * h * .02, K.m3)); F(x, cy + h * .1, w, h * .4, .1, K.cyan);
+    for (let k = 0; k < 4; k++) { const q = ((t * .55 + k * .25) % 1), r = 4 + q * h * .5; E(cx, cy, r * 1.5, r, q < .5 ? K.white : K.cyan); } O(cx, cy, 3 + lv * 6, 3 + lv * 6, 1, K.redh); }
+  else if (i === 5) { // RIOT: a torn speaker and a wave that hits the ceiling
+    const sx = (hash(Math.floor(t * 24), 1) - .5) * (2 + lv * 9), sy = (hash(Math.floor(t * 24), 2) - .5) * (2 + lv * 7), X = x + h * .55 + sx, Y = cy + sy, r = h * .46, push = 1 + lv * .25;
+    E(X, Y, r, r, K.white); E(X, Y, r - 3, r - 3, K.m3); O(X, Y, r - 5, r - 5, .45, K.m4); E(X, Y, r * .72 * push, r * .72 * push, K.m2); E(X, Y, r * .5 * push, r * .5 * push, K.m3); O(X, Y, r * .28 * push, r * .28 * push, 1, K.red); E(X, Y, r * .28 * push, r * .28 * push, K.redh);
+    for (let k = 0; k < 6; k++) { let a = k * 1.05 + .3, rr = r * .32, px_ = X + Math.cos(a) * rr, py = Y + Math.sin(a) * rr; for (let q = 0; q < 5; q++) { a += (hash(k, q) - .5) * .55; rr += r * .13; const nx = X + Math.cos(a) * rr, ny = Y + Math.sin(a) * rr; L(px_, py, nx, ny, K.ink); L(px_ + 1, py, nx + 1, ny, K.redh); px_ = nx; py = ny; } }
+    const X0 = x + h * 1.15, n = x + w - 6 - X0, top = h * .34; for (let k = 0; k < n; k += 5) { P(X0 + k, cy - top - 3, K.redh); P(X0 + k + 1, cy - top - 3, K.redh); P(X0 + k, cy + top + 3, K.redh); P(X0 + k + 1, cy + top + 3, K.redh); }
+    plot(X0, n, u => { const s = Math.sin(u * 30 - t * 9) * (2 + dr * 5) * (.5 + .5 * Math.abs(Math.sin(t * 3 + u * 2))) + (hash(Math.floor(u * 90), Math.floor(t * 20)) - .5) * .8; return cy - clamp(s, -1, 1) * top; }, K.white); }
+  else if (i === 6) { // PURE: a round scope with a slowly turning figure
+    const r = h * .46; O(cx, cy, r, r, .16, K.green); E(cx, cy, r, r, K.white); E(cx, cy, r + 2, r + 2, K.m4); for (let k = -4; k <= 4; k++) { const q = k * r / 5, e = Math.sqrt(r * r - q * q); for (let j = -e; j < e; j += 3) { P(cx + q, cy + j, k ? K.m5 : K.m4); P(cx + j, cy + q, k ? K.m5 : K.m4); } }
+    const a = r * (.45 + .4 * clamp(lv * 1.5 + .4, 0, 1)); for (let k = 0; k < 900; k++) { const u = k / 900 * 6.2832, sx = Math.sin(u * 3 + t * .5), sy = Math.sin(u * 2); P(cx + Math.tanh(sx * (1 + dr)) * a, cy + Math.tanh(sy * (1 + dr)) * a, K.greenL); }
+    [-1, 1].forEach(s => { const X = cx + s * (r + (w / 2 - r) / 2); for (let k = 0; k < 3; k++) { const Y = y + h * (.25 + k * .25), g = [.3 + dr * .6, .5, lv][k], b = -2.36 + g * 4.71 - 1.57; E(X, Y, 8, 8, K.m2); O(X, Y, 7, 7, .5, K.m4); L(X, Y, X + Math.cos(b) * 7, Y + Math.sin(b) * 7, K.white); } }); }
+  else if (i === 7) { // IRON: core, windings, field; on the right the loop the iron walks through
+    const X = x + w * .32, bw = h * .5, bh = h * .4; for (let k = 0; k < 4; k++) { const e = 6 + k * 9 + (t * 7) % 9; E(X, cy, bw * .5 + e, bh * .7 + e * .7, lv * 5 > k * .7 ? K.aoL : K.m5); }
+    R(X - bw, cy - bh, bw * 2, bh * 2, K.m3); for (let k = 0; k < bw * 2; k += 3) L(X - bw + k, cy - bh, X - bw + k, cy + bh, K.m4); R(X - bw * .56, cy - bh * .56, bw * 1.12, bh * 1.12, K.ink); R(X - 1, cy - bh * .56, 2, bh * 1.12, K.m5);
+    [-1, 1].forEach(s => { for (let k = 0; k < 8; k++) { const Y = cy - bh * .5 + k * bh / 7.2; E(X + s * bw * .78, Y, bw * .32, 3, k % 2 ? K.brown : K.ao); E(X + s * bw * .78, Y + 1, bw * .32, 3, s < 0 ? K.brownL : K.brown); } });
+    const Xr = x + w * .78, a = h * .38; L(Xr - a, cy, Xr + a, cy, K.m4); L(Xr, cy - a, Xr, cy + a, K.m4); const fat = .25 + dr * .8; for (let k = 0; k < 500; k++) { const u = k / 500 * 6.2832, H1 = Math.sin(u), B1 = Math.tanh((H1 - fat * .35 * Math.cos(u)) * (1.6 + dr * 2)); P(Xr + H1 * a * .95, cy - B1 * a * .85, K.white); }
+    const u = t * 4, H1 = Math.sin(u), B1 = Math.tanh((H1 - fat * .35 * Math.cos(u)) * (1.6 + dr * 2)); O(Xr + H1 * a * .95, cy - B1 * a * .85, 3, 3, 1, K.redh); }
+  else { // FAULT: a cracked board
+    F(x, y, w, h, .22, K.green); const crack = k => x + w * .55 + (hash(k, 7) - .5) * 14 + Math.sin(k * .8) * 6; for (let k = 0; k < 6; k++) { const Y = y + 10 + k * (h - 20) / 5, gap = crack(k), kn = x + 30 + hash(k, 3) * w * .3; L(x, Y, kn, Y, K.greenL); L(kn, Y, kn + 6, Y + 4, K.greenL); L(kn + 6, Y + 4, gap - 5, Y + 4, K.greenL); L(gap + 6, Y + 4, x + w, Y + 4, k % 2 ? K.green : K.greenL); E(gap - 5, Y + 4, 2, 2, K.white); E(gap + 6, Y + 4, 2, 2, K.white);
+      if (hash(k, Math.floor(t * 9)) < .25 + dr * .4) { let a = gap - 5, b = Y + 4; for (let q = 1; q <= 5; q++) { const nx = gap - 5 + q * 2.2, ny = Y + 4 + (hash(q, Math.floor(t * 30) + k) - .5) * 11; L(a, b, nx, ny, K.white); a = nx; b = ny; } O(gap, Y + 4, 4, 4, .5, K.aoL); } }
+    for (let q = 0; q < h; q += 1) { const X = crack(q / (h - 20) * 5 - .5); R(X - 1, y + q, 3, 1, K.ink); } R(x + w * .16, cy - 14, 46, 28, K.ink); for (let k = 0; k < 6; k++) { R(x + w * .16 + 4 + k * 7, cy - 18, 3, 4, K.m2); R(x + w * .16 + 4 + k * 7, cy + 14, 3, 4, K.m2); } const dead = hash(1, Math.floor(t * 3)) < .3; TD(dead ? 'NO SIGNAL' : 'DVD 09', x + w * .16 + 23, cy + 3, 7, dead ? 'redh' : 'm2', 'b', 'center'); }
+}
+// TWIST: what you play (grey) and what comes out of it (white = yours, red = added). m = place in TWNAME, -1 = off
+const TWTEXT = ['REPEATS A HIT 2 TO 5 TIMES, QUIETER EACH TIME', 'ADDS QUIET HITS IN BETWEEN: PADS 4 TO 9', 'MUTES PADS FROM THE RIGHT: 10-12, THEN 7-9, THEN 4-6', 'HITS JUMP TO ANOTHER PAD OF THEIR GROUP', 'EXTRA HITS IN THE LAST BEAT OF THE BAR, RISING', 'A HIT BREAKS INTO STUTTERS THAT FALL IN PITCH'];
+const TWSHORT = ['REPEATS HITS', 'QUIET EXTRAS', 'MUTES PADS', 'HITS JUMP', 'FILLS BAR END', 'STUTTER + FALL'];
+function twArt(m, x, y, w, h, t, amt) {
+  const { P, L, R, F } = pen(x, y, w, h), st = w / 16, head = running() ? seqPos % 16 : (t * 6) % 16, X = q => x + 1 + q * st, bw = Math.max(1, Math.round(st * .28));
+  for (let k = 0; k < 16; k += 4) for (let q = y; q < y + h; q += 3) P(X(k) - 1, q, K.m5); L(X(head), y, X(head), y + h, K.m4);
+  if (m === 2) { const cut = Math.round(amt * 3); for (let b = 0; b < 4; b++) { const Y = y + 1 + b * h / 4, off = b > 0 && b >= 4 - cut; for (let k = 0; k < 16; k++) if ([k % 4 === 0, k % 8 === 4, k % 2 === 0, k === 6 || k === 14][b]) R(X(k), Y, Math.max(2, st * .6), h / 4 - 2, off ? K.m5 : BANKL[b]); if (off) L(x, Y + h / 8 - 1, x + w, Y + h / 8 - 1, K.redh); } return; }
+  if (m === 3) { for (let b = 0; b < 3; b++) { const Y = y + 1 + b * h / 3; L(x, Y + h / 3 - 2, x + w, Y + h / 3 - 2, K.m5); } const bar = Math.floor(t * 6 / 16); for (let k = 0; k < 16; k += 2) { const j = hash(k, bar) < amt * .6, b = j ? Math.floor(hash(k + 3, bar) * 3) : 1, hh = (h / 3 - 3) * (j ? .4 + .6 * hash(k, bar + 9) : 1); if (j && b !== 1) for (let q = 0; q < h / 3; q += 2) P(X(k) + 1, y + h / 2 + (b - 1) * q, K.red); R(X(k), y + (b + 1) * h / 3 - 2 - hh, Math.max(2, st * .5), hh, j ? K.redh : K.white); } return; }
+  const top = h * .3, base = y + h - 1, full = h * .58, hit = (q, v, c, drop) => { const hh = Math.max(1, full * v); if (q < 16) R(X(q), base - hh + (drop || 0), bw + 1, Math.max(1, hh - (drop || 0)), c); };
+  for (let k = 0; k < 16; k += 4) R(X(k), y + 1, bw + 1, top - 1, K.m3); L(x, y + top + 1, x + w, y + top + 1, K.m5);
+  for (let k = 0; k < 16; k += 4) { hit(k, 1, K.white);
+    if (m === 0) { const n = 1 + Math.round(amt * 4); for (let r = 1; r <= n; r++) hit(k + r * 1.5 / (n + 1), Math.pow(.8, r), K.redh); }
+    if (m === 1 && (k % 8 || amt > .4)) hit(k + (k % 8 ? 1 : 2), .3, K.redh);
+    if (m === 5) { let g = .6, q = 0; for (let r = 1; r <= 2 + Math.round(amt * 5); r++) { q += g; g *= .75; hit(k + q, Math.pow(.82, r), K.redh, r * full * .05); } } }
+  if (m === 4) for (let k = 1; k <= 1 + Math.round(amt * 6); k++) hit(12 + k * .5, .35 + k * .09, K.redh);
+}
+// the picture of one sound role, drawn in the hand of its family: every pad of every kit looks different
+const ROLEART = [
+  ({ E, O }) => { E(0, 0, .62, .92); E(0, 0, .4, .6, 1); E(0, 0, .14, .2); },                                                                                         // BD
+  ({ E, L }) => { E(0, .1, .95, .6); E(0, .1, .6, .36, 1); E(0, .1, .25, .14); L(-.9, .95, .9, .95, 1); },                                                             // B2
+  ({ E, L }) => { E(0, -.4, .8, .34); L(-.8, -.4, -.8, .5); L(.8, -.4, .8, .5); E(0, .5, .8, .34, 0, 0, 3.1416); for (let k = -3; k <= 3; k++) L(k * .2, .1, k * .2, .75, 1); },   // SD
+  ({ L }) => { for (let k = 0; k < 4; k++) { L(-.7 + k * .16, .8, -.35 + k * .2, -.8 + k * .1); L(.75 - k * .16, .8, .4 - k * .16, -.6 - k * .08, 1); } L(-.7, .8, -.2, .8); L(.27, .8, .75, .8, 1); },   // CP
+  ({ E, L }) => { E(0, -.5, .7, .28); L(-.7, -.5, -.6, .4); L(.7, -.5, .6, .4); E(0, .4, .6, .24, 0, 0, 3.1416); L(-.6, .4, -.85, .95, 1); L(.6, .4, .85, .95, 1); L(0, .6, 0, .95, 1); },   // TM
+  ({ E, L }) => { E(-.35, -.6, .38, .22); L(-.73, -.6, -.6, .8); L(.03, -.6, -.1, .8); L(-.6, .8, -.1, .8); E(.5, -.2, .34, .2, 1); L(.16, -.2, .28, .8, 1); L(.84, -.2, .72, .8, 1); L(.28, .8, .72, .8, 1); },   // PC
+  ({ E, L }) => { E(0, -.08, .85, .2, 0, 3.1416, 6.2832); E(0, .08, .85, .2, 0, 0, 3.1416); L(-.85, -.08, .85, -.08); L(-.85, .08, .85, .08, 1); L(0, -.7, 0, -.28, 1); L(0, .28, 0, .95, 1); },   // CH
+  ({ E, L }) => { L(-.85, -.2, .8, -.6); E(0, -.42, .84, .24, 0, 3.3, 6.0); E(0, .32, .85, .2, 0, 0, 3.1416); L(-.85, .32, .85, .32); L(0, -.95, 0, .95, 1); L(-.95, .05, -.7, .05, 1); L(.95, .05, .7, .05, 1); },   // OH
+  ({ E, L }) => { E(0, 0, .92, .5); E(0, 0, .62, .32, 1); E(0, -.05, .2, .16); L(.5, -.95, .15, -.1); },                                                                // RD
+  ({ E, L }) => { L(-.9, .1, .9, -.4); E(0, -.1, .9, .3, 0, .1, 3.0); L(0, -.1, 0, .95, 1); for (let k = 0; k < 5; k++) L(-.6 + k * .3, -.45 - (k % 2) * .1, -.75 + k * .38, -.95, 1); },   // CY
+  ({ L }) => { L(-.35, -.8, .35, -.8); L(-.35, -.8, -.7, .7); L(.35, -.8, .7, .7); L(-.7, .7, .7, .7); L(-.12, -.8, -.2, .7, 1); L(.12, -.8, .2, .7, 1); L(-.12, -.98, .12, -.98); },   // CB
+  ({ L, E }) => { for (let k = 0; k < 8; k++) { const a = k * .785 + .2; L(Math.cos(a) * .22, Math.sin(a) * .22, Math.cos(a) * (k % 2 ? .6 : .95), Math.sin(a) * (k % 2 ? .6 : .95), k % 2); } E(0, 0, .16, .16); },   // FX
+];
+function roleArt(role, fam, x, y, w, h, f, t, c, d) {
+  const { P, R } = pen(x, y, w, h), cx = x + w / 2, cy = y + h / 2, rx = Math.min(w / 2 - 2, h * .72), ry = h / 2 - 2, gl = 1 + f * .22, slip = fam === 5 && f > .1 ? Math.floor(t * 25) : -1;
+  const dot = (u, v, dim, k) => { let X = cx + u * rx * gl, Y = cy + v * ry * gl; const col = dim ? d : c;
+    if (fam === 1) { const m = Math.sin(Y * .8 + t * 5) * (1 + f * 3); P(X + m, Y, col); if (k % 2) P(X - m * 1.6, Y, d); }                                             // FM: every line has its sideband
+    else if (fam === 2) { const m = Math.sin(t * 34 + u * 5) * f * 2.4; P(X, Y + m, col); P(X, Y + m + 1, dim ? d : K.m3); }                                             // PHYS: thick, and it shakes
+    else if (fam === 3) R(Math.floor(X / 3) * 3, Math.floor(Y / 3) * 3, 2, 2, col);                                                                                       // BIT: big blocks
+    else if (fam === 5) { const row = Math.floor(Y / 3); if ((k + row * 5 + Math.floor(t * 8)) % 7 < 5) P(X + (slip >= 0 ? (hash(row, slip) - .5) * 14 * f : 0), Y, col); }  // DISC: pits, rows slip on a read error
+    else if (fam === 6) { if (k % 3 === 0) P(X, Y, col); if ((k + Math.floor(t * 26)) % 34 === 0) R(X - 1, Y - 1, 3, 3, K.white); }                                          // MOD: dotted, with a signal running along
+    else P(X, Y, col); };
+  const L = (a, b, e, g, dim) => { const n = Math.ceil(Math.max(Math.abs(e - a) * rx, Math.abs(g - b) * ry)) + 1; for (let k = 0; k <= n; k++) dot(a + (e - a) * k / n, b + (g - b) * k / n, dim, k); };
+  const E = (a, b, r, s, dim, a0 = 0, a1 = 6.2832) => { const n = Math.ceil((a1 - a0) * Math.max(r * rx, s * ry)) + 6; for (let k = 0; k <= n; k++) { const q = a0 + (a1 - a0) * k / n; dot(a + Math.cos(q) * r, b + Math.sin(q) * s, dim, k); } };
+  ROLEART[role]({ L, E });
+}
+// SYN: the machine itself on the left, its sound on the right. q(name) = that knob, 0..1
+function machScene(v, x, y, w, h) {
+  const mi = mInfo(v), id = mi.id, ty = (mi.variants && mi.variants[variantOf(v)]) || '', t = S.t, f = S.flash[v], { P, L, E, R, F, O, plot } = pen(x, y, w, h);
+  const q = (n, alt) => { const k = mi.params.indexOf(n); return k < 0 ? (alt === undefined ? .5 : alt) : norm(vid(v, 'syn' + (k + 1))); };
+  const OW = 142, X = x + OW / 2, Y = y + h / 2, A = h / 2 - 5, c = BANKL[(v / BS) | 0], d = BANK[(v / BS) | 0], WX = x + OW + 8, WW = w - OW - 12, dec = q('DEC'), pit = q('PTCH');
+  const wave = (fn, col) => { for (let k = 0; k < WW; k += 3) P(WX + k, Y, K.m5); plot(WX, WW, u => Y - clamp(fn(u), -1, 1) * A, col || K.white); }, env = u => Math.exp(-u * (9 - 8 * dec)), nz = (k, s) => hash(k, s) * 2 - 1;
+  const tone = u => { const sw = q('BEND', q('SWEP', q('RAMP', q('SLID', q('PENV', .3))))); return Math.sin((u * (14 + pit * 60) + sw * 14 * (1 - Math.exp(-9 * u))) ) * env(u) * (1 + q('DRIV', q('CLIP', 0)) * 3); };
+  const band = noisy => { for (let k = 0; k < WW; k++) { const e = env(k / WW), a = A * e * (noisy ? .3 + .7 * hash(k, 5) : 1); L(WX + k, Y - a, WX + k, Y + a, k % 3 ? K.m4 : K.white); } };
+  L(x + OW + 2, y + 3, x + OW + 2, y + h - 4, K.m5);
+  if (id === 'deep-bd') { E(X, Y, A * (1 + f * .06), A * (1 + f * .06), K.white); E(X, Y, A - 3, A - 3, K.m3); O(X, Y, A - 5, A - 5, .15 + f * .4, c); for (let k = 0; k < 8; k++) { const a = k * .785 + .39; R(X + Math.cos(a) * A - 2, Y + Math.sin(a) * A - 2, 4, 4, K.m2); }
+    for (let k = 1; k < 4; k++) E(X, Y, (A - 8) * k / 4 + f * 5, (A - 8) * k / 4 + f * 5, k === 1 ? c : d); const b = X + A * (.9 - .8 * f); L(b, y + h, X + 4 + A * .2 * (1 - f), Y + 2, K.m2); O(X + 4 + A * .2 * (1 - f), Y, 6, 6, 1, K.redh); wave(tone); }
+  else if (id === 'pulse-bd' || id === 'circuit' || id === 'gnd-imp') { // the schematic: pulse, resistor, op amp, filter in the loop
+    const X0 = x + 8, on = (t * 40) % 130; L(X0, Y, X0 + 14, Y, c); for (let k = 0; k < 6; k++) L(X0 + 14 + k * 4, Y + (k % 2 ? 4 : -4), X0 + 18 + k * 4, Y + (k % 2 ? -4 : 4), c); L(X0 + 38, Y, X0 + 52, Y, c); L(X0 + 52, Y - 22, X0 + 52, Y + 22, K.white); L(X0 + 52, Y - 22, X0 + 90, Y, K.white); L(X0 + 52, Y + 22, X0 + 90, Y, K.white); TD('-', X0 + 57, Y - 6, 9, 'white', 'b'); TD('+', X0 + 56, Y + 14, 9, 'white', 'b'); L(X0 + 90, Y, X0 + 126, Y, c);
+    L(X0 + 46, Y, X0 + 46, Y - 34, d); L(X0 + 46, Y - 34, X0 + 66, Y - 34, d); L(X0 + 66, Y - 40, X0 + 66, Y - 28, c); L(X0 + 71, Y - 40, X0 + 71, Y - 28, c); L(X0 + 71, Y - 34, X0 + 104, Y - 34, d); L(X0 + 104, Y - 34, X0 + 104, Y, d); if (id === 'circuit') { const r = q('RES', 0) * 8; E(X0 + 88, Y - 34, 3 + r, 3 + r, K.redh); }
+    L(X0 + 46, Y + 14, X0 + 46, Y + 32, d); [9, 6, 3].forEach((n, k) => L(X0 + 46 - n, Y + 32 + k * 3, X0 + 46 + n, Y + 32 + k * 3, d)); O(X0 + on, Y, 2, 2, 1, K.redh); if (f > .05) O(X0 + 66, Y, 9, 9, f, K.redh); wave(id === 'gnd-imp' ? u => u < .02 ? 1 : 0 : tone); }
+  else if (id === 'boom') { const pu = Math.sin(t * 24) * f * 5; E(X, Y, A * 1.25, A, K.white); E(X, Y, A * 1.18, A * .93, K.m3); for (let k = 0; k < 3; k++) E(X, Y + pu * k * .3, A * (1 - k * .16), A * (.78 - k * .13), k ? K.m3 : c); O(X, Y + pu, A * .5, A * .38, .5, d); E(X, Y + pu, A * .5, A * .38, c); O(X, Y + pu, A * .22, A * .16, 1, K.m2); for (let k = 0; k < 4; k++) { const e = ((t * .5 + k / 4) % 1); if (dec * 1.2 > e) E(X, Y, A * (1.25 + e * .5), A * (1 + e * .4), K.m5); } wave(tone); }
+  else if (id === 'skin' || (id === 'plate' && ty === 'BD')) { // a drum: the skin moves, the red point is where it is struck
+    const rx = 48 - pit * 14, ty0 = Y - A * .42, dep = A * (ty === 'FRAME' ? .35 : ty === 'CONGA' || ty === 'BONGO' ? 1.25 : .95), nar = ty === 'CONGA' || ty === 'TIMPANI' ? .62 : 1; for (let k = 0; k < 9; k++) { const a = k / 8 * 3.1416, X1 = X + Math.cos(a) * rx; L(X1, ty0 + Math.sin(a) * 15, X + Math.cos(a) * rx * nar, ty0 + dep + Math.sin(a) * 13, k % 2 ? K.m4 : d); } L(X - rx, ty0, X - rx * nar, ty0 + dep, K.white); L(X + rx, ty0, X + rx * nar, ty0 + dep, K.white); E(X, ty0 + dep, rx * nar, 13, K.white, 0, 3.1416); O(X, ty0, rx, 15, 1, K.ink);
+    for (let k = 5; k > 0; k--) { const e = k / 5, m = Math.sin(t * 40 - k) * f * 5; E(X, ty0 + m * (1 - e), rx * e, 15 * e, k === 5 ? K.white : k % 2 ? d : c); } if (ty === 'SNARE' || q('BUZZ', 0) > .1) for (let k = 0; k < 12; k++) L(X - 34 + k * 2, ty0 + dep + 2 + Math.sin(k + t * 50) * f * 3, X + 10 + k * 2, ty0 + dep + 6 + Math.sin(k + t * 50) * f * 3, k % 3 ? K.m4 : K.m2); const pos = q('POS'); O(X + pos * rx * .85, ty0, 3, 3, 1, K.redh); L(X + pos * rx * .85, ty0 - 3 - 6 * (1 - f), X + pos * rx * .85 + 22, ty0 - 24, K.m2); wave(u => tone(u) + nz(Math.floor(u * 200), 3) * q('BUZZ', q('NOIS', 0)) * env(u) * .5); }
+  else if (id === 'plate' && ty === 'PLUCK') { const a = 12 * (f + .12); R(x + 8, y + 8, 5, h - 16, K.m2); R(x + OW - 13, y + 8, 5, h - 16, K.m2); for (let s = 0; s < 4; s++) { const yy = y + 16 + s * (h - 32) / 3; plot(x + 13, OW - 26, u => yy + Math.sin(u * 3.1416 * (s + 1)) * Math.cos(t * (18 + s * 9)) * a * (s === 1 ? 1 : .35), s === 1 ? K.white : d); } const px_ = x + 13 + q('POS') * (OW - 26); L(px_, y + 4, px_, y + 14, K.redh); wave(u => tone(u) * .8 + Math.sin(u * 160) * env(u) * .3); }
+  else if (id === 'plate') { // sheet or bar as a net that swings in its own modes
+    const nx = ty === 'BAR' || ty === 'RS' ? 13 : 13, ny = ty === 'BAR' || ty === 'RS' ? 3 : 9, m = 2 + Math.round(q('INHR') * 3), am = 4 + 9 * f + 3 * q('BEND'), mt = q('MATR'), pt = (a, b) => { const u = a / (nx - 1), s = b / (ny - 1), z = Math.sin(u * 3.1416 * m + t * 3) * Math.cos(s * 3.1416 * (m - 1)) * am; return [x + 14 + u * 92 + s * 24, Y - (ny > 3 ? 20 : 4) + s * (ny > 3 ? 44 : 14) - z]; };
+    for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) { const [X0, Y0] = pt(a, b); if (a < nx - 1) { const n = pt(a + 1, b); L(X0, Y0, n[0], n[1], mt > .6 ? K.white : c); } if (b < ny - 1) { const n = pt(a, b + 1); L(X0, Y0, n[0], n[1], d); } } const [hx, hy] = pt(Math.round(q('POS') * (nx - 1)), ny >> 1); L(hx, hy - 4 - 8 * (1 - f), hx + 18, hy - 34, K.m2); O(hx, hy - 4 - 8 * (1 - f), 3, 3, 1, K.redh); ty === 'BAR' || ty === 'RS' ? wave(u => tone(u) * .8 + Math.sin(u * 190) * env(u * 2) * .3) : band(true); }
+  else if (id === 'metal') { const top = y + 10, bot = y + h - 12; L(X - 16, top, X + 16, top, K.white); L(X - 16, top, X - 32, bot, K.white); L(X + 16, top, X + 32, bot, K.white); L(X - 32, bot, X + 32, bot, K.white); E(X, bot, 32, 7, c); E(X, top - 3, 6, 5, K.m2); for (let k = 0; k < bot - top; k++) { const s = 16 + 16 * k / (bot - top); F(X - s + 1, top + k, s * .8, 1, .4, d); } for (let k = 1; k < 5; k++) { const r = 34 + k * 7 + (t * 12) % 7; E(X, Y, r, r * .8, f * 5 > k ? K.redh : K.m5, -.6, .6); E(X, Y, r, r * .8, f * 5 > k ? K.redh : K.m5, 2.54, 3.74); } wave(u => (Math.sign(tone(u)) * .5 + Math.sin(u * 140) * .5) * env(u)); }
+  else if (id === 'six' || id === 'tin' || id === 'cym' || /^(CH|OH|CY)$/.test(ty) && id === 'fm-drum' && 0) {
+    if (id === 'cym') { const til = Math.sin(t * 7) * f * .12; for (let k = 1; k <= 7; k++) { const e = k / 7; for (let a = 0; a < 6.283; a += .03) { const u = Math.cos(a) * 62 * e, s = Math.sin(a) * 22 * e; P(X + u, Y - 4 + s + u * (.12 + til) - (k < 3 ? (3 - k) * 4 : 0), k === 7 ? K.white : k % 2 ? d : c); } } L(X, Y + 18, X, y + h, K.m2); if (ty !== 'CRASH') { L(X + 58, y + 2, X + 20, Y - 6 - 4 * (1 - f), K.m2); O(X + 20, Y - 6 - 4 * (1 - f), 3, 2, 1, K.redh); } for (let k = 0; k < 30 * f; k++) P(X + nz(k, Math.floor(t * 20)) * 60, Y - 16 - hash(k, 8) * 22, K.white); }
+    else { const open = /OPEN/.test(ty) ? 9 + dec * 10 : ty === 'PEDAL' ? 5 : 1.5, wob = Math.sin(t * 30) * f * 3, tin = id === 'tin', pt = tin ? (a, b, c2) => R(Math.floor(a / 3) * 3, Math.floor(b / 3) * 3, 2, 2, c2) : P; L(X, y + 2, X, y + h, K.m3); [-1, 1].forEach(s => { for (let u = -58; u <= 58; u += tin ? 2 : 1) { const e = Math.sqrt(1 - (u / 60) ** 2), z = Y - 4 + s * open + (s < 0 ? wob : 0) + s * e * 7 + s * (Math.abs(u) < 12 ? 5 * Math.sqrt(1 - (u / 12) ** 2) : 0); pt(X + u, z, K.white); pt(X + u, Y - 4 + s * open + (s < 0 ? wob : 0), s < 0 ? c : d); if (u % 6 === 0) L(X + u, Y - 4 + s * open, X + u, z, d); } }); E(X, y + h - 4, 20, 4, K.m3); if (f > .3) for (let k = 0; k < 16; k++) L(X + (k < 8 ? -62 : 62), Y - 4, X + (k < 8 ? -62 - hash(k, 1) * 9 : 62 + hash(k, 1) * 9), Y - 4 + nz(k, 4) * 20, K.redh); }
+    band(true); }
+  else if (id === 'clap') { const n = 1 + Math.round(q('CNT') * 4), gap = 4 + q('GAP') * 12; for (let k = Math.min(3, n) - 1; k >= 0; k--) [-1, 1].forEach(s => { const sp = 34 - 16 * (k ? 0 : f), bx = X + s * (sp + k * gap * .8), by = Y + 16, cc = k ? K.m4 : K.white, tl = -s * .32; // a palm, four fingers leaning in, a thumb
+      const at_ = (a, b) => [bx + a * s - b * tl, by - b]; const fing = (a, b0, b1, wd) => { const [x0_, y0_] = at_(a, b0), [x1_, y1_] = at_(a, b1), [x2, y2] = at_(a + wd, b1), [x3, y3] = at_(a + wd, b0); L(x0_, y0_, x1_, y1_, cc); E((x1_ + x2) / 2, y1_, wd / 2, 2.5, cc, 3.1416, 6.2832); L(x2, y2, x3, y3, cc); };
+      if (!k) for (let q = -10; q < 12; q++) { const [u, z] = at_(-13, q), [e] = at_(13, q); F(Math.min(u, e), z, Math.abs(e - u), 1, .4, c); }
+      [[-14, 34], [-7, 42], [0, 44], [7, 38]].forEach(([a, b]) => fing(a, 10, b, 6)); const [a0, b0] = at_(-14, 12), [a1, b1] = at_(-12, -14), [a2, b2] = at_(9, -14), [a3, b3] = at_(14, 12); L(a0, b0, a1, b1, cc); L(a1, b1, a2, b2, cc); L(a2, b2, a3, b3, cc); const [t0, u0] = at_(-14, 2), [t1, u1] = at_(-23, 18); L(t0, u0, t1, u1, cc); L(t1, u1, t1 + 3 * s, u1 - 2, cc); L(t1 + 3 * s, u1 - 2, a0, b0, cc); });
+    for (let k = 0; k < WW; k++) { const u = k / WW, g = .02 + q('GAP') * .05, burst = u < g * n ? Math.exp(-((u % g) / g) * 3) : env((u - g * n) * 1.2) * .8, a = A * burst * (.4 + .6 * hash(k, 3)); L(WX + k, Y - a, WX + k, Y + a, u < g * n ? K.white : K.m3); } }
+  else if (id === 'chip') { const sp = [0x18, 0x3c, 0x7e, 0xdb, 0xff, 0x24, 0x5a, 0xa5], sp2 = [0x18, 0x3c, 0x7e, 0xdb, 0xff, 0x5a, 0x81, 0x42], s = 8, g = Math.floor(t * (1 + q('SPD') * 8)) % 2 ? sp : sp2, hop = -f * 7; for (let j = 0; j < 8; j++) for (let i = 0; i < 8; i++) if ((g[j] >> (7 - i)) & 1) { R(X - 32 + i * s, Y - 32 + j * s + hop, s - 1, s - 1, f > .5 ? K.redh : j < 2 ? K.white : c); }
+    const pw = .1 + q('PWM') * .4, n = 6 + pit * 22; wave(u => { const st = Math.floor(u * (2 + q('SPD') * 10)) % 3, z = (u * n * (1 + st * q('ARP') * .5)) % 1; return Math.round(((z < pw ? 1 : -1) * env(u)) * 7) / 7; }); }
+  else if (id === 'sample') { const pk = D && D.samples && D.samples[v] && D.samples[v].peaks, s0 = q('STRT', 0) * .95, s1 = s0 + Math.max(.02, q('LEN', 1)) * (1 - s0), hd = f > 0 ? s0 + (1 - f) * (s1 - s0) : -1, rr = A * .5;
+    [[X - 34, 0], [X + 34, 1]].forEach(([a, k]) => { E(a, Y - 6, rr, rr, K.white); O(a, Y - 6, rr * (k ? .85 : .6), rr * (k ? .85 : .6), .5, d); E(a, Y - 6, 7, 7, K.white); for (let j = 0; j < 6; j++) { const z = -t * (1 + f * 6) + j * 1.047; L(a + Math.cos(z) * 7, Y - 6 + Math.sin(z) * 7, a + Math.cos(z) * 4, Y - 6 + Math.sin(z) * 4, K.white); } }); L(X - 66, Y - A + 2, X + 66, Y - A + 2, K.m2); L(X - 66, Y + A - 2, X + 66, Y + A - 2, K.m2); L(X - 66, Y - A + 2, X - 66, Y + A - 2, K.m2); L(X + 66, Y - A + 2, X + 66, Y + A - 2, K.m2); L(X - 34, Y - 6 + rr, X + 34, Y - 6 + rr, c); R(X - 5, Y + rr - 8, 10, 7, K.redh);
+    if (pk && pk.length) for (let k = 0; k < WW; k++) { const u = k / WW, z = u * (pk.length - 1), i0 = Math.floor(z), a = (pk[i0] + ((pk[i0 + 1] || 0) - pk[i0]) * (z - i0)) * A * (.55 + .45 * hash(k, 2)), on = u >= s0 && u <= s1; L(WX + k, Y - a, WX + k, Y + a, Math.abs(u - hd) < .012 ? K.redh : on ? (k % 2 ? c : K.white) : K.m5); } else TD('DROP A FILE ON THE PAD', WX + WW / 2, Y + 3, 8, 'm3', 'b', 'center'); }
+  else if (id === 'fm-drum') { // two operators: the small one circles the large one, INDX is how far it pulls
+    const r = 15, om = 12 + q('INDX') * 26, sp = t * (1 + q('RATI') * 7), mx = X - 12 + Math.cos(sp) * om * 1.25, my = Y + Math.sin(sp) * om * .85; E(X - 12, Y, om * 1.25, om * .85, K.m5); for (let k = 0; k < 50; k++) { const z = sp - k * .05; P(X - 12 + Math.cos(z) * om * 1.25, Y + Math.sin(z) * om * .85, k < 18 ? c : d); } L(mx, my, X - 12, Y, K.redh); O(X - 12, Y, r + f * 4, r + f * 4, 1, K.ink); O(X - 12, Y, r + f * 4, r + f * 4, .5, d); E(X - 12, Y, r + f * 4, r + f * 4, K.white); TD('C', X - 12, Y + 3.5, 10, 'white', 'b', 'center'); O(mx, my, 8, 8, 1, K.ink); E(mx, my, 8, 8, c); TD('M', mx, my + 2.6, 7, 'white', 'b', 'center');
+    for (let k = -3; k <= 3; k++) { const a = Math.exp(-(k * k) / (.4 + q('INDX') * 9)) * 30; R(X + 44 + k * 4, Y + 34 - a, 2, a, k ? c : K.white); } const n = 10 + pit * 34, ix = q('INDX') * 6; /^(CH|OH|CY)$/.test(ty) ? band(true) : wave(u => Math.sin(u * n * 6.28 + Math.sin(u * n * 6.28 * (.5 + q('RATI') * 4)) * ix * Math.exp(-u * (8 - 7 * q('IDEC')))) * env(u) + nz(Math.floor(u * 200), 2) * q('NOIS', 0) * env(u) * .5); }
+  else if (id === 'rom12') { // the memory chip, read out cell by cell
+    const cw = 7, X0 = X - 42, Y0 = Y - 31, n = 12 * 8, rd = Math.floor(f > 0 ? (1 - f) * n : (t * 9) % n), bits = 1 + Math.round(q('BITS') * 11); R(X0 - 5, Y0 - 5, 94, 66, K.m5); L(X0 - 5, Y0 - 5, X0 + 88, Y0 - 5, K.m2); L(X0 - 5, Y0 + 60, X0 + 88, Y0 + 60, K.m2); for (let k = 0; k < 11; k++) { R(X0 - 1 + k * 8, Y0 - 11, 4, 6, K.m2); R(X0 - 1 + k * 8, Y0 + 61, 4, 6, K.m2); }
+    for (let j = 0; j < 8; j++) for (let i = 0; i < 12; i++) { const k = j * 12 + i, on = i < bits && hash(k, variantOf(v) + 3) < .55; R(X0 + i * cw, Y0 + j * cw, cw - 2, cw - 2, k === rd ? K.redh : on ? (i < 4 ? K.white : c) : i < bits ? d : K.ink); } const hold = 1 + Math.round(q('RATE', 0) * 14), lv = Math.pow(2, 1 + q('BITS') * 5); wave(u => { const k = Math.floor(u * WW / hold) * hold / WW, nois = /SD|CP|CH|OH|CY/.test(ty) ? .75 : .1; return Math.round((Math.sin(k * (16 + pit * 50)) * (1 - nois) + nz(Math.floor(k * WW), 6) * nois) * Math.exp(-k * (/CH|RS/.test(ty) ? 9 : 3.5)) * lv) / lv; }); }
+  else if (id === 'disc') { // the player: disc, laser on its sled, read errors as holes
+    const r = A + 1, rot = t * (1.5 + q('RATE') * 5) * (1 - .5 * f * q('SERV')), wob = Math.sin(t * 9) * q('SERV') * 4, Xd = X - 12, er = q('ERR', 0); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const e = Math.hypot(i, j); if (e > r || e < 6) continue; if (e > r - 1.2) { P(Xd + i + wob, Y + j, K.white); continue; } if (e < 13) { if (.4 > bay(i + 64, j + 64)) P(Xd + i + wob, Y + j, K.m3); continue; } const a = Math.atan2(j, i) + rot, tr = Math.floor(e), bad = hash(Math.floor(((a % 6.283) + 6.283) % 6.283 * 3), Math.floor(e / 9)) < er * .35; if (bad) { if (hash(i, j + Math.floor(t * 12)) < .3) P(Xd + i + wob, Y + j, K.redh); continue; } if (tr % 3 === 0 && hash(Math.floor(a * 7), tr) < .62) P(Xd + i + wob, Y + j, tr % 2 ? c : K.white); else if (tr % 3 === 1 && Math.sin(a * 2) > .75) P(Xd + i + wob, Y + j, d); }
+    const lx = Xd + 16 + (.5 + .5 * Math.sin(t * .7)) * (r - 20) * (f > 0 ? 1 - f * .5 : 1); L(lx, Y, lx, y + h, K.redh); O(lx, Y, 2, 2, 1, K.white); R(lx - 6, y + h - 7, 13, 7, K.m2); let bit = 1, run = 0; let pv = null; for (let k = 0; k < WW; k++) { if (run-- <= 0) { bit = -bit; run = 2 + Math.floor(hash(k, 4) * (14 - q('RATE') * 9)); } const u = k / WW, lost = hash(Math.floor(u * 24), 9) < er * .4, yy = Y - (lost ? 0 : bit) * env(u) * A * .9; if (pv !== null) L(WX + k - 1, pv, WX + k, yy, lost ? K.redh : K.white); pv = yy; } }
+  else if (id === 'mod') { // three modules and their cables
+    const bx = [x + 8, x + 52, x + 96]; ['LFO', 'VCO', 'VCA'].forEach((n, k) => { R(bx[k], y + 5, 38, h - 12, K.m5); L(bx[k], y + 5, bx[k] + 37, y + 5, K.m2); L(bx[k], y + 5, bx[k], y + h - 8, K.m3); TD(n, bx[k] + 19, y + 15, 7, 'white', 'b', 'center'); const g = [q('LFOR'), pit, dec][k], a = -3.93 + g * 4.71; E(bx[k] + 19, y + 32, 10, 10, K.white); O(bx[k] + 19, y + 32, 8, 8, .5, d); L(bx[k] + 19, y + 32, bx[k] + 19 + Math.cos(a) * 9, y + 32 + Math.sin(a) * 9, K.redh); [10, 28].forEach(o => { O(bx[k] + o, y + h - 20, 4, 4, 1, K.m2); O(bx[k] + o, y + h - 20, 2, 2, 1, K.ink); }); });
+    const rate = .3 + q('LFOR') * 12, lam = .5 + .5 * Math.sin(t * rate * 2); O(bx[0] + 19, y + 50, 4, 4, lam, K.redh); E(bx[0] + 19, y + 50, 4, 4, K.m2); const cab = (a, b, col, k) => { let pv = null; for (let u = 0; u <= 1.001; u += .04) { const X1 = a + (b - a) * u, Y1 = y + h - 20 - Math.sin(u * 3.1416) * (-9 - k * 4 - Math.sin(t * 2 + k) * 2); if (pv) { L(pv[0], pv[1], X1, Y1, col); L(pv[0], pv[1] + 1, X1, Y1 + 1, col); } pv = [X1, Y1]; } O(a + (b - a) * ((t * .8 + k * .4) % 1), y + h - 20 - Math.sin(((t * .8 + k * .4) % 1) * 3.1416) * (-9 - k * 4), 2, 2, 1, K.white); }; cab(bx[0] + 28, bx[1] + 10, K.redh, 0); cab(bx[1] + 28, bx[2] + 10, K.cyanL, 1);
+    const wv = q('WAVE', 0), n = 8 + pit * 30, dp = q('LFOD', 0) * 3; let ph = 0; wave(u => { const m = ty === 'S&H' || ty === 'CHAOS' ? nz(Math.floor(u * (2 + q('LFOR') * 22)), 5) : Math.sin(u * (6 + q('LFOR') * 60)); ph += n / WW * Math.pow(2, m * dp + (q('PENV') - .5) * 3 * Math.exp(-u * 8)); const z = ph % 1, s = Math.sin(z * 6.283), sq = z < .5 ? 1 : -1; return (s * (1 - wv) + sq * wv) * env(u); }); }
+  else if (id === 'gnd-noise') { for (let k = 0; k < 500 * (.3 + f); k++) P(x + 8 + hash(k, Math.floor(t * 15)) * (OW - 16), y + 5 + hash(k + 700, Math.floor(t * 15)) * (h - 12), k % 5 ? d : K.white); band(true); }
+  else if (id === 'off') { L(x + 8, Y, x + w - 8, Y, K.m4); TD('EMPTY. PICK A MACHINE', X, Y - 8, 8, 'm3', 'b', 'center'); }
+  else { E(X, Y, A, A, d); plot(X - A, A * 2, u => Y - Math.sin(u * 12.57 - t * 4) * A * .5, c); wave(tone); }
+}
+// ---- every knob in one sentence ------------------------------------------------------------------------------
+const EXPL = {
+  PTCH:'HIGHER OR LOWER', DEC:'HOW LONG THE SOUND RINGS', RAMP:'HOW FAR THE PITCH FALLS AT THE START', RDEC:'HOW LONG THAT FALL TAKES', STRT:'WHERE PLAYBACK STARTS', NOIS:'HOW MUCH NOISE IS IN IT', HARM:'MORE OVERTONES, FROM SINE TOWARDS SQUARE', CLIP:'CUTS THE PEAKS: LOUDER AND HARDER',
+  BEND:'HOW FAR THE PITCH FALLS AT THE START', BTIM:'HOW LONG THAT FALL TAKES', HOLD:'STAYS FULL FOR A MOMENT BEFORE IT FADES', DRIV:'SATURATION: WARM FIRST, THEN DIRTY', CLIK:'THE CLICK AT THE FRONT', TONE:'DARKER OR BRIGHTER', RATI:'PITCH OF THE MODULATOR AGAINST THE CARRIER: BELL OR WOOD', INDX:'HOW HARD THE MODULATOR PULLS: CLEAN TO METALLIC', IDEC:'HOW LONG THE METALLIC PART LASTS', FDBK:'THE MODULATOR FEEDS ITSELF: ROUGHER',
+  SPRD:'PULLS THE TONES APART: WIDER AND DENSER', SWEP:'THE PITCH MOVES WHILE IT RINGS', STRK:'SOFT MALLET OR HARD STICK', POS:'WHERE IT IS STRUCK: CENTRE = ROUND, EDGE = THIN', DAMP:'A HAND ON THE SKIN: SHORTER OVERTONES', INHR:'BENDS THE OVERTONES OUT OF TUNE: DRUM TO METAL', BUZZ:'SNARE WIRES RATTLE ALONG', SLID:'THE LOW TONE SLIDES DOWN INTO ITS PITCH', ACNT:'EXTRA PUSH ON THE ATTACK', BPF:'WHICH BAND OF THE METAL YOU HEAR', METL:'FROM NOISE TO METAL', CHOK:'CUTS THE TAIL SHORT', BELL:'MORE OF THE BELL IN THE MIDDLE', SHIM:'SHIMMER IN THE TAIL',
+  GAP:'TIME BETWEEN THE HANDS', CNT:'HOW MANY HANDS', ROOM:'THE ROOM BEHIND THE CLAP', PWM:'WIDTH OF THE PULSE: FULL OR NASAL', WAVE:'SHAPE OF THE WAVE', ARP:'JUMPS THROUGH NOTES', SPD:'HOW FAST IT JUMPS', RING:'RING MODULATION: METALLIC', FILT:'OPENS THE FILTER', RES:'THE FILTER RINGS BY ITSELF NEAR THE TOP', PENV:'HOW FAR THE PITCH FALLS OR RISES', PDEC:'HOW LONG THAT TAKES', EXC:'WHAT KICKS THE FILTER: A CLICK OR NOISE', PROF:'CHARACTER OF THE CIRCUIT',
+  MATR:'WOOD RINGS SHORT, METAL RINGS LONG', BITS:'FEWER BITS = GRITTIER', RATE:'SPEED OF THE BIT STREAM: SLOW = ROUGH', GRIT:'EXTRA DIRT FROM THE CONVERTER', ERR:'READ ERRORS TEAR HOLES INTO THE SOUND', SERV:'THE MOTOR WOBBLES', BODY:'TONE UNDER THE NOISE', RTRY:'THE LASER TRIES AGAIN: REPEATS', LFOR:'SPEED OF THE WOBBLE', LFOD:'HOW FAR IT WOBBLES', RND:'A DIFFERENT PITCH ON EVERY HIT', FM:'A SECOND OSCILLATOR BENDS THE FIRST', LEN:'HOW MUCH OF IT PLAYS',
+  'rom12.RATE':'SAMPLE RATE: UP = COARSER', 'rom12.DEC':'FADES THE RECORDING. FULL = AS RECORDED', 'sample.DEC':'FADES THE SAMPLE. FULL = AS RECORDED', 'pulse-bd.STRT':'STARTS THE WAVE LATER: A CLICK', 'plate.NOIS':'HANDS OR STICK: MORE NOISE IN THE STRIKE', 'six.PTCH':'PITCH OF THE SIX METAL TONES', 'gnd-imp.LEN':'LENGTH OF THE CLICK', 'mod.DEC':'LENGTH OF THE BLEEP',
+  fx1t:'FIRST EFFECT, RIGHT AFTER THE MACHINE', fx1a:'MAIN KNOB OF EFFECT 1', fx1b:'SECOND KNOB OF EFFECT 1', fx2t:'SECOND EFFECT, AFTER THE FILTER', fx2a:'MAIN KNOB OF EFFECT 2', fx2b:'SECOND KNOB OF EFFECT 2', dist:'DISTORTION AT THE END OF THE CHAIN', srr:'LOWERS THE SAMPLE RATE: CRUNCHY', amd:'HOW DEEP THE VOLUME TREMBLES', amf:'HOW FAST IT TREMBLES. VERY FAST = NEW TONES', amr:'FIXED SPEED, OR FOLLOWING THE PITCH', eqf:'WHERE THE EQ WORKS', eqg:'CUT OR BOOST THERE', vdec:'A SECOND FADE AT THE VERY END', pan:'LEFT OR RIGHT', vol:'VOLUME OF THIS VOICE',
+  fltf:'LOW EDGE OF THE BAND THAT PASSES', fltw:'HOW WIDE THAT BAND IS', fltq:'EMPHASIS AT ITS EDGES', tw_alle:'SCALES EVERY TWIST MODE. MIDDLE = AS SET',
+  noise:'MIXES NOISE IN BEFORE THE FILTER', ncol:'COLOR OF THE NOISE: WHITE, PINK OR METAL', ndec:'HOW LONG THE NOISE LASTS', acut:'WHERE THE ANALOG FILTER CUTS', ares:'EMPHASIS AT THE CUTOFF: SHARPER', amdl:'LADDER = FAT. LP, BP, HP = WHICH PART IS LEFT', aenv:'EVERY HIT OPENS OR CLOSES THE FILTER', adec:'HOW LONG THAT TAKES',
+  master_drive:'PUSHES THE WHOLE KIT INTO THE MASTER CHARACTER', master_polish:'FINISHED IN ONE MOVE: GLUE, AIR AND SATURATION', master_glue:'COMPRESSOR: HOLDS THE KIT TOGETHER', master_air:'LIFTS THE VERY TOP', master_width:'NARROW TO WIDE. MIDDLE = AS IT IS', master_volume:'OUTPUT LEVEL', master_cut:'LOW PASS OVER THE WHOLE KIT', master_res:'EMPHASIS AT THAT CUTOFF', master_space:'ROOM AMOUNT. ONLY IN SPACE',
+  life:'THE PLAYER: ACCENTS OVER TWO BARS, SLOW DRIFT, NO TWO HITS ALIKE', dna:'THE MACHINE: PARTS DRIFT, FAST HITS TIRE IT. 0 = PERFECT', pt_amt:'HOW STRONG THE CABLE ACTS', tw_on:'DOES THIS PAD FOLLOW TWIST?', tw_amt:'HOW MUCH THIS PAD FOLLOWS TWIST',
+};
+function explain(id) {
+  const tw = /^tw_d(\d)$/.exec(id); if (tw) return TWTEXT[TWK.indexOf(+tw[1])]; if (/^tw_v\d+_on$/.test(id)) return EXPL.tw_on; if (/^tw_v/.test(id)) return EXPL.tw_amt; if (/^pt_amt/.test(id)) return EXPL.pt_amt;
+  const m = /^v(\d+)_(.+)$/.exec(id); if (!m) return EXPL[id] || ''; const k = /^syn(\d)$/.exec(m[2]); if (!k) return EXPL[m[2]] || '';
+  const mi = mInfo(+m[1] - 1), n = mi.params[+k[1] - 1]; return EXPL[mi.id + '.' + n] || EXPL[n] || '';
+}
+// pads that DROP keeps silent right now
+const dropped = i => { const b = (i / BS) | 0; if (!twOn(5) || !b || val('tw_v' + (i + 1) + '_on') < .5) return false; const g = Math.round(val('tw_g5')); if (running() ? !((g >> ((seqPos >> 4) & 3)) & 1) : !g) return false; return b >= 4 - Math.round(clamp(val('tw_d5') * val('tw_alle') / 10 * val('tw_v' + (i + 1) + '_amt'), 0, 1) * 3); };
 const PAGE = [];
-// VOICE · SYN: the sound over the whole width, cut into eight columns - each stands on its knob
+// VOICE · SYN: the machine at work and its sound, cut into eight columns - each stands on its knob
 PAGE[0] = (x0, y0, W0, H0, sel, pid) => {
-  const sl = slots(0), v = sl.map(s => s.id ? norm(s.id) : 0), mi = mInfo(S.sel);
+  const sl = slots(0), mi = mInfo(S.sel);
   win(x0, y0, W0, H0, mi.name + (mi.variants.length > 1 ? ' · ' + mi.variants[variantOf(S.sel)] : ''));
   btn(x0 + W0 - 104, y0 + 2, 52, 11, 'MACHINE', false, 'mach'); if (mi.variants.length > 1) btn(x0 + W0 - 48, y0 + 2, 40, 11, 'TYPE', false, 'vtype');
-  lcd(x0 + 3, y0 + 17, W0 - 6, H0 - 20); voiceWave(x0 + 4, y0 + 18, W0 - 8, H0 - 34, v, 0);
-  sl.forEach((s, i) => { const X = x0 - 4 + i * 40, a = Math.max(X, x0 + 4), b = Math.min(X + 40, x0 + W0 - 4); if (i) split(X, y0 + 18, H0 - 22); zone(pid, a, y0 + 18, b - a, H0 - 22, i); });
+  lcd(x0 + 3, y0 + 17, W0 - 6, H0 - 20); machScene(S.sel, x0 + 4, y0 + 18, W0 - 8, H0 - 35);
+  sl.forEach((s, i) => { const X = x0 - 4 + i * COLW, a = Math.max(X, x0 + 4), b = Math.min(X + COLW, x0 + W0 - 4); if (i) split(X, y0 + H0 - 17, 13); zone(pid, a, y0 + 18, b - a, H0 - 22, i); });
 };
 // VOICE · SMPL: folders per role, RND / ALL, LOAD, start / length / pitch
 PAGE[1] = (x0, y0, W0, H0, sel, pid) => {
-  const sl = slots(1), smp = D && D.samples && D.samples[S.sel], ww = 166, on = isSample(S.sel), role = (D && D.roles) ? D.roles[S.sel] : 0, fold = D && D.folders && D.folders[role];
+  const sl = slots(1), smp = D && D.samples && D.samples[S.sel], ww = 220, on = isSample(S.sel), role = (D && D.roles) ? D.roles[S.sel] : 0, fold = D && D.folders && D.folders[role];
   win(x0, y0, ww, H0, smp && smp.name ? smp.name.toUpperCase().slice(0, 22) : 'NO SAMPLE'); lcd(x0 + 3, y0 + 17, ww - 6, H0 - 20);
   const lx = x0 + 5, ly = y0 + 19, lw = ww - 10, lh = H0 - 24, mid = ly + lh / 2, pk = smp && smp.peaks;
   if (!pk || !pk.length) { for (let i = 0; i < lw; i += 3) p(lx + i, mid, K.m4); TD(on ? 'NO FILE YET' : 'SYNTH VOICE', lx + lw / 2, mid - 6, 8, 'm3', 'b', 'center'); TD('RND, LOAD OR DROP ON A PAD', lx + lw / 2, mid + 12, 7, 'm3', 'b', 'center'); }
@@ -689,31 +850,31 @@ PAGE[1] = (x0, y0, W0, H0, sel, pid) => {
 };
 // VOICE · FX
 PAGE[2] = (x0, y0, W0, H0, sel, pid) => {
-  const sl = slots(2), v = sl.map(s => s.id ? norm(s.id) : 0), mw = 75, nT = (D && D.fxTypes) ? D.fxTypes.length : 9;
+  const sl = slots(2), v = sl.map(s => s.id ? norm(s.id) : 0), mw = 89, nT = (D && D.fxTypes) ? D.fxTypes.length : 9;
   const tIx = id => Math.min(nT - 1, Math.floor((val(id) + .5) / 128 * nT));
   [['FX 1', 0, 1, 2], ['FX 2', 3, 4, 5], ['DIST', 6], ['SRR', 7]].forEach(([n, a, b, c], m) => {
-    const x = x0 + m * 79; win(x, y0, mw, H0, n); lcd(x + 4, y0 + 17, mw - 8, 40);
+    const x = x0 + m * 93; win(x, y0, mw, H0, n); lcd(x + 4, y0 + 17, mw - 8, 50);
     if (m < 2) { const t = sl[a].id ? tIx(sl[a].id) : 0, name = D && D.fxTypes ? D.fxTypes[t] : 'OFF';
-      if (t > 0) fxPic(t - 1, x + 6, y0 + 19, mw - 12, 28, v[b]); else line(x + 6, y0 + 33, x + mw - 7, y0 + 33, K.m4);
-      TD(name, x + mw / 2, y0 + 55, 8, 'white', 'b', 'center');
-      knobD(x + 20, y0 + 81, 9, v[b], isHot(pid, b)); knobD(x + 55, y0 + 81, 9, v[c], isHot(pid, c)); rect(x + 5, y0 + 18, 8, 9, K['s' + a]); TD(String(a + 1), x + 9, y0 + 25, 6.6, 'ink', 'b', 'center');
-      zone(pid, x + 4, y0 + 17, mw - 8, 40, a, false); zone(pid, x + 3, y0 + 62, 34, 52, b); zone(pid, x + 39, y0 + 62, 34, 52, c); }
-    else { if (m === 2) picto('drive', x + 6, y0 + 19, mw - 12, 34, v[a]); else picto('steps', x + 6, y0 + 19, mw - 12, 34, v[a]);
-      TD(shownVal(sl[a].id), x + mw / 2, y0 + 86, 14, 'ink', 'm', 'center'); zone(pid, x + 4, y0 + 17, mw - 8, H0 - 21, a); }
+      if (t > 0) fxPic(t - 1, x + 6, y0 + 19, mw - 12, 37, v[b]); else line(x + 6, y0 + 38, x + mw - 7, y0 + 38, K.m4);
+      TD(name, x + mw / 2, y0 + 65, 8, 'white', 'b', 'center');
+      knobD(x + 23, y0 + 91, 9, v[b], isHot(pid, b)); knobD(x + 66, y0 + 91, 9, v[c], isHot(pid, c)); rect(x + 5, y0 + 18, 8, 9, K['s' + a]); TD(String(a + 1), x + 9, y0 + 25, 6.6, 'ink', 'b', 'center');
+      zone(pid, x + 4, y0 + 17, mw - 8, 50, a, false); zone(pid, x + 3, y0 + 72, 41, 52, b); zone(pid, x + 46, y0 + 72, 41, 52, c); }
+    else { if (m === 2) picto('drive', x + 6, y0 + 19, mw - 12, 44, v[a]); else picto('steps', x + 6, y0 + 19, mw - 12, 44, v[a]);
+      TD(shownVal(sl[a].id), x + mw / 2, y0 + 96, 15, 'ink', 'm', 'center'); zone(pid, x + 4, y0 + 17, mw - 8, H0 - 21, a); }
   });
 };
 // VOICE · AMP: AM (fixed Hz or a ratio to the voice's pitch), EQ, VCA decay, pan
 PAGE[3] = (x0, y0, W0, H0, sel, pid) => {
-  const v = slots(3).map(s => s.id ? norm(s.id) : 0), cw = 154, ch_ = 57, ratio = v[2] >= .5;
-  const cell = (m, title, fn) => { const x = x0 + (m % 2) * 158, y = y0 + ((m / 2) | 0) * 61; win(x, y, cw, ch_, title); lcd(x + 3, y + 17, cw - 6, ch_ - 20); fn(x + 4, y + 18, cw - 8, ch_ - 22, x, y); };
+  const v = slots(3).map(s => s.id ? norm(s.id) : 0), cw = 182, ch_ = 62, ratio = v[2] >= .5;
+  const cell = (m, title, fn) => { const x = x0 + (m % 2) * 186, y = y0 + ((m / 2) | 0) * 66; win(x, y, cw, ch_, title); lcd(x + 3, y + 17, cw - 6, ch_ - 20); fn(x + 4, y + 18, cw - 8, ch_ - 22, x, y); };
   cell(0, 'AM · ' + (ratio ? 'FOLLOWS THE PITCH' : 'FIXED HZ'), (x, y, w, h, wx, wy) => { const mid = y + h / 2, dep = v[0], rate = 1 + v[1] * 6;
     for (let i = 0; i < w; i++) { const a = 1 - dep * (.5 + .5 * Math.sin(i / w * 6.2832 * rate)), yy = Math.sin(i * .9) * a * (h / 2 - 2); line(x + i, mid, x + i, mid - yy, K.m3); p(x + i, mid - yy, K.white); p(x + i, mid - a * (h / 2 - 2), K.s0); }
-    zone(pid, wx + 3, wy + 18, 50, ch_ - 22, 0); zone(pid, wx + 53, wy + 18, 50, ch_ - 22, 1); zone(pid, wx + 103, wy + 18, 48, ch_ - 22, 2); });
+    zone(pid, wx + 3, wy + 18, 59, ch_ - 22, 0); zone(pid, wx + 62, wy + 18, 59, ch_ - 22, 1); zone(pid, wx + 121, wy + 18, 58, ch_ - 22, 2); });
   cell(1, 'EQ', (x, y, w, h, wx, wy) => { const mid = y + h / 2, cx = x + w * (.1 + .8 * v[3]), g = (v[4] - .5) * 2; let pv = mid;
     for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
     for (let i = 0; i < w; i++) { const yy = mid - g * (h * .4) * Math.exp(-((((x + i) - cx) / (w * .12)) ** 2)); if (i) line(x + i - 1, pv, x + i, yy, K.white); pv = yy; }
     line(cx, y, cx, y + h - 1, K.s3);
-    zone(pid, wx + 3, wy + 18, 74, ch_ - 22, 3); zone(pid, wx + 77, wy + 18, 74, ch_ - 22, 4); });
+    zone(pid, wx + 3, wy + 18, 88, ch_ - 22, 3); zone(pid, wx + 91, wy + 18, 88, ch_ - 22, 4); });
   cell(2, 'VCA DECAY', (x, y, w, h, wx, wy) => { const t = v[5] >= 1 ? 99 : .02 + v[5] * 1.2; let pv = y + 2;
     for (let i = 0; i < w; i++) { const yy = y + 2 + (h - 4) * (1 - Math.exp(-(i / w) / t * 3)); if (i) line(x + i - 1, pv, x + i, yy, K.white); pv = yy; }
     zone(pid, wx + 3, wy + 18, cw - 6, ch_ - 22, 5); });
@@ -721,59 +882,47 @@ PAGE[3] = (x0, y0, W0, H0, sel, pid) => {
 };
 // VOICE · ANLG: the Jomox-style section - noise in, analog filter (LADDER or SVF morph) with its own envelope
 PAGE[4] = (x0, y0, W0, H0, sel, pid) => {
-  const v = slots(4).map(s => s.id ? norm(s.id) : 0), cw = 154, ch_ = 57, lad = v[5] < 32 / 127;
-  const cell = (m, title, fn, wide) => { const x = x0 + (m % 2) * 158, y = y0 + ((m / 2) | 0) * 61, ww = wide ? W0 : cw; win(x, y, ww, ch_, title); lcd(x + 3, y + 17, ww - 6, ch_ - 20); fn(x + 4, y + 18, ww - 8, ch_ - 22, x, y); };
+  const v = slots(4).map(s => s.id ? norm(s.id) : 0), cw = 182, ch_ = 62, lad = v[5] < 32 / 127;
+  const cell = (m, title, fn, wide) => { const x = x0 + (m % 2) * 186, y = y0 + ((m / 2) | 0) * 66, ww = wide ? W0 : cw; win(x, y, ww, ch_, title); lcd(x + 3, y + 17, ww - 6, ch_ - 20); fn(x + 4, y + 18, ww - 8, ch_ - 22, x, y); };
   cell(0, 'NOISE · ' + shownVal(slots(4)[1].id), (x, y, w, h, wx, wy) => {
     const dens = v[0], t = .02 + v[2] * 1.5;
     for (let i = 0; i < w; i++) { const env = Math.exp(-(i / w) / t * 2), n = Math.floor((h - 2) * dens * env); for (let k = 0; k < n; k += 1 + (v[1] > .66 ? 2 : 0)) if (((i * 7 + k * 13) % 5) < 2) p(x + i, y + h - 1 - k, k === 0 ? K.white : K.m3); }
-    zone(pid, wx + 3, wy + 18, 50, ch_ - 22, 0); zone(pid, wx + 53, wy + 18, 50, ch_ - 22, 1); zone(pid, wx + 103, wy + 18, 48, ch_ - 22, 2); });
+    zone(pid, wx + 3, wy + 18, 59, ch_ - 22, 0); zone(pid, wx + 62, wy + 18, 59, ch_ - 22, 1); zone(pid, wx + 121, wy + 18, 58, ch_ - 22, 2); });
   cell(1, 'FILTER ENVELOPE', (x, y, w, h, wx, wy) => {
     const amt = (v[6] - .5) * 2, t = .02 + v[7] * 1.2, mid = y + h / 2; let pv = mid;
     for (let i = 0; i < w; i += 2) p(x + i, mid, K.m4);
     for (let i = 0; i < w; i++) { const yy = mid - amt * (h / 2 - 2) * Math.exp(-(i / w) / t * 3); if (i) line(x + i - 1, pv, x + i, yy, K.white); pv = yy; }
-    zone(pid, wx + 3, wy + 18, 74, ch_ - 22, 6); zone(pid, wx + 77, wy + 18, 74, ch_ - 22, 7); });
+    zone(pid, wx + 3, wy + 18, 88, ch_ - 22, 6); zone(pid, wx + 91, wy + 18, 88, ch_ - 22, 7); });
   cell(2, 'FILTER · ' + (lad ? 'LADDER 24 DB' : 'SVF ' + shownVal(slots(4)[5].id)), (x, y, w, h, wx, wy) => {
     const fc = x + w * (.05 + .9 * v[3]), q = v[4], m = lad ? 0 : (v[5] - 32 / 127) / (95 / 127); let pv = y + h - 1;
     for (let i = 0; i < w; i++) { const X = x + i, d = (X - fc) / (w * .1), lp = d < 0 ? 0 : d * (lad ? 2 : 1), hp = d > 0 ? 0 : -d, bp = Math.abs(d);
       const att = m < .5 ? lp + m * 2 * (bp - lp) : bp + (m - .5) * 2 * (hp - bp), yy = Math.max(y, y + 4 + Math.min(h - 6, att * (h - 8) * .5) - q * h * .45 * Math.exp(-(d * d) * 6));
       if (i) line(X - 1, pv, X, yy, K.white); pv = yy; }
     line(fc, y, fc, y + h - 1, K.s3);
-    zone(pid, wx + 3, wy + 18, 102, ch_ - 22, 3); zone(pid, wx + 105, wy + 18, 102, ch_ - 22, 4); zone(pid, wx + 207, wy + 18, W0 - 210, ch_ - 22, 5); }, true);
+    zone(pid, wx + 3, wy + 18, 121, ch_ - 22, 3); zone(pid, wx + 124, wy + 18, 121, ch_ - 22, 4); zone(pid, wx + 245, wy + 18, W0 - 248, ch_ - 22, 5); }, true);
 };
-// VOICE · TWST: one mode for the kit, the bars it plays in, and how much this voice takes part
+// VOICE · TWST: what you play, what you hear, and who takes part
 PAGE[5] = (x0, y0, W0, H0, sel, pid) => {
-  const v = S.sel + 1, on = val('tw_v' + v + '_on') > .5, m = twM(); win(x0, y0, W0, H0, 'TWIST · ' + (m ? TWNAME[TWK.indexOf(m)] : 'PICK A MODE'));
-  TWNAME.forEach((n, i) => { const k = TWK[i], x = x0 + 5 + (i % 3) * 102, y = y0 + 18 + ((i / 3) | 0) * 23, a = twOn(k); ob(x, y, 98, 20, 3, a ? MODEC() : K.white, { flat:true }); TD(n, x + 49, y + 13.5, 8.5, a ? 'white' : 'ink', 'b', 'center'); hitp(x, y, 98, 20, 'twon', { k }); });
-  TD('PLAYS IN BAR', x0 + 6, y0 + 76, 7, m ? 'ink' : 'm3', 'b');
-  for (let b = 0; b < 4; b++) { const g = m ? Math.round(val('tw_g' + m)) : 0, x = x0 + 72 + b * 32, lit = (g >> b) & 1; ob(x, y0 + 66, 28, 14, 3, lit ? MODEC() : K.white, { flat:true }); TD(String(b + 1), x + 14, y0 + 76, 8, lit ? 'white' : m ? 'ink' : 'm3', 'b', 'center'); if (running() && (seqPos >> 4) === b) rect(x + 10, y0 + 81, 8, 1, K.red); if (m) hitp(x, y0 + 66, 28, 14, 'gate', { k:m, b }); }
-  lcd(x0 + 4, y0 + 86, W0 - 8, 28); TD(vlong(S.sel) + (on ? ' TAKES PART' : ' STAYS OUT'), x0 + 9, y0 + 97, 7, on ? 'white' : 'm3', 'b');
-  zone(pid, x0 + 110, y0 + 87, 90, 26, 0); zone(pid, x0 + 204, y0 + 87, 102, 26, 1);
+  const v = S.sel + 1, on = val('tw_v' + v + '_on') > .5, m = twM(), ix = TWK.indexOf(m); win(x0, y0, W0, H0, 'TWIST · ' + (m ? TWNAME[ix] : 'OFF, PICK A MODE'));
+  lcd(x0 + 3, y0 + 17, W0 - 6, 50); TD('YOU PLAY', x0 + 8, y0 + 27, 7, 'm3', 'b'); TD('YOU HEAR', x0 + 8, y0 + 52, 7, 'white', 'b'); twArt(ix, x0 + 54, y0 + 19, W0 - 62, 46, S.t, m ? norm('tw_d' + m) : 0);
+  TWNAME.forEach((n, i) => { const k = TWK[i], x = x0 + 4 + i * 60, a = twOn(k); ob(x, y0 + 70, 58, 14, 3, a ? K.red : K.white, { flat:true }); TD(n, x + 29, y0 + 80, 7.5, a ? 'white' : 'ink', 'b', 'center'); hitp(x, y0 + 70, 60, 14, 'twon', { k }); });
+  TD('IN BAR', x0 + 5, y0 + 97, 7, m ? 'ink' : 'm3', 'b');
+  for (let b = 0; b < 4; b++) { const g = m ? Math.round(val('tw_g' + m)) : 0, x = x0 + 34 + b * 22, lit = (g >> b) & 1; ob(x, y0 + 88, 20, 12, 3, lit ? MODEC() : K.white, { flat:true }); TD(String(b + 1), x + 10, y0 + 97, 7.5, lit ? 'white' : m ? 'ink' : 'm3', 'b', 'center'); if (running() && (seqPos >> 4) === b) rect(x + 6, y0 + 101, 8, 1, K.red); if (m) hitp(x, y0 + 87, 22, 15, 'gate', { k:m, b }); }
+  { const x = x0 + 5, n = norm('tw_alle'); TD('MASTER AMOUNT', x, y0 + 114, 6.4, 'ink', 'b'); rect(x, y0 + 117, 116, 6, K.ink); rect(x + 1, y0 + 118, Math.round(114 * n), 4, K.redh); hitp(x, y0 + 105, 118, 20, 'par', { id:'tw_alle' }); }
+  lcd(x0 + 128, y0 + 88, W0 - 132, H0 - 92); TD(vlong(S.sel) + (on ? ' TAKES PART' : ' STAYS OUT'), x0 + 133, y0 + 98, 7.4, on ? 'white' : 'm3', 'b');
+  { const a = norm('tw_v' + v + '_amt'); rect(x0 + 242, y0 + 94, 116, 3, K.m5); rect(x0 + 242, y0 + 94, Math.round(116 * a), 3, K.s1); }
+  zone(pid, x0 + 131, y0 + 101, 106, 22, 0); zone(pid, x0 + 240, y0 + 91, 122, 32, 1);
 };
-// MASTER · CHAR: the moving drawings, one per character
-function charScope(i, x, y, w, h, on) {
-  const t = S.t, mid = y + h / 2, A = h / 2 - 2; let prev = null;
-  for (let k = 0; k < w; k++) {
-    const ph = k * .22 - t * 4; let s = Math.sin(ph);
-    if (i === 1) s = Math.tanh(s * 1.6) * (1 + .08 * Math.sin(t * 2)) + (hash(k, Math.floor(t * 20)) - .5) * .12;            // TAPE: soft, wobbling, hiss
-    if (i === 2) s = Math.tanh(s * 2.2) * .9;                                                                                  // CONSOLE: pushed
-    if (i === 3) s = Math.round(s * 4) / 4;                                                                                     // BIT
-    if (i === 4) s = s * .7 + Math.sin(ph - 1.6) * .25 + Math.sin(ph - 3.2) * .12;                                              // SPACE: echoes
-    if (i === 5) s = clamp(s * 3, -1, 1) * (.6 + .4 * Math.abs(Math.sin(t * 3)));                                             // RIOT: clipped, pumping
-    if (i === 6) s = Math.sin(ph) * .8 + Math.sin(ph * 3) * .15;                                                                // PURE: filter ring
-    if (i === 7) s = Math.tanh(s * 2 + .5) - Math.tanh(.5);                                                                     // IRON: asymmetric
-    if (i === 8) s = hash(k, Math.floor(t * 8)) < .1 ? (hash(k, 3) - .5) * 2 : Math.tanh(s * 3 + .6) - Math.tanh(.6);          // FAULT: crackle
-    const yy = mid - clamp(s, -1, 1) * A; if (prev !== null) line(x + k - 1, prev, x + k, yy, on ? K.white : K.m3); prev = yy;
-  }
-}
+// MASTER · CHAR: one large picture for the character, the nine of them in a list
 PAGE[12] = (x0, y0, W0, H0, sel, pid) => {
-  const modes = (D && D.masterModes) || ['CLEAN'], mc = Math.round(val('master_mode')); win(x0, y0, W0, H0, 'CHARACTER · ' + (modes[mc] || ''));
-  modes.forEach((n, i) => { const x = x0 + 4 + (i % 3) * 103, y = y0 + 17 + ((i / 3) | 0) * 33, on = mc === i;
-    lcd(x, y, 98, 19); charScope(i, x + 2, y + 1, 94, 17, on); rect(x, y + 20, 98, 10, on ? MODEC() : K.ink); TD(n, x + 49, y + 28, 7.5, 'white', 'b', 'center'); hitp(x, y, 98, 30, 'char', { i }); });
+  const modes = (D && D.masterModes) || ['CLEAN'], mc = Math.round(val('master_mode')), pw = 270; win(x0, y0, W0, H0, 'CHARACTER · ' + (modes[mc] || ''));
+  lcd(x0 + 3, y0 + 17, pw, H0 - 20); charArt(mc, x0 + 4, y0 + 18, pw - 2, H0 - 33, S.lv || 0, norm('master_drive'), S.t); TD(CHARTXT[modes[mc]] || '', x0 + 3 + pw / 2, y0 + H0 - 6, 6.8, 'white', 'b', 'center');
+  modes.forEach((n, i) => { const x = x0 + pw + 6, y = y0 + 17 + i * 12, on = mc === i, w = W0 - pw - 10; rect(x, y, w, 11, on ? K.red : K.ink); TD(n, x + 6, y + 8.4, 7.6, on ? 'white' : 'm2', 'b'); if (on) { rect(x + w - 8, y + 4, 4, 3, K.white); } hitp(x, y, w, 12, 'char', { i }); });
 };
 // MASTER · BUS: one column per knob, the level of each as a stack of lines
 PAGE[13] = (x0, y0, W0, H0, sel, pid) => {
   const sl = slots(13), mc = Math.round(val('master_mode')); win(x0, y0, W0, H0, 'MASTER BUS · ' + (((D && D.masterModes) || [])[mc] || '')); lcd(x0 + 3, y0 + 17, W0 - 6, H0 - 20);
-  sl.forEach((s, i) => { const X = x0 - 4 + i * 40, a = Math.max(X, x0 + 4), b = Math.min(X + 40, x0 + W0 - 4), n = s.id ? norm(s.id) : 0, hh = H0 - 42, off = s.label === 'VERB' && mc !== 4;
+  sl.forEach((s, i) => { const X = x0 - 4 + i * COLW, a = Math.max(X, x0 + 4), b = Math.min(X + COLW, x0 + W0 - 4), n = s.id ? norm(s.id) : 0, hh = H0 - 42, off = s.label === 'VERB' && mc !== 4;
     for (let k = 0; k < 18; k++) { const y = y0 + 22 + hh - (k + 1) * hh / 18, lit = n * 18 > k; rect(a + 6, y, b - a - 12, 2, lit ? (off ? K.m4 : K['s' + i]) : K.m5); }
     if (off) TD('SPACE', (a + b) / 2, y0 + 60, 6, 'm3', 'b', 'center'); if (i) split(X, y0 + 18, H0 - 22); zone(pid, a, y0 + 18, b - a, H0 - 22, i); });
 };
@@ -792,7 +941,7 @@ PAGE[14] = (x0, y0, W0, H0, sel, pid) => {
 };
 // MASTER · MORPH: the field, large, and the recorded move
 PAGE[15] = (x0, y0, W0, H0, sel, pid) => {
-  const lw = 196; win(x0, y0, lw, H0, 'FIELD · DRAG'); lcd(x0 + 3, y0 + 17, lw - 6, H0 - 20);
+  const lw = 236; win(x0, y0, lw, H0, 'FIELD · DRAG'); lcd(x0 + 3, y0 + 17, lw - 6, H0 - 20);
   const fx = x0 + 12, fy = y0 + 21, fw = lw - 24, fh = H0 - 28, cx = fx + fw / 2, cy = fy + fh / 2;
   for (let x = fx; x <= fx + fw; x += 2) p(x, cy, K.m5); for (let y = fy; y <= fy + fh; y += 2) p(cx, y, K.m5);
   [['A', fx + 4, fy + 8, 0], ['B', fx + fw - 4, fy + 8, 1], ['C', fx + 4, fy + fh - 1, 2], ['D', fx + fw - 4, fy + fh - 1, 3]].forEach(([n, x, y, k]) => { const tx_ = cx + S.jx * fw / 2, ty = cy + S.jy * fh / 2; if (Math.hypot(S.jx, S.jy) > .05) line(tx_, ty, x, y - 3, BANK[k]); TD(n, x, y, 8, 'm3', 'b', 'center'); });
@@ -805,8 +954,8 @@ PAGE[15] = (x0, y0, W0, H0, sel, pid) => {
 PAGE[16] = (x0, y0, W0, H0, sel, pid) => {
   win(x0, y0, W0, H0, 'OUT · LEVELS'); lcd(x0 + 3, y0 + 17, W0 - 6, H0 - 20);
   const mtr = (x, lv, c, n) => { const h = H0 - 40, top = y0 + 21; for (let k = 0; k < 16; k++) { const y = top + h - (k + 1) * h / 16, on = lv * 16 > k; rect(x, y, 14, h / 16 - 1, on ? (k > 13 ? K.red : c) : K.m5); } TD(n, x + 7, y0 + H0 - 7, 6.5, 'm3', 'b', 'center'); };
-  for (let i = 0; i < NV; i++) mtr(x0 + 10 + i * 20 + ((i / BS) | 0) * 4, Math.min(1, (LV[i] || 0) * 1.4), BANKL[(i / BS) | 0], String(i + 1));
-  const m = Math.min(1, Math.max(0, ...LV.map(x => x || 0)) * 1.4); mtr(x0 + 268, m, K.white, 'L'); mtr(x0 + 288, m * .97, K.white, 'R');
+  for (let i = 0; i < NV; i++) mtr(x0 + 10 + i * 23 + ((i / BS) | 0) * 5, Math.min(1, (LV[i] || 0) * 1.4), BANKL[(i / BS) | 0], String(i + 1));
+  const m = Math.min(1, Math.max(0, ...LV.map(x => x || 0)) * 1.4); mtr(x0 + 318, m, K.white, 'L'); mtr(x0 + 338, m * .97, K.white, 'R');
 };
 // ---- the seven families, each with its own drawing (kit keys, KITS page, loading picture, pads) -----------
 function famArt(f, x, y, w, h, t, c, d) {
@@ -825,27 +974,34 @@ const KITC = [K.brownL, K.cyanL, K.greenL, K.s4, K.white, K.redh, K.magL], KITD 
 // MASTER · KITS: one tile per family
 PAGE[17] = (x0, y0, W0, H0, sel, pid) => {
   win(x0, y0, W0, H0, 'KITS · ONE FAMILY EACH');
-  KITS.forEach((n, i) => { if (i > 7) return; const x = x0 + 4 + (i % 4) * 77, y = y0 + 17 + (i >> 2) * 50, on = kitIx === i; lcd(x, y, 73, 34); famArt(i, x + 2, y + 1, 69, 32, S.t, KITC[i % 7], KITD[i % 7]);
-    rect(x, y + 36, 73, 10, on ? K.red : K.ink); TD((i + 1) + ' ' + n, x + 36, y + 44, 7.5, 'white', 'b', 'center'); hitp(x, y, 73, 47, 'kit', { i }); });
+  KITS.forEach((n, i) => { if (i > 7) return; const x = x0 + 4 + (i % 4) * 91, y = y0 + 17 + (i >> 2) * 55, on = kitIx === i; lcd(x, y, 87, 38); famArt(i, x + 2, y + 1, 83, 36, S.t, KITC[i % 7], KITD[i % 7]);
+    rect(x, y + 40, 87, 11, on ? K.red : K.ink); TD((i + 1) + ' ' + n, x + 43, y + 48.6, 7.8, 'white', 'b', 'center'); hitp(x, y, 87, 52, 'kit', { i }); });
 };
 // loading a kit: the disc spins up on the display, the laser reads it, the name comes up
 const KITMS = 950;
 const kitP = () => { if (!S.kitFx) return 1; const q = (performance.now() - S.kitFx.t) / KITMS; if (q >= 1) { S.kitFx = null; return 1; } return q; };
 function kitScreen(x, y, w, h, q) {
-  rect(x, y, w, h, K.ink); const i = S.kitFx.i, c = KITC[i % 7], d = KITD[i % 7], cx = x + 74, cy = y + h / 2, R = h / 2 - 8, rot = q * q * 14, lr = R * (.25 + .75 * q);
+  rect(x, y, w, h, K.ink); const i = S.kitFx.i, c = KITC[i % 7], d = KITD[i % 7], cx = x + 88, cy = y + h / 2, R = h / 2 - 8, rot = q * q * 14, lr = R * (.25 + .75 * q);
   for (let Y = -R; Y <= R; Y++) for (let X = -R; X <= R; X++) { const r = Math.hypot(X, Y); if (r > R || r < R * .16) continue; const a = Math.atan2(Y, X) + rot, read = r < lr; if (r > R - 1.5) { p(cx + X, cy + Y, K.m2); continue; }
     if (r < R * .25) { sh(cx + X, cy + Y, .4, K.m3); continue; } if (Math.floor(r) % 3 === 0 && hash(Math.floor(a * 9), Math.floor(r)) < (read ? .75 : .3)) p(cx + X, cy + Y, read ? c : K.m4); else if (read) sh(cx + X, cy + Y, .16 + .14 * Math.sin(a * 2), d); }
   rect(cx + lr - 1, cy - 1, 3, 3, K.redh); line(cx + lr, cy + 2, cx + lr, y + h - 4, K.red);
-  const n = KITS[i] || '', shown = Math.ceil(n.length * Math.min(1, q * 2.2)); TD(n.slice(0, shown), x + 146, y + 52, 34, 'white', 'b'); TD('FAMILY ' + (i + 1) + ' OF ' + KITS.length, x + 147, y + 64, 7.5, 'm3', 'b');
-  famArt(i, x + 146, y + 72, w - 156, 40, S.t, c, d); rect(x + 146, y + 120, w - 156, 4, K.m5); rect(x + 146, y + 120, Math.round((w - 156) * q), 4, K.red);
+  const n = KITS[i] || '', shown = Math.ceil(n.length * Math.min(1, q * 2.2)); TD(n.slice(0, shown), x + 176, y + 52, 34, 'white', 'b'); TD('FAMILY ' + (i + 1) + ' OF ' + KITS.length, x + 177, y + 64, 7.5, 'm3', 'b');
+  famArt(i, x + 176, y + 76, w - 188, 46, S.t, c, d); rect(x + 176, y + 132, w - 188, 4, K.m5); rect(x + 176, y + 132, Math.round((w - 188) * q), 4, K.red);
 }
 function loadKit(i) { const n = KITS.length || 1; i = ((i % n) + n) % n; kitIx = i; S.kitSent = performance.now(); send({ op:'kit', k:i }); morphBase = null; S.jx = 0; S.jy = 0; S.pop = null; S.kitFx = { i, t:performance.now() }; }
 const HELP = { 0:'DRAG A COLUMN OR TURN ITS KNOB. DOUBLE CLICK = RESET', 1:'SET A FOLDER PER ROLE, RND = ONE VOICE, ALL = EVERY VOICE', 2:'CLICK THE PICTURE = NEXT EFFECT, DRAG = TURN',
-  3:'EVERY FIELD HAS THE NUMBER AND COLOUR OF ITS KNOB', 4:'NOISE IN, ANALOG FILTER, ITS OWN ENVELOPE', 5:'ONE MODE AT A TIME. CLICK IT AGAIN = OFF', 12:'CHARACTER OF THE MASTER BUS', 13:'VERB ONLY COUNTS IN SPACE',
+  3:'EVERY FIELD HAS THE NUMBER AND COLOUR OF ITS KNOB', 4:'NOISE IN, ANALOG FILTER, ITS OWN ENVELOPE', 5:'ONE MODE AT A TIME. CLICK IT AGAIN = OFF', 12:'CLICK A CHARACTER, THE DRIVE KNOB PUSHES THE KIT INTO IT', 13:'VERB ONLY COUNTS IN SPACE',
   14:'CLICK A VOICE, THEN ANOTHER = CABLE. LABEL = TYPE', 15:'CORNERS = VARIATIONS, CENTRE = THE SOUND', 16:'LEVEL PER VOICE AND THE MASTER', 17:'CLICK = LOAD. ALSO: LEFT AND RIGHT ARROW KEYS' };
-function helpFor(pid) { if (S.help && performance.now() - S.help.t < 2600) return S.help.s; const h = S.hot, s = h && slots(h.pid)[h.i]; if (s && s.id) return (h.i + 1) + ' ' + nameLong(s.id) + ': ' + shownVal(s.id) + (choices(s.id) ? '   CLICK = NEXT' : '   DRAG, DOUBLE CLICK = RESET'); return HELP[pid] || ''; }
+// two lines: what is under the mouse with its value, and what it does in plain words
+function helpFor(pid) {
+  const id = S.tipId || (drag && drag.t === 'par' ? drag.id : null);
+  if (id && RG[id]) { const s = S.hot && slots(S.hot.pid)[S.hot.i], n = s && s.id === id ? (S.hot.i + 1) + ' ' : ''; return [n + nameLong(id) + '  ' + shownVal(id) + (choices(id) ? '     CLICK = NEXT' : '     DRAG, DOUBLE CLICK = RESET'), explain(id)]; }
+  if (S.tip) return S.tip;
+  if (S.help && performance.now() - S.help.t < 2600) return [S.help.s, S.help.d || ''];
+  return [HELP[pid] || '', pid === 12 ? 'KEYS 1 TO 6 = PAGES, 7 = BACK TO THE PAD' : pid === 5 ? (twM() ? TWTEXT[TWK.indexOf(twM())] : 'TWIST CHANGES WHAT YOU PLAY WHILE IT RUNS, ONE MODE AT A TIME') : S.mode === 2 ? 'KEYS 1 TO 6 = PAGES, 7 = BACK TO THE PAD' : 'KEYS 1 TO 6 = PAGES, 7 = MASTER, ARROWS = KIT'];
+}
 
-// ---- one display (320 x 150): header in the mode colour, the page, help line, pop-up -----------------
+// ---- one display (376 x 170): header in the mode colour, the page, two lines of help -----------------
 function screen(sx, sy, pid) {
   const mode = (pid / 6) | 0, k = pid % 6, sel = S.ti[pid], sw = SGW, sh_ = SGH, mc = MODEC(); GLOB = mode === 2;
   for (let y = 0; y < sh_; y++) for (let x = 0; x < sw; x++) p(sx + x, sy + y, ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? (GLOB ? K.m5 : K.dot) : (GLOB ? K.ink : K.desk));
@@ -853,9 +1009,9 @@ function screen(sx, sy, pid) {
   const who = mode === 0 ? String(S.sel + 1).padStart(2, '0') + ' ' + vlong(S.sel) : MODES[mode];
   TD(who, sx + 8, sy + 11, 10, 'white', 'b'); TD(PG[mode][k], sx + 8 + who.length * 7.2 + 10, sy + 11, 9, 'white', 'i');
   TD('KIT ' + (KITS[kitIx] || ''), sx + sw - 8, sy + 11, 8.5, 'white', 'b', 'right');
-  PAGE[pid](sx + 4, sy + 16, sw - 8, 118, sel, pid);
-  rect(sx, sy + 136, sw, 14, K.ink);
-  TD(S.tip ? S.tip : helpFor(pid, sel), sx + 6, sy + 146, 7.2, S.tip ? 'redh' : 'm2', 'b');
+  PAGE[pid](sx + 4, sy + 16, sw - 8, 128, sel, pid);
+  rect(sx, sy + 146, sw, 24, K.ink);
+  { const [a, b] = helpFor(pid); TD(a, sx + 8, sy + 155, 7.2, 'white', 'b'); TD(b, sx + 8, sy + 165, 7.2, 'aoL', 'b'); }
   for (let j = 0; j < 7; j++) for (let i = 0; i < 7; i++) if (i + j < 6) { p(sx + i, sy + j, K.ink); p(sx + sw - 1 - i, sy + j, K.ink); p(sx + i, sy + sh_ - 1 - j, K.ink); p(sx + sw - 1 - i, sy + sh_ - 1 - j, K.ink); }
   const q = kitP(); if (S.kitFx) { S.hits = S.hits.filter(h => h.x + h.w <= sx || h.x >= sx + sw || h.y + h.h <= sy || h.y >= sy + sh_); const n0 = DYN.findIndex(e => e.y >= sy && e.y < sy + sh_ && e.x >= sx && e.x <= sx + sw); if (n0 >= 0) for (let k = DYN.length - 1; k >= n0; k--) { const e = DYN[k]; if (e.y >= sy && e.y < sy + sh_ && e.x >= sx && e.x <= sx + sw) DYN.splice(k, 1); } kitScreen(sx, sy, sw, sh_, q); }
 }
@@ -882,12 +1038,12 @@ function kitRail(x, y, w, h) {
 // ---- the eight knobs under the display: a bar above each, nothing else -------------------------------------------
 function knobRow(x0, y, pid, knobs) {
   const sl = slots(pid); S.rowPid = pid;
-  for (let i = 0; i < 8; i++) { const s = sl[i], x = x0 + i * 40, cx = x + 20, on = s && s.id, n = on ? norm(s.id) : 0, hot = isHot(pid, i), c = K['s' + i];
-    rect(x + 2, y, 36, 6, K.ink); rect(x + 3, y + 1, 34, 4, K.m5);
-    if (on) { if (bipolar(s.id)) { const m = x + 20, e = Math.round(x + 3 + 34 * n); rect(Math.min(m, e), y + 1, Math.max(1, Math.abs(e - m)), 4, c); rect(m, y, 1, 6, K.white); } else rect(x + 3, y + 1, Math.round(34 * n), 4, c); }
-    if (knobs) { pknob2(cx, y + 16, 8, n, hot); if (!on) for (let Y = -9; Y <= 9; Y++) for (let X = -9; X <= 9; X++) sh(cx + X, y + 16 + Y, .5, K.m3);
-      if (hot) circ(cx, y + 16, 10, c); if (on) TD(s.label.slice(0, 7), cx, y + 34, 6.4, 'eng', 'b', 'center'); if (on) hitp(x, y - 2, 40, 38, 'par', { id:s.id, pid, i }); }
-    else { if (on) { TD(s.label.slice(0, 7), cx, y + 13, 6.2, hot ? 'white' : 'm1', 'b', 'center'); hitp(x, y - 2, 40, 18, 'par', { id:s.id, pid, i }); } } }
+  for (let i = 0; i < 8; i++) { const s = sl[i], x = x0 + i * COLW, cx = x + 23, on = s && s.id, n = on ? norm(s.id) : 0, hot = isHot(pid, i), c = K['s' + i], bw = COLW - 6;
+    rect(x + 2, y, bw + 2, 6, K.ink); rect(x + 3, y + 1, bw, 4, K.m5);
+    if (on) { if (bipolar(s.id)) { const m = x + 3 + (bw >> 1), e = Math.round(x + 3 + bw * n); rect(Math.min(m, e), y + 1, Math.max(1, Math.abs(e - m)), 4, c); rect(m, y, 1, 6, K.white); } else rect(x + 3, y + 1, Math.round(bw * n), 4, c); }
+    if (knobs) { pknob2(cx, y + 17, 8, n, hot); if (!on) for (let Y = -9; Y <= 9; Y++) for (let X = -9; X <= 9; X++) sh(cx + X, y + 17 + Y, .5, K.m3);
+      if (hot) circ(cx, y + 17, 10, c); if (on) TD(s.label.slice(0, 8), cx, y + 36, 6.8, 'eng', 'b', 'center'); if (on) hitp(x, y - 2, COLW, 40, 'par', { id:s.id, pid, i }); }
+    else { if (on) { TD(s.label.slice(0, 8), cx, y + 13, 6.4, hot ? 'white' : 'm1', 'b', 'center'); hitp(x, y - 2, COLW, 18, 'par', { id:s.id, pid, i }); } } }
 }
 // ---- mini displays over the pads: ART (an animated drawing per machine), TXT, FIRE ---------------------
 function machArt(i, x, y, w, h) {
@@ -916,7 +1072,10 @@ function machArt(i, x, y, w, h) {
 function miniDisp(i, x, y, w, h) {
   const b = (i / BS) | 0; rect(x, y, w, h, K.lcd);
   if (S.kitFx) { const q = kitP() * 1.5 - i * .06; if (q < .45) { for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) if (hash(X + i * 7, Y + Math.floor(S.t * 20)) < .28) p(x + X, y + Y, q < .1 ? K.m4 : KITD[kitIx % 7]); return; } }
-  if (S.miniMode === 0) machArt(i, x, y, w, h);
+  if (dropped(i)) { for (let Y = 0; Y < h; Y++) for (let X = 0; X < w; X++) if ((X + Y) % 6 < 2) p(x + X, y + Y, K.m5); rect(x + 2, y + h / 2 - 5, w - 4, 10, K.red); TD('MUTED', x + w / 2, y + h / 2 + 2.6, 6.8, 'white', 'b', 'center'); return; }
+  if (S.miniMode === 0) { const fam = famOf(i), f = S.flash[i], pk = fam === 4 && D.samples && D.samples[i] && D.samples[i].peaks;
+    if (pk && pk.length) for (let k = 0; k < w - 2; k += 2) { const a = pk[Math.floor(k / (w - 2) * pk.length)] * (h / 2 - 1); line(x + 1 + k, y + h / 2 - a, x + 1 + k, y + h / 2 + a, K.m5); }
+    if (fam === 7) machArt(i, x, y, w, h); else roleArt(i % 12, fam, x, y, w, h, f, S.t + i, f > .5 ? K.white : BANKL[b], BANK[b]); }
   else if (S.miniMode === 1) {
     const ctx = S.mode === 2 ? links().filter(l => l.a === i || l.b === i).length + ' CBL' : mInfo(i).name.slice(0, 5);
     TD(vshort(i), x + w / 2, y + h / 2, 7, S.flash[i] > .5 ? 'redh' : 'white', 'b', 'center'); TD(ctx, x + w / 2, y + h - 3, 6, 'm3', 'b', 'center');
@@ -932,48 +1091,58 @@ function hitV(v) {
 function stepSparks() { const mv = f => { f.x += f.vx; f.y += f.vy; f.vy -= .008; f.life -= .07; }; S.mf.forEach((a, i) => { a.forEach(mv); S.mf[i] = a.filter(f => f.life > 0 && f.y >= 0); }); }
 // ---- the device ---------------------------------------------------------------------------------------
 function topFrame(x, y, w, h) { ob(x - 2, y - 2, w + 4, h + 4, 3, K.m3, { flat:true, out:K.ink }); }
-const twEff = k => S.kt === 1 ? clamp(norm('tw_d' + k) * val('tw_alle'), 0, 1) : norm('tw_d' + k);
+// a key with the number of its key on the computer keyboard in a small cap; it flashes when it is pressed there
+function pageKey(x, y, w, h, n, act, label, col, size) {
+  const fl = S.kpress && S.kpress.i === n && performance.now() - S.kpress.t < 180; tkey(x, y + (fl ? 1 : 0), w, h, act, '', fl ? K.redh : col, size);
+  const Y = y + (fl ? 1 : 0), cy = Y + Math.round((h - 11) / 2); ob(x + 4, cy, 10, 11, 2, K.white, { flat:true, out:K.ink }); rect(x + 5, cy + 9, 8, 1, K.m3); TD(String(n + 1), x + 9, cy + 8, 7.4, 'ink', 'b', 'center'); TD(label, x + 15 + (w - 17) / 2, Y + h / 2 + size * .36, size, act ? 'engw' : 'eng', 'b', 'center');
+}
 function drawDynamic() {
   if (S.soft) { drawSoft(); return; }
   buf.set(sbuf); cur = buf; DYN.length = 0; S.hits.length = 0;
   const kq = kitP(), t = S.t, v = S.sel, mi = mInfo(v), mc = MODEC();
-  disc(320, CT + 40, 128, S.kitFx ? Math.sin(kq * Math.PI / 2) * 12 : running() ? t * 1.2 : 0, CT - 27);
+  disc(320, CT + 60, 128, S.kitFx ? Math.sin(kq * Math.PI / 2) * 12 : running() ? t * 1.2 : 0, CT - 27);
   topFrame(150, CT - 23, 340, 17); kitRail(150, CT - 23, 340, 17);
   [[118, -1], [502, 1]].forEach(([x, d]) => { for (let k = 0; k < 4; k++) rect(x + 11 + d * (2 - k), CT - 18 - k + 0, 1, 1 + 2 * k, K.white); hitp(x - 4, CT - 26, 30, 20, 'kitstep', { d }); });
   TD((String(kitIx + 1).padStart(2, '0') + ' ' + (KITS[kitIx] || 'DVD.DRUM')).slice(0, S.kitFx ? Math.ceil(kq * 14) : 40), 400, CT + 25, 12, 'white', 'm'); if (KITS.length) famArt(kitIx, 484, CT + 12, 78, 16, t, KITC[kitIx % 7], KITD[kitIx % 7]); hitp(392, CT + 10, 176, 20, 'kitpage');
   rect(581, CT + 16, 9, 9, Math.max(...S.flash) > .5 ? K.redh : K.m5);
-  // TWIST faders: depth (in TWIST mode of the big knob: depth x ALL); the name lights when the mode is on
-  for (let i = 0; i < 6; i++) { const k = TWK[i], cx = LP.x + 14 + i * 17, on = twOn(k);
-    pcap(cx, PT + 25 + (1 - twEff(k)) * 40, on || S.kt === 1, 14);
-    if (on) rect(cx - 7, PT + 85, 14, 2, K.red); hitp(cx - 8, PT + 73, 17, 16, 'twon', { k }); hitp(cx - 8, PT + 16, 17, 57, 'par', { id:'tw_d' + k, vert:40 }); }
-  // big knob
-  const Kn = S.K, fs = focusSlot(), kv = S.kt === 0 ? norm('master_drive') : S.kt === 1 ? norm('tw_alle') : (fs ? norm(fs.id) : 0);
-  pknob2(S.kcx, S.kcy, 25, kv, false); const kid = S.kt === 0 ? 'master_drive' : S.kt === 1 ? 'tw_alle' : fs ? fs.id : null;
-  // the little window over the big knob: what it turns right now, how far
-  { const x = S.kcx - 33, y = PT + 98, sc = S.kt === 2 && fs ? K['s' + S.ti[S.focus]] : K.redh; ob(x - 1, y - 1, 68, 17, 3, K.lcd, { flat:true, out:K.m3 }); if (kid) { const vt = shownVal(kid), nm = S.kt === 0 ? 'DRIVE' : nameLong(kid); TD(nm.slice(0, 13 - vt.length), x + 4, y + 7.8, 6.6, 'white', 'b'); TD(vt, x + 62, y + 7.8, 6.6, S.kt === 2 ? 's' + S.ti[S.focus] : 'redh', 'b', 'right'); } else TD('PICK A FIELD', S.kcx, y + 7.8, 6.4, 'white', 'b', 'center'); rect(x + 4, y + 10, 58, 3, K.m5); rect(x + 4, y + 10, Math.round(58 * kv), 3, sc); }
-  if (kid) hitp(S.kcx - 36, PT + 96, 72, 90, 'par', { id:kid, big:true });
-  ['DRIVE', 'TWIST', 'EDIT'].forEach((n, i) => { const x = LP.x + 4 + i * 35, y = PT + 200; tkey(x, y, 33, 15, S.kt === i, n, mc, 6.6); hitp(x, y, 33, 15, 'kt', { i }); });
-  TD('PICK WHAT IT TURNS', LP.x + LP.w / 2, PT + 226, 6.4, 'eng', 'b', 'center');
+  // TWIST: the window shows what the mode does to a plain beat, the bar how deep it goes
+  const tm = TWK.indexOf(twM()), LX = LP.x + 5;
+  twArt(tm, LX + 2, PT + 20, 70, 24, t, tm < 0 ? 0 : norm('tw_d' + TWK[tm]));
+  TD(tm < 0 ? 'TWIST IS OFF' : TWSHORT[tm], LP.x + LP.w / 2, PT + 55, 6.6, 'eng', 'b', 'center');
+  for (let i = 0; i < 6; i++) { const [x, y] = twKeyAt(i); tkey(x, y, 35, 11, tm === i, TWNAME[i], K.red, 5.7); hitp(x - 1, y - 1, 37, 14, 'twon', { k:TWK[i] }); }
+  { const x = LX, y = PT + 103, id = tm < 0 ? null : 'tw_d' + TWK[tm]; rect(x, y, 74, 6, K.ink); rect(x + 1, y + 1, 72, 4, K.m5); if (id) { rect(x + 1, y + 1, Math.round(72 * norm(id)), 4, K.redh); hitp(x, y - 2, 74, 10, 'par', { id }); } }
+  // the big knob: its window says what it turns right now, how far
+  const fs = focusSlot(), kid = S.kt === 0 ? 'master_drive' : S.kt === 1 ? (tm < 0 ? null : 'tw_d' + TWK[tm]) : fs ? fs.id : null, kv = kid ? norm(kid) : 0, ks = S.kt === 2 && fs ? 's' + S.ti[S.focus] : 'redh';
+  { const x = LX, y = PT + 117; ob(x, y, 74, 15, 3, K.lcd, { flat:true, out:K.m3 });
+    if (kid) { const vt = shownVal(kid), nm = S.kt === 0 ? 'DRIVE' : nameLong(kid); TD(nm.slice(0, 13 - vt.length), x + 4, y + 8, 6.8, 'white', 'b'); TD(vt, x + 70, y + 8, 6.8, ks, 'b', 'right'); rect(x + 4, y + 10, 66, 3, K.m5); rect(x + 4, y + 10, Math.round(66 * kv), 3, K[ks]); }
+    else TD(S.kt === 1 ? 'PICK A MODE' : 'PICK A FIELD', x + 37, y + 10, 6.6, 'white', 'b', 'center'); }
+  pknob2(S.kcx, S.kcy, 19, kv, false); if (kid) hitp(S.kcx - 28, PT + 117, 56, 70, 'par', { id:kid, big:true });
+  ['DRIVE', 'TWIST', 'EDIT'].forEach((n, i) => { const x = LX + i * 25, y = PT + 191; tkey(x, y, 24, 11, S.kt === i, n, mc, 5.8); hitp(x - 1, y - 2, 26, 15, 'kt', { i }); });
+  // LIFE and DNA: the player and the machine
+  ['life', 'dna'].forEach((id, i) => { const cx = LP.x + 24 + i * 36, n = norm(id); rect(cx - 14, PT + 211, 28, 4, K.ink); rect(cx - 13, PT + 212, Math.round(26 * n), 2, i ? K.cyanL : K.aoL); pknob2(cx, PT + 229, 9, n, false); hitp(cx - 16, PT + 210, 32, 42, 'par', { id }); });
   // joystick, its corners and the recorder
   const J = S.J, jx = S.jx * 8, jy = S.jy * 8;
-  for (let y = -22; y <= 22; y++) for (let x = -22; x <= 22; x++) if (Math.hypot(x, y) <= 22) sh(J.cx + jx * .5 + x + 4, J.cy + jy * .5 + y + 5, .75, K.ink);
-  ball(J.cx + jx, J.cy + jy, 21);
+  for (let y = -17; y <= 17; y++) for (let x = -17; x <= 17; x++) if (Math.hypot(x, y) <= 17) sh(J.cx + jx * .5 + x + 3, J.cy + jy * .5 + y + 4, .75, K.ink);
+  ball(J.cx + jx, J.cy + jy, 16);
   { const ax = (1 + S.jx) / 2, ay = (1 + S.jy) / 2, wts = [(1 - ax) * (1 - ay), ax * (1 - ay), (1 - ax) * ay, ax * ay], d = Math.min(1, Math.hypot(S.jx, S.jy));
-    S.JL.forEach((l, i) => { const lit = wts[i] * d; rect(l.x + (i % 2 ? -10 : 6), l.y - 2, 4, 4, lit > .25 ? K.redh : lit > .05 ? K.red : K.m5); }); }
-  const R = S.rec; [['REC', R.armed || R.on], ['PLAY', R.play], [R.bars + (R.bars > 1 ? ' BARS' : ' BAR'), false]].forEach(([n, on], i) => { const x = RP.x + 4 + i * 35, y = PT + 200; tkey(x, y, 33, 15, on, n, i === 0 ? K.red : mc, 6.6); hitp(x, y, 33, 15, ['rec', 'rplay', 'rbars'][i]); });
-  TD(R.on ? 'RECORDING ' + (Math.floor(R.at / 16) + 1) + '/' + R.bars : R.armed ? 'REC: NEXT BAR' : R.play ? 'PLAYING ' + R.bars + ' BAR LOOP' : R.data.length ? 'MOVE READY' : 'MOVE THE STICK, REC', RP.x + RP.w / 2, PT + 226, 6.4, 'eng', 'b', 'center');
+    S.JL.forEach((l, i) => { const lit = wts[i] * d; rect(l.x - 2 + (i % 2 ? 5 : -5), l.y + (i < 2 ? 6 : -9), 4, 3, lit > .25 ? K.redh : lit > .05 ? K.red : K.m5); }); }
+  // the recorded move as a line, the head runs along it
+  const R = S.rec; { const x = RP.x + 7, y = PT + 173, w = 70, h = 32, cx = x + w / 2, cy = y + h / 2 + 1; for (let k = x + 1; k < x + w; k += 3) p(k, cy, K.m5); for (let k = y + 1; k < y + h; k += 3) p(cx, k, K.m5);
+    let pv = null; R.data.forEach(([a, b]) => { const q = [cx + a * (w / 2 - 3), cy + b * (h / 2 - 2)]; if (pv) line(pv[0], pv[1], q[0], q[1], R.play ? BANKL[(v / BS) | 0] : K.m3); pv = q; }); rect(cx + S.jx * (w / 2 - 3) - 1, cy + S.jy * (h / 2 - 2) - 1, 3, 3, K.redh);
+    TD(R.on ? 'REC ' + (Math.floor(R.at / 16) + 1) + ' OF ' + R.bars : R.armed ? 'FROM NEXT BAR' : R.play ? 'LOOP ' + R.bars + ' BARS' : R.data.length ? 'MOVE READY' : 'NO MOVE YET', cx, PT + 212, 6, R.on || R.armed ? 'redh' : 'm2', 'b', 'center'); }
+  [['REC', R.armed || R.on], ['PLAY', R.play], [R.bars + ' BAR', false]].forEach(([n, on], i) => { const x = RP.x + 5 + i * 25, y = PT + 222; tkey(x, y, 24, 11, on, n, i === 0 ? K.red : mc, 5.8); hitp(x - 1, y - 2, 26, 15, ['rec', 'rplay', 'rbars'][i]); });
   // value display + voice knobs
-  TD(popOn(1500) ? (S.pop.label.length > 9 ? S.pop.label.split(' ').pop() : S.pop.label) + ' ' + S.pop.value : vlong(v), RP.x + RP.w / 2, PT + 30, 9, 'redh', 'm', 'center');
+  TD(popOn(1500) ? (S.pop.label.length > 8 ? S.pop.label.split(' ').pop() : S.pop.label).slice(0, 8) + ' ' + S.pop.value : vlong(v), RP.x + RP.w / 2, PT + 30, 8.6, 'redh', 'm', 'center');
   const smallIds = [mi.pitch >= 0 ? vid(v, 'syn' + (mi.pitch + 1)) : null, mi.decay >= 0 ? vid(v, 'syn' + (mi.decay + 1)) : null, vid(v, 'vol')];
-  for (let i = 0; i < 3; i++) { const cx = RP.x + 22 + i * 34, id = smallIds[i], n = id ? norm(id) : 0; pknob2(cx, PT + 54, 10, n, false); rect(cx - 14, PT + 36, 28, 4, K.ink); rect(cx - 13, PT + 37, Math.round(26 * n), 2, K.redh); if (id) hitp(cx - 16, PT + 35, 33, 42, 'par', { id }); }
+  for (let i = 0; i < 3; i++) { const cx = RP.x + 16 + i * 26, id = smallIds[i], n = id ? norm(id) : 0; pknob2(cx, PT + 54, 8, n, false); rect(cx - 12, PT + 37, 24, 4, K.ink); rect(cx - 11, PT + 38, Math.round(22 * n), 2, K.redh); if (id) hitp(cx - 13, PT + 36, 26, 41, 'par', { id }); }
   // display with a frame in the mode colour
   const pid = S.mode * 6 + S.pg[S.mode]; S.focus = rowPid(pid);
   rect(SGX - 3, PT + 11, SGW + 6, 2, mc); rect(SGX - 3, PT + 14 + SGH + 1, SGW + 6, 2, mc); rect(SGX - 3, PT + 11, 2, SGH + 6, mc); rect(SGX + SGW + 1, PT + 11, 2, SGH + 6, mc);
   screen(SGX, PT + 14, pid);
-  knobRow(SGX, PT + 171, S.focus, true);
-  // page keys, and the way over to the master
-  for (let i = 0; i < 6; i++) { const x = SGX + i * 42; tkey(x, PT + 210, 39, 17, S.pg[S.mode] === i, PG[S.mode][i], mc, 7); hitp(x - 1, PT + 208, 42, 21, 'page', { i }); }
-  tkey(SGX + 256, PT + 210, 64, 17, S.mode === 2, S.mode === 2 ? 'TO VOICE' : 'MASTER', K.red, 7.4); hitp(SGX + 254, PT + 208, 68, 21, 'mode', { i:S.mode === 2 ? 0 : 2 });
+  knobRow(SGX, PT + 192, S.focus, true);
+  // page keys 1 to 6, and 7 = the way over to the master
+  for (let i = 0; i < 6; i++) { const x = SGX + i * COLW; pageKey(x, PT + 233, COLW - 3, 17, i, S.pg[S.mode] === i, PG[S.mode][i], mc, 7.4); hitp(x - 1, PT + 231, COLW, 21, 'page', { i }); }
+  pageKey(SGX + 6 * COLW, PT + 233, 2 * COLW - 2, 17, 6, S.mode === 2, S.mode === 2 ? 'BACK TO PAD' : 'MASTER', K.red, 7.4); hitp(SGX + 6 * COLW - 1, PT + 231, 2 * COLW, 21, 'mode', { i:S.mode === 2 ? 0 : 2 });
   // pads: mini display, pad with the voice name engraved
   for (let i = 0; i < NV; i++) {
     const b = (i / BS) | 0, x = col(i), sel = S.sel === i, hit = S.flash[i] > .5;
@@ -994,22 +1163,23 @@ function drawSoft() {
   cur = buf; DYN.length = 0; S.hits.length = 0; HOV.length = 0;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) buf[y * W + x] = ((x - 2) % 4 === 0 && (y - 2) % 4 === 0) ? K.dot : K.desk;
   const mc = MODEC(), MCOL = [BANK[(S.sel / BS) | 0], K.ab, K.red];
-  [0, 2].forEach((i, j) => { const x = 6 + j * 100; tkey(x, 6, 96, 16, S.mode === i, MODES[i], MCOL[i], 8); hitp(x, 4, 98, 20, 'mode', { i }); });
-  for (let i = 0; i < 6; i++) { const x = 210 + i * 34; tkey(x, 6, 32, 16, S.pg[S.mode] === i, PG[S.mode][i], mc, 6.8); hitp(x, 6, 32, 16, 'page', { i }); }
+  [0, 2].forEach((i, j) => { const x = 6 + j * 100; tkey(x, 6, 96, 16, S.mode === i, MODES[i] + (S.mode === i ? '' : '  (7)'), MCOL[i], 8); hitp(x, 4, 98, 20, 'mode', { i }); });
+  for (let i = 0; i < 6; i++) { const x = 206 + i * 44; pageKey(x, 6, 42, 16, i, S.pg[S.mode] === i, PG[S.mode][i], mc, 6.6); hitp(x, 6, 43, 16, 'page', { i }); }
   const pid = S.mode * 6 + S.pg[S.mode]; S.focus = rowPid(pid);
   rect(47, 27, SGW + 6, SGH + 6, mc); screen(50, 30, pid);
-  knobRow(50, 187, S.focus, false);
-  for (let i = 0; i < NV; i++) { const b = (i / BS) | 0, x = 8 + i * 34 + b * 2, sel = S.sel === i, hit = S.flash[i] > .5;
-    rect(x - 1, 205, 32, 22, K.m4); miniDisp(i, x, 206, 30, 20);
-    ob(x, 229, 30, 20, 3, hit ? K.red : sel ? BANK[b] : K.m2, { thick:!sel, hi:hit ? K.redh : K.white }); TD(vshort(i).slice(0, 5), x + 15, 242, 6.2, sel || hit ? 'engw' : 'eng', 'b', 'center'); hitp(x, 229, 30, 20, 'pad', { i }); }
+  knobRow(50, 207, S.focus, false);
+  for (let i = 0; i < NV; i++) { const b = (i / BS) | 0, x = 9 + i * 38 + b * 3, sel = S.sel === i, hit = S.flash[i] > .5;
+    rect(x - 1, 224, 36, 24, K.m4); miniDisp(i, x, 225, 34, 22);
+    ob(x, 250, 34, 20, 3, hit ? K.red : sel ? BANK[b] : K.m2, { thick:!sel, hi:hit ? K.redh : K.white }); TD(vshort(i).slice(0, 5), x + 17, 263, 6.6, sel || hit ? 'engw' : 'eng', 'b', 'center'); hitp(x, 250, 34, 20, 'pad', { i }); }
   [['DEVICE', 'softm', false], [['ART', 'TEXT', 'FIRE'][S.miniMode], 'minim', false], ['KIT >', 'kitstep', false]].forEach(([n, t, on], k) => { const y = 30 + k * 22; tkey(6, y, 38, 18, on, n, mc, 6.8); hitp(6, y, 38, 18, t, { d:1 }); });
-  KITS.forEach((n, i) => { const y = 28 + i * 21; tkey(377, y, 38, 17, kitIx === i, n, K.red, 6.6); hitp(376, y - 2, 42, 21, 'kit', { i }); });
+  ['life', 'dna'].forEach((id, i) => { const cx = 25, y = 104 + i * 46, n = norm(id); rect(cx - 15, y, 30, 5, K.ink); rect(cx - 14, y + 1, Math.round(28 * n), 3, i ? K.cyanL : K.aoL); pknob2(cx, y + 18, 9, n, false); TD(id.toUpperCase(), cx, y + 37, 7, 'white', 'b', 'center'); hitp(cx - 18, y - 2, 36, 42, 'par', { id }); });
+  KITS.forEach((n, i) => { const y = 28 + i * 21; tkey(433, y, 38, 17, kitIx === i, n, K.red, 6.6); hitp(432, y - 2, 42, 21, 'kit', { i }); });
   flagPop();
   pc.putImageData(img, 0, 0);
   tc.clearRect(0, 0, tx.width, tx.height); flushText(DYN); flushPop();
 }
 function build() {
-  if (S.soft) { W = 420; H = 256; } else { CT = 92; H = CT + 414; W = 640; }
+  if (S.soft) { W = 476; H = 276; } else { CT = 72; H = CT + 434; W = 640; }
   px.width = W; px.height = H;
   img = pc.createImageData(W, H); buf = new Uint32Array(img.data.buffer); sbuf = new Uint32Array(W * H);
   if (!S.soft) drawStatic(); fit(); ready = true;
@@ -1092,18 +1262,19 @@ function patchNode(i) {
 px.addEventListener('pointerdown', e => {
   if (e.button !== 0) return; e.preventDefault(); endDrag();
   const [x, y] = lp(e); try { px.setPointerCapture(e.pointerId); } catch (err) {}
-  const J = S.J; if (!S.soft && J && Math.hypot(x - J.cx, y - J.cy) < 38) { drag = { t:'joy' }; if (Math.hypot(S.jx, S.jy) < .05) morphBase = null; mv(x, y, e); return; }
+  const J = S.J; if (!S.soft && J && Math.hypot(x - J.cx, y - J.cy) < 30) { drag = { t:'joy' }; if (Math.hypot(S.jx, S.jy) < .05) morphBase = null; mv(x, y, e); return; }
   const h = hitAt(x, y); if (h) tap(h, x, y, e); wake();
 });
 px.addEventListener('pointermove', e => {
   if (drag && e.buttons === 0) endDrag(); // the button was let go outside the window
   const [x, y] = lp(e); wake(); if (drag) { mv(x, y, e); return; }
-  const h = hitAt(x, y); let tip = null, joy = !S.soft && S.J && Math.hypot(x - S.J.cx, y - S.J.cy) < 38;
-  S.hot = h && h.t === 'par' && h.pid !== undefined ? { pid:h.pid, i:h.i } : null;
-  if (!S.soft && !S.hot) for (const o of HOV) if (inside(o, x, y, 0) && o.id !== 'scr') { if (/^v\d+$/.test(o.id)) tip = 'VOICE ' + (+o.id.slice(1) + 1) + ' ' + vlong(+o.id.slice(1)) + ': CLICK = PLAY, DROP A FILE = SAMPLE'; else if (TIP[o.id]) tip = TIP[o.id][1]; break; }
+  const h = hitAt(x, y); let tip = null, joy = !S.soft && S.J && Math.hypot(x - S.J.cx, y - S.J.cy) < 30;
+  S.tipId = h && h.t === 'par' ? h.id : null; S.hot = h && h.t === 'par' && h.pid !== undefined ? { pid:h.pid, i:h.i } : null;
+  if (!S.soft && !S.tipId) for (const o of HOV) if (inside(o, x, y, 0) && o.id !== 'scr') { if (/^v\d+$/.test(o.id)) { const n = +o.id.slice(1); tip = ['PAD ' + (n + 1) + ' ' + vlong(n) + '     ' + mInfo(n).name, dropped(n) ? 'MUTED RIGHT NOW: TWIST DROP TAKES IT OUT' : 'CLICK = PLAY AND EDIT, DROP A FILE = SAMPLE']; } else if (TIP[o.id]) tip = TIP[o.id]; break; }
+  if (!S.hot && !tip && h && (h.t === 'char' || h.t === 'twon')) { const n = h.t === 'char' ? D.masterModes[h.i] : TWNAME[TWK.indexOf(h.k)]; tip = [n + (h.t === 'char' ? '     CLICK = USE IT' : twOn(h.k) ? '     CLICK = OFF' : '     CLICK = ON'), h.t === 'char' ? CHARTXT[n] : TWTEXT[TWK.indexOf(h.k)]]; }
   S.tip = tip; px.style.cursor = h && h.t === 'par' ? (h.vert ? 'ns-resize' : 'grab') : h ? 'pointer' : joy ? 'move' : 'default';
 });
-px.addEventListener('pointerleave', () => { if (!drag) { S.tip = null; S.hot = null; } });
+px.addEventListener('pointerleave', () => { if (!drag) { S.tip = null; S.hot = null; S.tipId = null; } });
 for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) px.addEventListener(n, () => { endDrag(); wake(); });
 window.addEventListener('blur', endDrag);
 px.addEventListener('contextmenu', e => e.preventDefault());
@@ -1116,10 +1287,16 @@ px.addEventListener('wheel', e => {
   gBegin(h.id); if (c) { PV[h.id] = c[clamp(choiceIx(h.id) + dir, 0, c.length - 1)][1]; send({ op:'set', id:h.id, v:PV[h.id] }); } else setN(h.id, norm(h.id) + dir * Math.max(e.shiftKey ? 0 : .012, stepped(h.id) ? 1 / (g.max - g.min) : .003));
   S.wheel = 0; popPar(h.id, anchor(h)); clearTimeout(wheelT); wheelT = setTimeout(() => { if (!drag) gEnd(); }, 250); wake();
 }, { passive:false });
-document.addEventListener('keydown', e => { if (e.metaKey || e.ctrlKey || e.altKey) return; if (e.key >= '1' && e.key <= '6') S.pg[S.mode] = +e.key - 1; else if (e.key === 'q') S.mode = 0; else if (e.key === 'e') S.mode = 2; else if (e.key === 'ArrowLeft') loadKit(kitIx - 1); else if (e.key === 'ArrowRight') loadKit(kitIx + 1); });
+// keys 1 to 6 = the pages, 7 = MASTER and back, left / right = kits
+document.addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return; const n = /^(Digit|Numpad)([1-7])$/.test(e.code) ? +e.code.slice(-1) : e.key >= '1' && e.key <= '7' ? +e.key : 0;
+  if (n) { if (!e.repeat) { if (n < 7) S.pg[S.mode] = n - 1; else S.mode = S.mode === 2 ? 0 : 2; S.kpress = { i:n - 1, t:performance.now() }; S.hot = null; S.tipId = null; } }
+  else if (e.key === 'ArrowLeft') loadKit(kitIx - 1); else if (e.key === 'ArrowRight') loadKit(kitIx + 1); else return;
+  e.preventDefault(); wake();
+});
 function mv(x, y, ev) {
   if (drag.t === 'joy' || drag.t === 'field') {
-    if (drag.t === 'joy') { const J = S.J; let dx = x - J.cx, dy = y - J.cy; const d = Math.hypot(dx, dy), m = 26; if (d > m) { dx *= m / d; dy *= m / d; } S.jx = dx / m; S.jy = dy / m; }
+    if (drag.t === 'joy') { const J = S.J; let dx = x - J.cx, dy = y - J.cy; const d = Math.hypot(dx, dy), m = 22; if (d > m) { dx *= m / d; dy *= m / d; } S.jx = dx / m; S.jy = dy / m; }
     else { const h = drag.h; S.jx = clamp((x - h.fx) / h.fw * 2 - 1, -1, 1); S.jy = clamp((y - h.fy) / h.fh * 2 - 1, -1, 1); }
     applyMorph(); pop('MORPH', pad3((S.jx + 1) * 63.5) + ' ' + pad3((1 - S.jy) * 63.5)); return; }
   const dx = x - drag.px, dy = drag.py - y, travel = drag.vert || 130; drag.px = x; drag.py = y; drag.moved += Math.abs(dx) + Math.abs(dy); if (drag.moved < 3) return;
@@ -1131,7 +1308,7 @@ function nameOf(id) {
   const tv = /^tw_v\d+_(on|amt)$/.exec(id); if (tv) return tv[1] === 'on' ? 'TAKES PART' : 'TWIST AMOUNT'; if (/^pt_amt/.test(id)) return 'CABLE AMOUNT';
   const m = /^v(\d+)_(.+)$/.exec(id);
   if (m) { const v = +m[1] - 1, k = /^syn(\d)$/.exec(m[2]); return k ? (mInfo(v).params[+k[1] - 1] || 'PARAM') : CHN[m[2]] || m[2].toUpperCase(); }
-  return { master_drive:'MASTER DRIVE', tw_alle:'TWIST ALL', master_polish:'POLISH', master_glue:'GLUE', master_air:'AIR', master_width:'WIDTH', master_volume:'MASTER VOL', master_cut:'CUT', master_res:'RES', master_space:'VERB' }[id] || id.toUpperCase();
+  return { master_drive:'MASTER DRIVE', tw_alle:'TWIST MASTER', master_polish:'POLISH', master_glue:'GLUE', master_air:'AIR', master_width:'WIDTH', master_volume:'MASTER VOL', master_cut:'CUT', master_res:'RES', master_space:'VERB', life:'LIFE', dna:'DNA' }[id] || id.toUpperCase();
 }
 // ---- files dropped onto a pad (or anywhere: the selected voice) -----------------------------------------
 function sendSampleFile(i, file) {
@@ -1168,7 +1345,7 @@ function step() {
     if (R.armed && now16 % 16 === 0) { R.armed = false; R.on = true; R.at = 0; R.data = []; }
     if (R.on) { R.data.push([S.jx, S.jy]); R.at++; if (R.at >= R.bars * 16) { R.on = false; R.play = true; } }
     else if (R.play && R.data.length && !held) { const f = R.data[(running() ? now16 : (S.playN = ((S.playN || 0) + 1))) % R.data.length]; S.jx = f[0]; S.jy = f[1]; applyMorph(); } }
-  S.flash = S.flash.map(v => Math.max(0, v - .09)); stepSparks(); flushOut();
+  S.flash = S.flash.map(v => Math.max(0, v - .09)); { const m = clamp(Math.max(0, ...LV.map(x => x || 0)) * 1.4, 0, 1); S.lv = m > (S.lv || 0) ? m : (S.lv || 0) * .86; } stepSparks(); flushOut();
 }
 let lastDraw = 0, lastT = 0, awake = 0;
 function wake() { awake = performance.now(); }

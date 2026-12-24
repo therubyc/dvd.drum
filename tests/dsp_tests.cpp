@@ -1,6 +1,7 @@
 // Minimal DSP tests, no framework needed. Run: ctest, or ./dvd-tests
 
 #include "dvd/Engine.h"
+#include "dvd/Factory.h"
 #include "dvd/Sequencer.h"
 
 #include <cmath>
@@ -581,6 +582,47 @@ int main()
         check (dvd::stepAt (poly, 0, 7) == 1 && dvd::stepAt (poly, 0, -1) == 2, "SEQ: a voice loops over its own length");
     }
 
+
+    {
+        // LIFE / DNA: off = every hit the same; on = hits differ, stay small, and the same place sounds the same again
+        auto run = [] (float life, float dna) {
+            dvd::Life l;
+            l.prepare (48000.0);
+            l.set (life, dna);
+            std::vector<dvd::HitShape> out;
+            for (int k = 0; k < 64; ++k)
+                out.push_back (l.hit (2, 1.0f, k, true, k * 5806));
+            return out;
+        };
+        auto spread = [] (const std::vector<dvd::HitShape>& h) {
+            float lo = 9.0f, hi = 0.0f, cents = 0.0f;
+            for (const auto& s : h) { lo = std::min (lo, s.gain); hi = std::max (hi, s.gain); cents = std::max (cents, std::abs (s.semitones) * 100.0f); }
+            return std::array<float, 2> { 20.0f * std::log10 (hi / lo), cents };
+        };
+        const auto off = run (0.0f, 0.0f), life = run (0.4f, 0.0f), again = run (0.4f, 0.0f), dna = run (0.0f, 0.2f), full = run (1.0f, 1.0f);
+        bool same = true, still = true, sane = true;
+        for (size_t k = 0; k < off.size(); ++k)
+        {
+            still = still && off[k].gain == 1.0f && off[k].semitones == 0.0f && off[k].decay == 1.0f && off[k].tilt == 0.0f;
+            same = same && life[k].gain == again[k].gain && life[k].semitones == again[k].semitones;
+            sane = sane && full[k].gain > 0.1f && full[k].gain < 3.0f && std::abs (full[k].semitones) <= 0.75f && full[k].decay >= 0.35f && full[k].decay <= 2.2f;
+        }
+        check (still, "LIFE and DNA at 0 leave every hit untouched");
+        check (same, "LIFE: the same song position gives the same hit");
+        check (spread (life)[0] > 1.0f && spread (life)[0] < 6.0f && spread (dna)[1] > 2.0f && spread (dna)[1] < 20.0f, "LIFE moves the level, DNA the tuning, both by a little");
+        check (sane, "LIFE and DNA at full stay in range");
+    }
+
+    {
+        // SAMPLE: every slot has a built-in recording, so the SMPL kit plays before a file is loaded
+        bool ok = true;
+        for (int v = 0; v < dvd::kNumVoices; ++v)
+        {
+            const auto& s = dvd::factorySample (v);
+            ok = ok && s.data.size() > 4800 && peakAbs (s.data) > 0.8f && peakAbs (s.data) <= 1.0f;
+        }
+        check (ok, "SAMPLE: twelve built-in recordings");
+    }
 
     {
         // FAMILIES: no hat, ride or cymbal of a kit whistles - the strongest single line between 2 and 12 kHz stays

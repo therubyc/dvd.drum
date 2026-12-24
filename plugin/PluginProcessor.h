@@ -2,6 +2,7 @@
 
 #include "OscBridge.h"
 #include "dvd/Engine.h"
+#include "dvd/Factory.h"
 #include "dvd/Sequencer.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
@@ -121,16 +122,24 @@ private:
     std::array<Pending, 256> pending {};
     int numPending = 0;
     int64_t sampleClock = 0;
+    /** Plays one hit with its share of LIFE and DNA; offset = samples into the block. Returns the voice or -1. */
+    int playVoice (int voice, float velocity, float semitones, int offset);
+    dvd::Life lifeVariation;
+    std::atomic<float>* lifePtr = nullptr;
+    std::atomic<float>* dnaPtr = nullptr;
+    bool synced = false, wasPlaying = false;
+    /** The SAMPLE machine's built-in sound for a voice without a file. */
+    void useFactorySample (int voice);
     struct LinkPtrs { std::atomic<float>* src; std::atomic<float>* dst; std::atomic<float>* type; std::atomic<float>* amt; };
     std::array<LinkPtrs, dvd::kNumLinks> linkPtrs {};
     dvd::PatchLinks links {};
     double barStart = 0.0; // sixteenths since song start at block start
     double sampleRateHz = 48000.0, sixteenth = 6000.0;
     juce::Random rng;
-    std::array<std::shared_ptr<dvd::SampleData>, dvd::kNumVoices> samples {};
+    std::array<std::shared_ptr<const dvd::SampleData>, dvd::kNumVoices> samples {};
     std::array<juce::MemoryBlock, dvd::kNumVoices> sampleFiles {};
     std::array<juce::String, dvd::kNumVoices> sampleNames {};
-    std::vector<std::pair<double, std::shared_ptr<dvd::SampleData>>> retiredSamples; // kept alive a while after a swap
+    std::vector<std::pair<double, std::shared_ptr<const dvd::SampleData>>> retiredSamples; // kept alive a while after a swap
     std::array<VoiceMod, dvd::kNumVoices> mods {};
     std::array<bool, dvd::kNumVoices> modActive {};
     std::array<std::array<float, 8>, dvd::kNumVoices> modOffset {}; // current per-voice offsets, 0..127 units

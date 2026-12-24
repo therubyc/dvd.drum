@@ -18,7 +18,9 @@ add_library(dvd_dsp STATIC
     dsp/src/Families.cpp
     dsp/src/Chain.cpp
     dsp/src/Engine.cpp
+    dsp/src/Factory.cpp
     dsp/src/Fx.cpp
+    dsp/src/Life.cpp
     dsp/src/Master.cpp
     dsp/src/Sequencer.cpp)
 target_include_directories(dvd_dsp PUBLIC dsp/include)
