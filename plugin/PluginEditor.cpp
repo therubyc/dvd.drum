@@ -311,10 +311,17 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         return;
     }
     if (op == "movestop") { processor.stopMove(); return; }
-    if (op == "moveclear")
+    if (op == "moveclear") // move and LFO of one knob, or of a whole pad (12 = MASTER and TWIST)
     {
         if (payload.hasProperty ("id")) processor.clearMove (payload["id"].toString());
         else processor.clearMoves (static_cast<int> (payload["voice"]));
+        return;
+    }
+    if (op == "moveback") { processor.restoreMove(); return; }
+    if (op == "lfo")
+    {
+        if (! processor.setLfo (payload["id"].toString(), static_cast<int> (payload["s"]), static_cast<float> (payload["d"]), static_cast<int> (payload["r"])))
+            status ("ALL LFOS ARE USED. DELETE ONE IN MOTION");
         return;
     }
     if (op == "mutes") { processor.setMutes (static_cast<int> (payload["m"]), static_cast<int> (payload["s"])); return; }
@@ -521,7 +528,7 @@ void DvdEditor::timerCallback()
                 continue;
             auto* e = new juce::DynamicObject();
             e->setProperty ("id", DvdDrumProcessor::moveId (target));
-            e->setProperty ("o", std::round (mv.offset (l) * 10.0f) / 10.0f);
+            e->setProperty ("o", std::round (processor.moveOffsetInUnits (target, mv.offset (l)) * 1000.0f) / 1000.0f);
             if (fresh || mv.recording (l))
             {
                 juce::Array<juce::var> c;
@@ -534,6 +541,27 @@ void DvdEditor::timerCallback()
         }
         lastMoves = mv.changes();
         o->setProperty ("mv", list);
+    }
+    {
+        const auto& lf = processor.getLfos();
+        juce::Array<juce::var> list, links;
+        for (int l = 0; l < Lfos::kLanes; ++l)
+        {
+            const int target = lf.target (l);
+            if (target < 0)
+                continue;
+            auto* e = new juce::DynamicObject();
+            e->setProperty ("id", DvdDrumProcessor::moveId (target));
+            e->setProperty ("s", lf.source (l));
+            e->setProperty ("d", lf.depth (l));
+            e->setProperty ("r", lf.rate (l));
+            e->setProperty ("o", std::round (processor.moveOffsetInUnits (target, lf.offset (l)) * 1000.0f) / 1000.0f);
+            list.add (juce::var (e));
+        }
+        for (int k = 0; k < dvd::kNumLinks; ++k) // hits seen, and which of the last 16 went through
+            links.add (juce::Array<juce::var> { processor.linkHits (k), processor.linkMask (k) });
+        o->setProperty ("lf", list);
+        o->setProperty ("lk", links);
     }
     browser.emitEventIfBrowserIsVisible ("tick", juce::var (o));
 }

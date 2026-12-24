@@ -36,7 +36,7 @@ modulare Verschaltung der Voices und eine direkte Verbindung zu TouchDesigner.
   Vier Bänke à vier Stimmen mit Bild und PITCH/DECAY/MODIFY, MASTER mit POLISH, ein Feuerwerk-Streifen, der aus
   den Schlägen Bilder macht, EDIT als Hauptbildschirm (VOICE, FX, CHAIN, MOD; acht Kacheln, eine große Zahl,
   Spielfeld HIT/MORPH/GRAB), MORPH (Kit-Szenen) und TWIST (sechs stapelbare Modi, ALLE, Ribbon), 16 Pads.
-  Werte ziehen, Shift = fein, Doppelklick = Standard. TWIST wirkt bei RATCHET, GHOST, DROP und MADNESS schon
+  Werte ziehen, Alt = fein, Shift = Bewegung aufnehmen, Cmd/Strg = LFO, Doppelklick = Standard. TWIST wirkt bei RATCHET, GHOST, DROP und MADNESS schon
   auf den Klang (automatisierbar); FILL, SHATTER, MOD und MORPH-PLAY folgen.
   Läuft im System-Webview (WebView2 unter Windows, WKWebView auf dem Mac); fehlt er, kommt der generische Editor.
 - **`dvd-render`:** rendert Sounds und Patterns als WAV, ohne DAW.

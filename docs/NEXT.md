@@ -24,7 +24,12 @@
 - VOLT (2026-12-24): eighth family and kit, two machines (VOLT, VOLT NOISE in dsp/src/Families.cpp): voltage-controlled oscillator with
   FM, curved VCA, noise through a resonant filter, spring. DEEP BD has a DIODE type; decays of all kits are longer and re-levelled.
 - MOVES (plugin/Moves.h): knob movements per voice, recorded in the plugin and looped over 1, 2 or 4 bars, stored as the distance from
-  the knob (the knob still shifts the whole movement). 48 lanes, saved with the project. Panel: hold A (or click AUTO) and turn, X clears.
+  the knob (the knob still shifts the whole movement). 48 lanes, saved with the project. Panel: hold Shift (or click REC) and drag, X or the cross in MOTION clears, Backspace brings it back.
+- LFOS (plugin/Lfos.h): Cmd / Ctrl + drag puts one on a knob (SINE, S+H, SMOOTH or the envelope of a pad; depth; speed). They follow the song
+  position, 32 lanes, saved with the project. Moves and LFOs also reach MASTER, TWIST, LIFE and DNA (group 12, see globalId() in the processor).
+- PATCH rules per cable: pt_knob, pt_every, pt_chance, pt_delay, pt_len, pt_curve (at the end of the parameter list, defaults = the old plain cable),
+  new types ENV and RAND turn a knob of the target. Decided in linksBefore / linksAfter, only for played hits, so cables never loop.
+- Shift = record, Cmd / Ctrl = LFO, Alt = fine. Open: does every host pass these keys on with the mouse? REC and LFO keys are the way around it.
 - RND KIT (Shift + F) varies all 12 pads in one undo step; RND on PATCH lays 3 to 5 cables from a list of useful pairs (RECIPES).
 - MUTE / SOLO per pad (host notes and TRIG cables; a click on the pad still sounds). RND per voice, undo / redo in the panel.
 - Panel: big knob = TWIST only, DRIVE sits on MASTER / CHAR. FX and MASTER pages have new drawings (technical, few lines). H lists all keys.

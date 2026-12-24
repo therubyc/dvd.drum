@@ -1,11 +1,12 @@
 #pragma once
 
-// MOVES: knob movements of single voices, recorded in the plugin and played as loops of 1, 2 or 4 bars.
+// MOVES: knob movements, recorded in the plugin and played as loops of 1, 2 or 4 bars.
 // A move is stored as the distance from the knob, so the knob still shifts the whole movement. One parameter = one lane.
 // The message thread starts, feeds and stops a recording; the audio thread writes and plays. No locks.
 
 #include "dvd/Params.h"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
@@ -18,6 +19,7 @@ public:
     static constexpr int kPerStep = 8;             // cells per sixteenth
     static constexpr int kCells = 4 * 16 * kPerStep;
     static constexpr int kSlots = dvd::kNumSynParams + dvd::kNumChainParams; // per voice
+    static constexpr int kGroups = dvd::kNumVoices + 1; // the voices, then the knobs of the whole kit (MASTER, TWIST ...)
 
     // ---- message thread ----------------------------------------------------------------------------------------
     /** Starts to record a parameter (or continues, over what is there). False if all lanes are taken. */
@@ -64,7 +66,7 @@ public:
             version.fetch_add (1);
         }
     }
-    void clearAll() { for (int v = 0; v < dvd::kNumVoices; ++v) clear (v, -1); }
+    void clearAll() { for (int v = 0; v < kGroups; ++v) clear (v, -1); }
     int size() const { return count.load(); }
     uint32_t changes() const { return version.load(); }
     int target (int lane) const { return lanes[static_cast<size_t> (lane)].target.load(); }
@@ -74,7 +76,7 @@ public:
     /** Puts a saved lane back. */
     void restore (int lane, int targetIn, int barsIn, const std::array<int16_t, kCells>& data)
     {
-        if (lane < 0 || lane >= kLanes || targetIn < 0 || targetIn >= dvd::kNumVoices * kSlots)
+        if (lane < 0 || lane >= kLanes || targetIn < 0 || targetIn >= kGroups * kSlots)
             return;
         auto& l = lanes[static_cast<size_t> (lane)];
         for (size_t i = 0; i < l.cells.size(); ++i)
@@ -83,6 +85,14 @@ public:
         if (l.target.exchange (targetIn) < 0)
             count.fetch_add (1);
         version.fetch_add (1);
+    }
+    /** The lane of a parameter, -1 = none; find (-1) = a free one. */
+    int find (int target) const
+    {
+        for (size_t l = 0; l < lanes.size(); ++l)
+            if (lanes[l].target.load() == target)
+                return static_cast<int> (l);
+        return -1;
     }
     float offset (int lane) const { return now[static_cast<size_t> (lane)].load (std::memory_order_relaxed); }
 
@@ -140,13 +150,6 @@ private:
         std::atomic<int> target { -1 }, bars { 1 };
         std::array<std::atomic<int16_t>, kCells> cells {};
     };
-    int find (int target) const
-    {
-        for (size_t l = 0; l < lanes.size(); ++l)
-            if (lanes[l].target.load() == target)
-                return static_cast<int> (l);
-        return -1;
-    }
     std::array<Lane, kLanes> lanes {};
     std::array<std::atomic<float>, kLanes> now {};
     std::atomic<int> count { 0 }, recLane { -1 };

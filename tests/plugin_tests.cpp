@@ -87,7 +87,7 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 4 * dvd::kNumLinks + 2,
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 10 * dvd::kNumLinks + 2,
            "parameter count matches 12 voices + master + twist + patch + OSC + sequencer");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
@@ -335,6 +335,101 @@ int main (int argc, char** argv)
         check (lanes (r) == 1 && same == 128, "MOVES: saved with the project");
         q.clearMove ("v1_syn1");
         check (lanes (q) == 0, "MOVES: X clears it");
+    }
+    // LFOS: turn a knob without moving it, repeat with the song, are saved, and go away with the machine
+    {
+        auto fresh = [] (DvdDrumProcessor& d) { d.setPlayConfigDetails (0, 2, 48000.0, 512); d.prepareToPlay (48000.0, 512); d.loadKit (0); };
+        DvdDrumProcessor q;
+        fresh (q);
+        const float knob = q.getState().getRawParameterValue ("v1_syn1")->load();
+        auto walk = [] (DvdDrumProcessor& d, int blocks) { std::vector<float> o; for (int i = 0; i < blocks; ++i) { renderPeak (d, -1, 1); o.push_back (d.getLfos().offset (0)); } return o; };
+        check (q.setLfo ("v1_syn1", Lfos::SampleHold, 100.0f, 6) && q.getLfos().size() == 1, "LFO: one more knob moves");
+        const auto a = walk (q, 200);
+        int steps = 0;
+        float peak = 0.0f;
+        for (size_t i = 1; i < a.size(); ++i) { steps += a[i] != a[i - 1] ? 1 : 0; peak = std::max (peak, std::abs (a[i])); }
+        check (steps >= 15 && steps <= 18 && peak > 20.0f && peak <= 50.0f, "LFO: S+H jumps once per sixteenth and stays inside its depth");
+        check (q.getState().getRawParameterValue ("v1_syn1")->load() == knob, "LFO: the knob itself stays");
+        DvdDrumProcessor r;
+        fresh (r);
+        juce::MemoryBlock blk;
+        q.getStateInformation (blk);
+        r.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        check (r.getLfos().size() == 1 && walk (r, 200) == a, "LFO: saved with the project, and the same song sounds the same");
+        q.setLfo ("v1_syn1", Lfos::EnvFirst + 3, 127.0f, 6);
+        renderPeak (q, -1, 200);
+        const float still = q.getLfos().offset (0);
+        renderPeak (q, 39, 3);
+        check (std::abs (still) < 0.5f && q.getLfos().offset (0) > 2.0f, "LFO: ENV follows the loudness of another pad");
+        q.setLfo ("master_cut", Lfos::Sine, -127.0f, 4);
+        q.recordMove ("tw_alle", 1.5f, 1);
+        q.stopMove();
+        check (q.getLfos().size() == 2 && q.getMoves().size() == 1, "MOVES and LFO: also on the knobs of the whole kit");
+        q.recordMove ("v1_syn1", 80.0f, 1);
+        q.stopMove();
+        q.clearMoves (0);
+        check (q.getLfos().size() == 1 && q.getMoves().size() == 1, "MOTION: clearing a pad takes its moves and LFOs");
+        check (q.restoreMove() && q.getLfos().size() == 2 && q.getMoves().size() == 2 && ! q.restoreMove(), "MOTION: undo brings them back");
+        q.loadMachine (0, static_cast<int> (dvd::MachineType::Chip));
+        check (q.getLfos().size() == 1 && q.getMoves().size() == 1, "LFO: another machine starts without them");
+    }
+    // PATCH rules: EVERY, CHANCE, DELAY, LENGTH, and cables that turn a knob
+    {
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.prepareToPlay (48000.0, 512);
+        q.loadKit (0);
+        auto set = [&q] (const char* id, float v) { auto* x = q.getState().getParameter (id); x->setValueNotifyingHost (x->convertTo0to1 (v)); };
+        set ("life", 0.0f); set ("dna", 0.0f);
+        set ("pt_src1", 1.0f); set ("pt_dst1", 10.0f); set ("pt_type1", 1.0f); set ("pt_amt1", 1.0f);
+        auto twelve = [&q] { const auto n = q.hitCount (9); for (int i = 0; i < 12; ++i) renderPeak (q, 36, 12); return static_cast<int> (q.hitCount (9) - n); };
+        const int all = twelve();
+        set ("pt_every1", 3.0f);
+        const int third = twelve();
+        check (all == 12 && third == 4 && q.linkHits (0) == 24, "PATCH EVERY: only every third hit passes");
+        set ("pt_every1", 1.0f); set ("pt_chance1", 0.0f);
+        const int never = twelve();
+        set ("pt_chance1", 0.5f);
+        int some = 0;
+        for (int i = 0; i < 8; ++i) some += twelve();
+        check (never == 0 && some > 20 && some < 76, "PATCH CHANCE: some of the hits pass");
+        set ("pt_chance1", 1.0f); set ("pt_delay1", 4.0f); // two sixteenths = 12000 samples = 23.4 blocks
+        auto n0 = q.hitCount (9);
+        renderPeak (q, 36, 22);
+        const bool waits = q.hitCount (9) == n0;
+        renderPeak (q, -1, 3);
+        check (waits && q.hitCount (9) == n0 + 1, "PATCH DELAY: the target follows two sixteenths later");
+        set ("pt_delay1", 0.0f);
+        q.queueTrigger (0, 1.0f);
+        n0 = q.hitCount (9);
+        renderPeak (q, -1, 1);
+        check (q.hitCount (9) == n0 + 1, "PATCH: cables also work when a pad is clicked");
+        // LENGTH: a long cymbal is cut after a 16th
+        q.setMutes (0, 0);
+        set ("v1_vol", 0.0f);
+        renderPeak (q, -1, 500);
+        renderPeak (q, 36, 20);
+        const float rings = renderPeak (q, -1, 4);
+        renderPeak (q, -1, 500);
+        set ("pt_len1", 2.0f / 7.0f);
+        renderPeak (q, 36, 20);
+        const float cut = renderPeak (q, -1, 4);
+        check (rings > 0.002f && cut < rings * 0.05f, "PATCH LENGTH: the target ends after its length");
+        // RAND and ENV on a knob: the target sounds different although its own knob stays
+        auto body = [&q] (int note) { juce::AudioBuffer<float> b (2, 512); double e = 0.0; for (int i = 0; i < 40; ++i) { juce::MidiBuffer m; if (i == 0) { m.addEvent (juce::MidiMessage::noteOn (1, 36, static_cast<juce::uint8> (127)), 0); m.addEvent (juce::MidiMessage::noteOn (1, note, static_cast<juce::uint8> (127)), 0); } b.clear(); q.processBlock (b, m); e += b.getRMSLevel (0, 0, 512); } renderPeak (q, -1, 300); return e; };
+        set ("pt_dst1", 7.0f); set ("pt_len1", 0.0f); set ("pt_type1", 0.0f);
+        const double plain1 = body (42), plain2 = body (42);
+        set ("pt_type1", 10.0f); set ("pt_knob1", 0.0f);
+        double lo = 1.0e9, hi = 0.0;
+        for (int i = 0; i < 8; ++i) { const double e = body (42); lo = std::min (lo, e); hi = std::max (hi, e); }
+        check (std::abs (plain1 - plain2) < plain1 * 0.05 && hi > lo * 1.2, "PATCH RAND: every source hit throws the knob somewhere else");
+        set ("pt_type1", 9.0f); set ("pt_amt1", 0.0f); set ("pt_len1", 0.6f);
+        const double pulled = body (42);
+        set ("pt_amt1", 0.5f);
+        const double none = body (42);
+        check (pulled < plain1 * 0.7 && std::abs (none - plain1) < plain1 * 0.1, "PATCH ENV: pulls the knob down, and does nothing in the middle");
+        q.loadKit (0);
+        check (q.getState().getRawParameterValue ("pt_len1")->load() == 0.0f && q.getState().getRawParameterValue ("pt_curve1")->load() == 0.5f, "PATCH: a kit starts with plain cables");
     }
     // MUTE and SOLO silence the notes from the host
     {

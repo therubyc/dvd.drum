@@ -16,14 +16,19 @@ namespace dvd
     XMOD   ring-modulates the target's output with the source's machine signal (amount = depth)
     FM     frequency-modulates the target with the source's machine signal (amount = index, up to +-2 octaves)
     SYNC   hard sync: a source hit resets the target's oscillator phases, without a new envelope
-    STEAL  borrows the FX chain: the source additionally runs through the target's chain (audio link; amount = send) */
-enum class LinkType { Off = 0, Trig, Choke, Duck, XMod, FM, Sync, LFO, Steal, Count };
+    STEAL  borrows the FX chain: the source additionally runs through the target's chain (audio link; amount = send)
+    ENV    moves a knob of the target with the source's envelope (host processor; amount 0.5 = none)
+    RAND   every source hit throws a knob of the target to a new place (host processor; amount = how far) */
+enum class LinkType { Off = 0, Trig, Choke, Duck, XMod, FM, Sync, LFO, Steal, Env, Rand, Count };
 constexpr int kNumLinks = 8;
 struct PatchLink
 {
     int source = 0, target = 1;
     LinkType type = LinkType::Off;
     float amount = 1.0f;
+    bool open = true;    // the last source hit let this cable through (EVERY, CHANCE)
+    float env = -1.0f;   // 0..1 = an envelope of its own scales the amount, < 0 = none
+    float shape = 1.0f;  // exponent on the source's envelope (DUCK)
 };
 using PatchLinks = std::array<PatchLink, kNumLinks>;
 
@@ -110,6 +115,8 @@ private:
     PatchLinks links_ {};
     std::array<float, kNumVoices> duckEnv_ {}, chokeGain_ {}, prevSource_ {};
     std::array<double, kNumLinks> lfoPhase_ {}, lfoInc_ {};
+    std::array<float, kNumLinks> linkGain_ {}; // open and env of every link, smoothed
+    float linkSmooth_ = 0.02f;
     std::array<int64_t, kNumVoices> lastHit_ {};
     int64_t clock_ = 0;
     double sampleRate_ = 48000.0;
