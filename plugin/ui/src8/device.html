@@ -334,7 +334,7 @@ function drawStatic() {
     if (b) { const x = col(b * 3) - 12; line(x, VP + 16, x, VP + 96, K.m4); line(x + 1, VP + 16, x + 1, VP + 96, K.white); }
   }
   for (let i = 0; i < 12; i++) { glass(col(i), VP + 17, CW, 24, 5); well(col(i) - 3, VP + 45, CW + 6, 36, 8); hov(col(i), VP + 17, CW, 24, 'v' + i); hov(col(i) - 3, VP + 45, CW + 6, 36, 'v' + i); }
-  well(42, VP + 86, 44, 14, 4); hov(43, VP + 87, 42, 12, 'minim'); well(90, VP + 86, 44, 14, 4); hov(91, VP + 87, 42, 12, 'softm'); well(138, VP + 86, 44, 14, 4); hov(139, VP + 87, 42, 12, 'keysb');
+  well(42, VP + 86, 44, 14, 4); hov(43, VP + 87, 42, 12, 'minim'); well(90, VP + 86, 44, 14, 4); hov(91, VP + 87, 42, 12, 'softm'); well(138, VP + 86, 44, 14, 4); hov(139, VP + 87, 42, 12, 'keysb'); well(186, VP + 86, 44, 14, 4); hov(187, VP + 87, 42, 12, 'rndk');
   { const x0 = 520, x1 = 596, y0 = VP + 88, y1 = VP + 97; const m = mPoly(oct(x0, y0, x1 - x0, y1 - y0, 4)); fillMask(m, K.m1); each(m, (x, y) => { if ((((x + y) >> 2) & 1) === 0) p(x, y, K.ink); }); bevelSunken(m); }
 }
 const twKeyAt = i => [LP.x + 5 + (i % 2) * 38, PT + 59 + ((i / 2) | 0) * 14];
@@ -608,7 +608,7 @@ Object.assign(GLY, {
 });
 Object.assign(TIP, {
   twwin:['WHAT TWIST DOES', 'GREY = WHAT YOU PLAY, WHITE AND RED = WHAT YOU HEAR'], move:['THE RECORDED MOVE', 'REC, THEN MOVE THE STICK: IT LOOPS IN TIME'], rec:['REC', 'RECORDS THE STICK FROM THE NEXT BAR ON'], rplay:['PLAY', 'LOOPS THE RECORDED MOVE'], rbars:['BARS', 'LENGTH OF THE MOVE: 1, 2 OR 4'],
-  auto:['AUTO     HOLD A, OR CLICK TO KEEP IT ON', 'TURN ANY KNOB OF A PAD: THE MOVE IS RECORDED AND LOOPS'], keysb:['KEYS     H', 'EVERY KEY ON ONE PAGE'],
+  auto:['AUTO     HOLD A, OR CLICK TO KEEP IT ON', 'TURN ANY KNOB OF A PAD: THE MOVE IS RECORDED AND LOOPS'], keysb:['KEYS     H', 'EVERY KEY ON ONE PAGE'], rndk:['RND KIT     SHIFT + F', 'A NEW VARIATION OF ALL 12 PADS'],
   vol:['GAIN STAGE', 'VOLUME OF THIS VOICE'], disc:['DATA CARRIER', 'KIT NAME, CLICK = KITS PAGE'], scr:['TERMINAL', 'DRAG A FIELD'],
   joy:['MORPH', 'CORNERS = FOUR VARIATIONS, CENTRE = THE SOUND'], knob:['THE TWIST KNOB', 'HOW DEEP THE PICKED MODE GOES'],
   minim:['PAD PICTURES', 'DRAWING, TEXT OR FIRE'], softm:['FLAT', 'EVERYTHING FLAT AND LARGE, WITHOUT THE HOUSING'],
@@ -844,11 +844,26 @@ const PAGE = [];
 const mutedNow = i => S.solo ? !(S.solo >> i & 1) : !!(S.mute >> i & 1);
 function toggleMute(i, solo) { if (solo) S.solo ^= 1 << i; else S.mute ^= 1 << i; S.muteSent = performance.now(); send({ op:'mutes', m:S.mute, s:S.solo }); say(vlong(i), solo ? (S.solo >> i & 1 ? 'SOLO' : 'SOLO OFF') : S.mute >> i & 1 ? 'MUTED' : 'PLAYS AGAIN'); }
 // RND: a new variation around the sound the pad had before the first roll, so it never drifts away. Pitch moves little
+// new values around the sound of the kit: pitch stays close, decay moves a little, the rest is free
+function variation(i) {
+  const mi = mInfo(i), key = kitIx + '/' + machineOf(i) + '/' + variantOf(i), ids = [1, 2, 3, 4, 5, 6, 7, 8].map(k => vid(i, 'syn' + k)); if (!S.rnd[i] || S.rnd[i].key !== key) S.rnd[i] = { key, base:snap(ids) };
+  const o = {}; ids.forEach((id, k) => { if (!mi.params[k] || !RG[id]) return; const b = S.rnd[i].base[id], g = (Math.random() + Math.random() + Math.random()) / 1.5 - 1, span = k === mi.pitch ? 9 : k === mi.decay ? 26 : 62; o[id] = Math.round(clamp(b + g * span, k === mi.decay ? 18 : 0, 127)); }); return o;
+}
 function randomVoice(i) {
   if (isSample(i) && D && D.folders && D.folders[(D.roles || [])[i]] && D.folders[(D.roles || [])[i]].name) { send({ op:'rnd', voice:i }); return; }
-  const mi = mInfo(i), key = kitIx + '/' + machineOf(i) + '/' + variantOf(i), ids = [1, 2, 3, 4, 5, 6, 7, 8].map(k => vid(i, 'syn' + k)); if (!S.rnd[i] || S.rnd[i].key !== key) S.rnd[i] = { key, base:snap(ids) };
-  remember(ids); const o = {}; ids.forEach((id, k) => { if (!mi.params[k] || !RG[id]) return; const b = S.rnd[i].base[id], g = (Math.random() + Math.random() + Math.random()) / 1.5 - 1, span = k === mi.pitch ? 9 : k === mi.decay ? 26 : 62; o[id] = Math.round(clamp(b + g * span, k === mi.decay ? 18 : 0, 127)); });
-  setMany(o); selVoice(i); say(vlong(i), 'NEW VARIATION. BACKSPACE = BACK'); if (!running()) trig(i, .85);
+  const o = variation(i); remember(Object.keys(o)); setMany(o); selVoice(i); say(vlong(i), 'NEW VARIATION. BACKSPACE = BACK'); if (!running()) trig(i, .85);
+}
+// the whole kit in one go, one step back takes all of it back
+function randomKit() { const o = {}; for (let i = 0; i < NV; i++) Object.assign(o, variation(i)); remember(Object.keys(o)); setMany(o); say('KIT ' + (KITS[kitIx] || ''), 'ALL 12 PADS NEW. BACKSPACE = BACK'); if (!running()) trig(S.sel, .85); }
+// PATCH: three to five cables that make sense for a drum kit, each [type, from, to, least, most]
+const RECIPES = [['TRIG', [0, 2], [3, 5, 10, 11], .35, .8], ['TRIG', [6, 7], [5, 10, 11], .25, .6], ['CHOKE', [6, 2], [7, 8, 9], 1, 1], ['DUCK', [0], [1, 4, 7, 8, 9, 11], .4, .95], ['DUCK', [2], [8, 9, 11], .3, .8], ['XMOD', [4, 5, 10], [2, 3, 6, 8, 9], .3, .8], ['XMOD', [0, 1], [9, 11], .3, .7],
+  ['FM', [4, 5, 10], [2, 6, 7, 11], .08, .4], ['FM', [6, 8], [5, 10, 11], .06, .3], ['SYNC', [0, 2, 6], [1, 4, 8, 11], 1, 1], ['LFO', [0, 6, 2], [7, 8, 9, 11], .4, .9], ['STEAL', [3, 5, 10], [2, 7, 11], .2, .6]];
+function randomPatch() {
+  const ids = [], o = {}, any = a => a[Math.floor(Math.random() * a.length)], n = 3 + Math.floor(Math.random() * 3), used = new Set(), kinds = {}; for (let k = 1; k <= 8; k++) ['type', 'src', 'dst', 'amt'].forEach(q => ids.push('pt_' + q + k)); remember(ids);
+  for (let k = 1; k <= 8; k++) o['pt_type' + k] = 0;
+  for (let k = 1, tries = 0; k <= n && tries < 80; tries++) { const [t, A, B, lo, hi] = any(RECIPES), a = any(A), b = any(B), pair = Math.min(a, b) + '/' + Math.max(a, b); if (a === b || used.has(pair) || (kinds[t] || 0) > 1) continue; used.add(pair); kinds[t] = (kinds[t] || 0) + 1;
+    o['pt_type' + k] = LINKN.indexOf(t); o['pt_src' + k] = a + 1; o['pt_dst' + k] = b + 1; o['pt_amt' + k] = lo + Math.random() * (hi - lo); k++; }
+  setMany(o); S.link = -1; S.patchFrom = -1; say('PATCH', n + ' NEW CABLES. BACKSPACE = BACK');
 }
 // VOICE · SYN: the machine at work and its sound, cut into eight columns - each stands on its knob
 PAGE[0] = (x0, y0, W0, H0, sel, pid) => {
@@ -976,7 +991,7 @@ PAGE[13] = (x0, y0, W0, H0, sel, pid) => {
 // MASTER · PATCH: the sockets of the twelve voices and real cables that hang between them
 function links() { const L = []; for (let k = 0; k < 8; k++) { const t = Math.round(val('pt_type' + (k + 1))); if (t > 0) L.push({ k, a:Math.round(val('pt_src' + (k + 1))) - 1, b:Math.round(val('pt_dst' + (k + 1))) - 1, t, amt:val('pt_amt' + (k + 1)) }); } return L; }
 PAGE[14] = (x0, y0, W0, H0, sel, pid) => {
-  const Ls = links(); win(x0, y0, W0, H0, S.patchFrom >= 0 ? 'FROM ' + vshort(S.patchFrom) + ': CLICK THE TARGET' : 'PATCH · ' + Ls.length + ' OF 8 CABLES'); lcd(x0 + 3, y0 + 17, W0 - 6, H0 - 20);
+  const Ls = links(); win(x0, y0, W0, H0, S.patchFrom >= 0 ? 'FROM ' + vshort(S.patchFrom) + ': CLICK THE TARGET' : 'PATCH · ' + Ls.length + ' OF 8 CABLES'); btn(x0 + W0 - 38, y0 + 2, 34, 11, 'RND', false, 'rndp'); lcd(x0 + 3, y0 + 17, W0 - 6, H0 - 20);
   const x = x0 + 4, y = y0 + 18, w = W0 - 8, h = H0 - 22, { P, L, R, E, O } = pen(x, y, w, h), t = S.t, J = i => [Math.round(x + 18 + i * 29.6), y + 20], used = Array(NV).fill(0);
   R(x, y, w, 32, K.m5); L(x, y + 32, x + w, y + 32, K.m3);
   for (let i = 0; i < NV; i++) { const [X, Y] = J(i), c = BANKL[(i / BS) | 0], from = i === S.patchFrom; O(X, Y, 7, 7, 1, K.m3); E(X, Y, 7, 7, from ? K.redh : i === S.sel ? K.white : c); O(X, Y, 3, 3, 1, K.ink); if (S.flash[i] > .3) E(X, Y, 9, 9, K.white); TD(ROLE[i], X, y + 9, 6.4, i === S.sel ? 'white' : 'm2', 'b', 'center'); hitp(X - 14, y, 29, 32, 'pnode', { i }); }
@@ -1058,7 +1073,7 @@ function helpFor(pid) {
 function keysPage(x, y, w, h) {
   win(x, y, w, h, 'KEYS · POINT AT A KNOB OR A PAD, THEN PRESS'); lcd(x + 3, y + 17, w - 6, h - 20); const cap = (X, Y, l, c) => { const ww = Math.max(11, l.length * 5 + 6); ob(X, Y, ww, 11, 2, c || K.white, { flat:true }); TD(l, X + ww / 2, Y + 8.2, 7, 'ink', 'b', 'center'); return X + ww + 2; };
   PADKEYS.map(k => KEYCAP[k]).forEach((l, i) => { const X = x + 8 + i * 21; ob(X, y + 21, 19, 13, 2, BANKL[(i / 3) | 0], { flat:true }); TD(l, X + 9, y + 30, 7.5, 'ink', 'b', 'center'); }); TD('PLAY THE 12 PADS', x + 264, y + 27, 6.8, 'white', 'b'); TD('SHIFT = ONLY PICK', x + 264, y + 35, 6.4, 'm2', 'b');
-  [['A', 'HOLD + TURN: RECORD THE MOVE'], ['X', 'CLEAR THE MOVE'], ['G', 'GRAB: MOUSE TURNS, CLICK = DONE'], ['D', 'BACK TO DEFAULT'], ['F', 'RANDOM: ONE KNOB OR THE PAD'], ['BACKSPACE', 'UNDO, SHIFT = REDO'], ['M', 'MUTE THE PAD'], ['S', 'SOLO THE PAD'], ['C', 'COPY THE PAD'], ['V', 'PASTE ONTO THE PAD'], ['1', 'AGAIN ON SYN = NEXT TYPE'], ['H', 'THIS PAGE']].forEach(([k, d], i) => { const X = x + 8 + (i > 5 ? 192 : 0), Y = y + 40 + (i % 6) * 13.4, e = cap(X, Y, k); TD(d, Math.max(e + 3, X + 17), Y + 8.2, 6.8, 'white', 'b'); });
+  [['A', 'HOLD + TURN: RECORD THE MOVE'], ['X', 'CLEAR THE MOVE'], ['G', 'GRAB: MOUSE TURNS, CLICK = DONE'], ['D', 'BACK TO DEFAULT'], ['F', 'RANDOM: KNOB OR PAD, SHIFT = KIT'], ['BACKSPACE', 'UNDO, SHIFT = REDO'], ['M', 'MUTE THE PAD'], ['S', 'SOLO THE PAD'], ['C', 'COPY THE PAD'], ['V', 'PASTE ONTO THE PAD'], ['1', 'AGAIN ON SYN = NEXT TYPE'], ['H', 'THIS PAGE']].forEach(([k, d], i) => { const X = x + 8 + (i > 5 ? 192 : 0), Y = y + 40 + (i % 6) * 13.4, e = cap(X, Y, k); TD(d, Math.max(e + 3, X + 17), Y + 8.2, 6.8, 'white', 'b'); });
 }
 // the way of the sound through the voice, in the order the engine works: [name, page, is it doing something]
 const PATH = [['SYN', 0, () => true], ['FX1', 2, c => choiceIx(c('fx1t')) > 0], ['AM', 3, c => val(c('amd')) > 0], ['NOIS', 4, c => val(c('noise')) > 0], ['FILT', 4, c => val(c('acut')) < 127 || val(c('ares')) > 0 || Math.round(val(c('aenv'))) !== 64], ['VCA', 3, c => val(c('vdec')) < 127],
@@ -1217,7 +1232,7 @@ function drawDevice() {
     TD(String(i + 1), x + 5, y + oy + 9, 6.5, sel || hit ? 'engw' : 'eng', 'b'); TD(vshort(i).slice(0, 5), x + CW / 2, y + oy + 24, 7.2, sel || hit ? 'engw' : 'eng', 'b', 'center');
     hitp(x, y, CW, 31, 'pad', { i });
   }
-  tkey(43, VP + 87, 42, 12, false, ['ART', 'TEXT', 'FIRE'][S.miniMode], mc, 6.4); hitp(41, VP + 85, 46, 16, 'minim'); tkey(91, VP + 87, 42, 12, false, 'FLAT', mc, 6.4); hitp(89, VP + 85, 46, 16, 'softm'); tkey(139, VP + 87, 42, 12, S.keys, 'KEYS', K.red, 6.4); hitp(137, VP + 85, 46, 16, 'keys');
+  tkey(43, VP + 87, 42, 12, false, ['ART', 'TEXT', 'FIRE'][S.miniMode], mc, 6.4); hitp(41, VP + 85, 46, 16, 'minim'); tkey(91, VP + 87, 42, 12, false, 'FLAT', mc, 6.4); hitp(89, VP + 85, 46, 16, 'softm'); tkey(139, VP + 87, 42, 12, S.keys, 'KEYS', K.red, 6.4); hitp(137, VP + 85, 46, 16, 'keys'); tkey(187, VP + 87, 42, 12, false, 'RND KIT', K.red, 6.4); hitp(185, VP + 85, 46, 16, 'rndk');
   GL.forEach(([x, y, w, h]) => glare(x, y, w, h)); flagPop();
   pc.putImageData(img, 0, 0);
   tc.clearRect(0, 0, tx.width, tx.height); flushText(STAT); flushText(DYN); flushPop();
@@ -1296,6 +1311,8 @@ function tap(h, x, y, ev) {
   else if (T === 'auto') S.autoOn = !S.autoOn;
   else if (T === 'mute') toggleMute(h.i, ev.shiftKey);
   else if (T === 'rndv') randomVoice(S.sel);
+  else if (T === 'rndk') randomKit();
+  else if (T === 'rndp') randomPatch();
   else if (T === 'keys') S.keys = !S.keys;
   else if (T === 'rec') { const R = S.rec; if (R.on || R.armed) { R.on = false; R.armed = false; if (R.data.length) R.play = true; } else { R.armed = true; R.play = false; } }
   else if (T === 'rplay') { const R = S.rec; if (R.data.length) R.play = !R.play; else say('MORPH', 'NOTHING RECORDED YET'); if (!R.play) { S.jx = 0; S.jy = 0; applyMorph(); } }
@@ -1377,7 +1394,7 @@ document.addEventListener('keydown', e => {
   else if (c === 'KeyV') { if (!S.clip) say('PASTE', 'COPY A PAD FIRST WITH C'); else { remember(idsOf(i)); const o = {}; for (const k in S.clip.v) o[k.replace(/^v\d+_/, 'v' + (i + 1) + '_')] = S.clip.v[k]; setMany(o); if (D.machines[S.clip.machine].id === 'sample') send({ op:'smpcopy', from:S.clip.from, to:i }); selVoice(i); say(vlong(i), 'PASTED FROM PAD ' + (S.clip.from + 1)); } }
   else if (c === 'KeyX') { if (id && MV[id]) { send({ op:'moveclear', id }); delete MV[id]; say(nameLong(id), 'MOVE CLEARED'); } else if (S.pad >= 0 || !id) { send({ op:'moveclear', voice:i }); for (const k in MV) if (k.startsWith('v' + (i + 1) + '_')) delete MV[k]; say(vlong(i), 'ALL ITS MOVES CLEARED'); } }
   else if (c === 'KeyD') { if (id && RG[id]) { remember([id]); setMany({ [id]:defOf(id) }); popKey(id); } }
-  else if (c === 'KeyF') { if (id && RG[id] && !drag) { remember([id]); const g = RG[id], ch = choices(id), v = ch ? ch[Math.floor(Math.random() * ch.length)][1] : g.min + Math.random() * (g.max - g.min); setMany({ [id]:stepped(id) ? Math.round(v) : v }); popKey(id); } else randomVoice(i); }
+  else if (c === 'KeyF') { if (id && RG[id] && !drag) { remember([id]); const g = RG[id], ch = choices(id), v = ch ? ch[Math.floor(Math.random() * ch.length)][1] : g.min + Math.random() * (g.max - g.min); setMany({ [id]:stepped(id) ? Math.round(v) : v }); popKey(id); } else if (e.shiftKey) randomKit(); else if (S.mode === 2 && S.pg[2] === 2) randomPatch(); else randomVoice(i); }
   else if (c === 'KeyG') { if (id && RG[id] && !drag && !choices(id)) { const h = S.hits.filter(q => q.t === 'par' && q.id === id).pop(); if (h) { startPar(h, S.mx, S.my); drag.grab = true; drag.old = val(id); lastTap = { id:null, t:0 }; say(nameLong(id), 'MOVE THE MOUSE. CLICK = DONE, ESC = BACK'); } } }
   else return;
   e.preventDefault(); wake();

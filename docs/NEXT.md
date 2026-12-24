@@ -25,6 +25,7 @@
   FM, curved VCA, noise through a resonant filter, spring. DEEP BD has a DIODE type; decays of all kits are longer and re-levelled.
 - MOVES (plugin/Moves.h): knob movements per voice, recorded in the plugin and looped over 1, 2 or 4 bars, stored as the distance from
   the knob (the knob still shifts the whole movement). 48 lanes, saved with the project. Panel: hold A (or click AUTO) and turn, X clears.
+- RND KIT (Shift + F) varies all 12 pads in one undo step; RND on PATCH lays 3 to 5 cables from a list of useful pairs (RECIPES).
 - MUTE / SOLO per pad (host notes and TRIG cables; a click on the pad still sounds). RND per voice, undo / redo in the panel.
 - Panel: big knob = TWIST only, DRIVE sits on MASTER / CHAR. FX and MASTER pages have new drawings (technical, few lines). H lists all keys.
 - Signal path in the display header (SYN > FX1 > AM > NOIS > FILT > VCA > EQ > FX2 > SRR > DIST > PAN): lit = does something, click = its page.
