@@ -18,6 +18,8 @@ modulare Verschaltung der Voices und eine direkte Verbindung zu TouchDesigner.
   - `BOOM`: langer Sub mit Slide, Accent, Hold und Drive (Typen SUB, LONG)
   - `SIX`: Hi-Hats aus sechs Rechtecken durch einen Bandpass (CLOSED, PEDAL, OPEN)
   - `CYM`: Becken aus Rechtecken, Glocken-Partialen, Rauschen und Schimmern (RIDE, CRASH, CHINA, SPLASH, BELL)
+  - `HAT RIDE`: Hi-Hats und Ride aus sieben Quellen (SQUARES, METAL, GLASS, VOICE, ERROR, WHIP, RIDE), OPEN geht stufenlos
+    von geschlossen bis offen, BITS von grob bis sauber. Die geschlossene schneidet die offene ab (`CH CUTS OH`)
   - `CLAP`: Rausch-Bursts plus Raum (CLAP, SNAP, CROWD)
   - `CHIP`: SID-artige Puls-, Dreieck-, Sägezahn- und Rauschwelle mit PWM, Akkord-Arpeggio, Ringmod, Tiefpass (ARP, ZAP, BASS)
   - `GND SIN`, `GND NOISE`, `GND IMP`: Grundbausteine, z. B. Klick zum Anregen des Filters
@@ -144,4 +146,6 @@ In TouchDesigner: `OSC In CHOP` auf denselben Port für `/dvd/levels`, `OSC In D
 
 - JUCE ist dual lizenziert: AGPLv3 oder kommerzielle JUCE-Lizenz. Für eine Veröffentlichung oder einen Verkauf
   müssen wir eine der beiden wählen, siehe [juce.com](https://juce.com/get-juce/#licensing-faq).
-- Keine fremden Samples, ROM-Inhalte, Namen oder Grafiken ins Repo. Vergleichs-Samples bleiben lokal in `reference/`.
+- Die echten Hi-Hats und das Ride der `HAT RIDE` stammen aus [Virtuosity Drums](https://github.com/sfzinstruments/virtuosity_drums)
+  (CC0 1.0, gemeinfrei), umgerechnet mit `tools/hats/make_rom.py`.
+- Sonst keine fremden Samples, ROM-Inhalte, Namen oder Grafiken ins Repo. Vergleichs-Samples bleiben lokal in `reference/`.

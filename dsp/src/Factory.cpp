@@ -46,12 +46,12 @@ Recipe recipe (int voice)
                                                     { M::Rom12, 7, 0.4f, { { "ptch", 58 } } } } };
         case 5: // PC: a conga slap
             return { 0.5f, 1.5f, 9000.0f, 0.25f, { { M::Skin, 2, 1.0f, { { "ptch", 66 }, { "dec", 45 }, { "strk", 120 } } }, { M::Plate, 1, 0.4f, { { "ptch", 55 }, { "dec", 30 } } } } };
-        case 6: // CH: two thin plates pressed together
-            return { 0.25f, 1.3f, 10500.0f, 0.10f, { { M::Tin, 0, 0.9f, { { "dec", 62 } } }, { M::Plate, 2, 0.8f, { { "ptch", 75 }, { "dec", 62 }, { "matr", 110 }, { "nois", 90 } } } } };
-        case 7: // OH: the same pair, let go
-            return { 0.8f, 1.3f, 10000.0f, 0.15f, { { M::Tin, 1, 0.9f, { { "dec", 60 } } }, { M::Plate, 3, 0.8f, { { "ptch", 75 }, { "dec", 45 }, { "matr", 115 }, { "nois", 90 } } } } };
-        case 8: // RD: stick on a ride
-            return { 1.6f, 1.2f, 9500.0f, 0.15f, { { M::Cym, 0, 1.0f, { { "dec", 85 } } }, { M::Rom12, 5, 0.4f, { { "ptch", 80 }, { "dec", 60 } } } } };
+        case 6: // CH: a real pair of hats, closed
+            return { 0.3f, 1.0f, 16000.0f, 0.04f, { { M::HatRide, 1, 1.0f, {} } } };
+        case 7: // OH: the same pair, open
+            return { 0.9f, 1.0f, 16000.0f, 0.04f, { { M::HatRide, 1, 1.0f, { { "open", 127 } } } } };
+        case 8: // RD: stick on a real ride
+            return { 2.4f, 1.0f, 16000.0f, 0.04f, { { M::HatRide, 6, 1.0f, { { "open", 100 } } } } };
         case 9: // CY: a crash
             return { 2.4f, 1.3f, 9500.0f, 0.20f, { { M::Cym, 1, 1.0f, { { "dec", 100 } } }, { M::Plate, 4, 0.6f, { { "ptch", 60 }, { "dec", 55 }, { "matr", 125 }, { "nois", 80 } } } } };
         case 10: // CB: a muted bell

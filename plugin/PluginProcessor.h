@@ -211,6 +211,7 @@ private:
     std::atomic<float> seqSwing { 0.0f };
     std::atomic<int> seqStep { -1 };
     std::atomic<float>* seqOn = nullptr;
+    std::atomic<float>* hatCut = nullptr;
     int seqStyle = 0;
     int currentKit = 0;
     uint32_t seqVariation = 0;

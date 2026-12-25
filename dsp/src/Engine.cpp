@@ -176,6 +176,9 @@ void Engine::triggerVoice (int voice, float velocity, float semitones, const Hit
             }
         }
         lastHit_[vi] = clock_;
+        // both at the same moment: the open one stays
+        if (hatCut_ && voice == kClosedHat && lastHit_[kOpenHat] >= 0 && clock_ - lastHit_[kOpenHat] > static_cast<int64_t> (0.002 * sampleRate_))
+            chokeVoice (kOpenHat);
     }
 }
 

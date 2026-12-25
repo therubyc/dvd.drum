@@ -661,7 +661,7 @@ int main()
         // FAMILIES: every variant of the new machines plays, stays finite and in range, and ends
         bool ok = true;
         std::string bad;
-        for (auto m : { dvd::MachineType::FmDrum, dvd::MachineType::Plate, dvd::MachineType::Rom12, dvd::MachineType::Disc, dvd::MachineType::Mod })
+        for (auto m : { dvd::MachineType::FmDrum, dvd::MachineType::Plate, dvd::MachineType::Rom12, dvd::MachineType::Disc, dvd::MachineType::Mod, dvd::MachineType::HatRide })
             for (int v = 0; v < dvd::numVariants (m); ++v)
             {
                 const auto r = renderVoice ([m, v] (dvd::VoiceParams& p) { p.setMachine (m); p.variant = v; }, 2.0);
@@ -674,7 +674,7 @@ int main()
                     bad += std::string (" ") + dvd::machineInfo (m).name + "/" + dvd::variantName (m, v);
                 }
             }
-        check (ok, "FAMILIES: every FM DRUM, PLATE, ROM12, DISC and MOD variant plays and stays finite" + bad);
+        check (ok, "FAMILIES: every FM DRUM, PLATE, ROM12, DISC, MOD and HAT RIDE variant plays and stays finite" + bad);
         check (dvd::familyOf (dvd::MachineType::Six, 0) == dvd::Family::Anlg && dvd::familyOf (dvd::MachineType::Skin, 7) == dvd::Family::Anlg
                    && dvd::familyOf (dvd::MachineType::Skin, 0) == dvd::Family::Phys && dvd::familyOf (dvd::MachineType::Tin, 0) == dvd::Family::Bit
                    && std::string (dvd::roleName (6)) == "CH" && std::string (dvd::familyName (dvd::Family::Disc)) == "DISC",
@@ -685,7 +685,8 @@ int main()
             const auto kit = dvd::makeKit (k);
             const auto f = dvd::familyOf (kit.voices[0].machine, kit.voices[0].variant);
             for (const auto& v : kit.voices)
-                kitsOneFamily = kitsOneFamily && dvd::familyOf (v.machine, v.variant) == f;
+                kitsOneFamily = kitsOneFamily && (v.machine == dvd::MachineType::HatRide // the recorded metal is a guest in several kits
+                                                  || dvd::familyOf (v.machine, v.variant) == f);
             kitsOneFamily = kitsOneFamily && std::string (kit.name) == dvd::familyName (f);
         }
         check (kitsOneFamily, "FAMILIES: every kit is one family and carries its name");
@@ -714,6 +715,31 @@ int main()
         check (rms (cut.l, 9600, 14400) < rms (full.l, 9600, 14400) * 0.2, "ANALOG: the VCA decay shortens the hit");
         const auto same = sine ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 127; p[dvd::ChainParam::Ares] = 0; p[dvd::ChainParam::Aenv] = 64; });
         check (same.l == plain.l, "ANALOG: with the defaults the section changes nothing");
+    }
+
+    {
+        // HATS: the closed one ends the open one, unless both start together or the switch is off
+        const auto ring = [] (bool cut, int gap) {
+            dvd::Engine engine;
+            engine.prepare (48000.0);
+            auto kit = dvd::makeKit (0);
+            kit.voices[dvd::Engine::kClosedHat][dvd::ChainParam::Vol] = 0.0f; // only the open hat is heard
+            for (int v = 0; v < dvd::kNumVoices; ++v)
+                engine.setVoiceParams (v, kit.voices[static_cast<size_t> (v)]);
+            engine.setHatCut (cut);
+            std::vector<float> l (9600), r (9600);
+            const auto run = [&] (int from, int to) {
+                for (int i = from; i < to; i += 480)
+                    engine.render (l.data() + i, r.data() + i, 480);
+            };
+            engine.triggerVoice (dvd::Engine::kOpenHat, 1.0f);
+            run (0, gap);
+            engine.triggerVoice (dvd::Engine::kClosedHat, 1.0f);
+            run (gap, 9600);
+            return rms (l, 6000, 9600);
+        };
+        check (ring (true, 4800) < ring (false, 4800) * 0.05, "HATS: the closed hat ends the open one");
+        check (ring (true, 0) > ring (false, 0) * 0.9, "HATS: struck together, the open one stays");
     }
 
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);

@@ -43,6 +43,7 @@ DvdDrumProcessor::DvdDrumProcessor()
     for (size_t i = 0; i < kMasterIds.size(); ++i)
         masterPtrs[i] = state.getRawParameterValue (kMasterIds[i]);
     oscEnabled = state.getRawParameterValue (kOscEnabledId);
+    hatCut = state.getRawParameterValue ("hat_cut");
     seqOn = state.getRawParameterValue ("seq_on");
     twMode = state.getRawParameterValue ("tw_mode");
     setPattern (dvd::makeStyle (0)); // a pattern is ready; the sequencer stays off until seq_on
@@ -188,6 +189,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayo
     // variation from hit to hit: LIFE = the player, DNA = the machine
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "life", 1 }, "Life", juce::NormalisableRange<float> (0.0f, 1.0f), 0.4f));
     layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { "dna", 1 }, "DNA", juce::NormalisableRange<float> (0.0f, 1.0f), 0.2f));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "hat_cut", 1 }, "Closed Hat Cuts Open", true));
     {
         // what a PATCH cable does with the hits of its source. The defaults are the plain cable of older projects
         auto rules = std::make_unique<juce::AudioProcessorParameterGroup> ("patchrules", "Patch Rules", "|");
@@ -300,6 +302,7 @@ void DvdDrumProcessor::applyMaster()
     engine.setMasterParams (mp);
 
     lifeVariation.set (global (gLife), global (gDna));
+    engine.setHatCut (hatCut->load() > 0.5f);
 }
 
 void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -1306,7 +1309,7 @@ void DvdDrumProcessor::setStateInformation (const void* data, int sizeInBytes)
             forgotten.clear();
             setMutes (static_cast<int> (tree.getProperty ("mutes", 0)), static_cast<int> (tree.getProperty ("solos", 0)));
             currentKit = juce::jlimit (0, dvd::kNumKits - 1, static_cast<int> (tree.getProperty ("kit", 0)));
-            for (const char* id : { "life", "dna" }) // projects from before LIFE and DNA stay exactly as they were
+            for (const char* id : { "life", "dna", "hat_cut" }) // projects from before these stay exactly as they were
                 if (! tree.getChildWithProperty ("id", id).isValid())
                     tree.appendChild (juce::ValueTree ("PARAM", { { "id", id }, { "value", 0.0f } }), nullptr);
             state.replaceState (tree);

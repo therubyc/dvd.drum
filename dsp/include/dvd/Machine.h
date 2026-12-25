@@ -4,6 +4,7 @@
 #include "dvd/Circuit.h"
 #include "dvd/Common.h"
 #include "dvd/Families.h"
+#include "dvd/Hats.h"
 #include "dvd/Params.h"
 
 #include <atomic>
@@ -37,12 +38,13 @@ public:
     /** PATCH SYNC: restarts the oscillator phases without a new envelope. */
     /** SAMPLE: the audio to play (may be swapped at any time; a ringing hit keeps its buffer). */
     void setSample (const SampleData* s) { sample_.store (s, std::memory_order_release); }
-    void syncPhase() { fam_.syncPhase(); phase_ = modPhase_ = car2Phase_ = ringPhase_ = 0.0; sqPhase_.fill (0.0); bellPhase_.fill (0.0); }
+    void syncPhase() { fam_.syncPhase(); hat_.syncPhase(); phase_ = modPhase_ = car2Phase_ = ringPhase_ = 0.0; sqPhase_.fill (0.0); bellPhase_.fill (0.0); }
 
 private:
     void updateDerived();
-    static bool isFamily (MachineType t) { return t >= MachineType::FmDrum && t < MachineType::Count; }
+    static bool isFamily (MachineType t) { return t >= MachineType::FmDrum && t < MachineType::HatRide; }
     FamilyVoice fam_;
+    HatVoice hat_;
 
     double sampleRate_ = 48000.0;
     MachineType type_ = MachineType::Off;

@@ -96,6 +96,9 @@ public:
     void chokeVoice (int voice);
     /** SAMPLE machine: the audio for one voice; the caller keeps it alive while it may still be playing. */
     void setSample (int voice, const SampleData* s) { if (voice >= 0 && voice < kNumVoices) voices_[static_cast<size_t> (voice)].setSample (s); }
+    /** The closed hat (voice 7) ends a ringing open hat (voice 8), as on a real pair. */
+    void setHatCut (bool on) { hatCut_ = on; }
+    static constexpr int kClosedHat = 6, kOpenHat = 7;
     void setLinks (const PatchLinks& links) { links_ = links; }
 
     /** Overwrites left/right with the mix of all voices. */
@@ -113,6 +116,7 @@ private:
     std::array<Voice, kNumVoices> voices_;
     float masterGain_ = 0.5f;
     PatchLinks links_ {};
+    bool hatCut_ = true;
     std::array<float, kNumVoices> duckEnv_ {}, chokeGain_ {}, prevSource_ {};
     std::array<double, kNumLinks> lfoPhase_ {}, lfoInc_ {};
     std::array<float, kNumLinks> linkGain_ {}; // open and env of every link, smoothed

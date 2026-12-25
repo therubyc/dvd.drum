@@ -137,6 +137,7 @@ void MachineVoice::prepare (double sampleRate, uint32_t seed)
     sampleRate_ = sampleRate;
     rng_.seed (seed);
     fam_.prepare (sampleRate, seed);
+    hat_.prepare (sampleRate, seed);
     active_ = false;
     updateDerived();
 }
@@ -147,7 +148,7 @@ float MachineVoice::pitchHz() const
         return fam_.pitchHz();
     switch (type_)
     {
-        case MachineType::Six: case MachineType::Cym: case MachineType::Tin: case MachineType::Clap:
+        case MachineType::Six: case MachineType::Cym: case MachineType::Tin: case MachineType::Clap: case MachineType::HatRide:
         case MachineType::GndNoise: case MachineType::GndImpulse: case MachineType::Sample:
             return 1000.0f * pitchMul_;
         case MachineType::Skin:
@@ -190,6 +191,11 @@ void MachineVoice::updateDerived()
     if (isFamily (type_))
     {
         fam_.set (type_, variant_, syn_);
+        return;
+    }
+    if (type_ == MachineType::HatRide)
+    {
+        hat_.set (variant_, syn_);
         return;
     }
 
@@ -554,6 +560,11 @@ void MachineVoice::trigger (float velocity, float semitones)
         fam_.trigger (velocity_, pitchMul_);
         return;
     }
+    if (type_ == MachineType::HatRide)
+    {
+        hat_.trigger (velocity_, pitchMul_);
+        return;
+    }
     amp_ = velocity_;
     envB_ = envW_ = velocity_;
     phase_ = 0.0;
@@ -629,6 +640,12 @@ float MachineVoice::process()
     {
         y = fam_.process (fmMul_);
         active_ = fam_.isActive();
+        return y;
+    }
+    if (type_ == MachineType::HatRide)
+    {
+        y = hat_.process (fmMul_);
+        active_ = hat_.isActive();
         return y;
     }
 

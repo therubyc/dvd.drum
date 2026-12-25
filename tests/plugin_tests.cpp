@@ -87,7 +87,7 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 10 * dvd::kNumLinks + 2,
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 10 * dvd::kNumLinks + 3,
            "parameter count matches 12 voices + master + twist + patch + OSC + sequencer");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
@@ -281,12 +281,12 @@ int main (int argc, char** argv)
         auto raw = [] (DvdDrumProcessor& d, const char* id) { return d.getState().getRawParameterValue (id)->load(); };
         const bool fresh = raw (q, "life") > 0.3f && raw (q, "dna") > 0.1f;
         auto tree = q.getState().copyState();
-        for (const char* id : { "life", "dna" })
+        for (const char* id : { "life", "dna", "hat_cut" })
             tree.removeChild (tree.getChildWithProperty ("id", id), nullptr);
         juce::MemoryBlock blk;
         juce::AudioProcessor::copyXmlToBinary (*tree.createXml(), blk);
         q.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
-        check (fresh && raw (q, "life") == 0.0f && raw (q, "dna") == 0.0f, "LIFE and DNA are off in older projects");
+        check (fresh && raw (q, "life") == 0.0f && raw (q, "dna") == 0.0f && raw (q, "hat_cut") == 0.0f, "LIFE, DNA and the hat cut are off in older projects");
     }
     {
         p.loadKit (3);

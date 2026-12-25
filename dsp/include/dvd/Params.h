@@ -35,6 +35,7 @@ enum class MachineType : int
     Mod,        // MOD: modular bleeps - VCO with LFO on pitch, S&H, cross FM, random pitch per hit
     Volt,       // VOLT: voltage-controlled oscillator bending from sine to square, FM, needle attack, three-oscillator MULTI
     VoltNoise,  // VOLT NOISE: body or oscillators against noise, resonant low-pass, small spring (snare, clap, hats, cymbal)
+    HatRide,    // HAT RIDE: six ways to make a hi-hat, closed to open on one knob, and a recorded ride
     Count
 };
 
