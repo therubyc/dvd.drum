@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Lfos.h"
+#include "Capture.h"
 #include "Moves.h"
 #include "OscBridge.h"
 #include "dvd/Engine.h"
@@ -103,6 +104,15 @@ public:
     /** Loads a kit: all voices, PATCH links and TWIST settings. */
     void loadKit (int index);
 
+    /** Separate outputs: which voices have one that the host listens to (bit 0 = voice 1). */
+    int connectedOuts() const { return outMask.load (std::memory_order_relaxed); }
+    /** Whole bars of the running song that can be exported right now, 0..4. */
+    int barsReady() const { return capture.barsReady(); }
+    /** Writes one voice as a 24-bit WAV file: bars = 0 renders a single hit, otherwise the last whole bars it played.
+        Without the master, like the separate outputs. Returns an invalid file on failure. Message thread. */
+    juce::File exportVoice (int voice, int bars);
+    juce::AudioBuffer<float> renderHit (int voice) const;
+
     /** SEQUENCER (any thread for the setters; the audio thread reads the steps lock-free).
         Plays while the host transport runs (or always without a host) and seq_on is set. */
     void setSeqStep (int voice, int step, int vel);
@@ -119,6 +129,7 @@ public:
     int seqPosition() const { return seqStep.load (std::memory_order_relaxed); }
 
 private:
+    static BusesProperties makeBuses();
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     void pullParameters();
 
@@ -205,6 +216,7 @@ private:
     std::atomic<int> mutes { 0 }, solos { 0 };
     bool silenced (int voice) const { const int s = solos.load (std::memory_order_relaxed), b = 1 << voice; return s != 0 ? (s & b) == 0 : (mutes.load (std::memory_order_relaxed) & b) != 0; }
     juce::SpinLock modLock;
+    dvd::VoiceParams paramsOf (int voice, bool moving) const; // moving = with MOTION, LFO and MOD
     void applyVoice (int voice); // pushes one voice's parameters (plus MOD offsets) to the engine
     std::array<std::array<std::atomic<uint8_t>, dvd::kMaxSteps>, dvd::kNumVoices> seqVel {};
     std::array<std::atomic<int>, dvd::kNumVoices> seqLen {};
@@ -225,6 +237,14 @@ private:
     std::array<std::atomic<uint32_t>, 6> fired {};
     void fire (int mode) { fired[static_cast<size_t> (mode)].fetch_add (1, std::memory_order_relaxed); }
     std::array<std::atomic<float>, dvd::kNumVoices> levels {};
+
+    std::array<std::atomic<float>*, dvd::kNumVoices> ownOut {}; // 1 = the voice leaves the mix for its own output
+    std::atomic<int> outMask { 0 };
+    std::array<std::atomic<float>, dvd::kNumVoices> lastVelocity {};
+    static constexpr int kChunk = 512;
+    juce::AudioBuffer<float> voiceBuffer; // every voice of one chunk, L1 R1 L2 R2 ...
+    std::atomic<double> songBpm { 120.0 };
+    Capture<dvd::kNumVoices> capture;
 
     dvd::Engine engine;
     OscBridge osc;

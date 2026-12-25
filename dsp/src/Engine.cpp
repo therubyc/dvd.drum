@@ -188,8 +188,12 @@ void Engine::chokeVoice (int voice)
         choking_[static_cast<size_t> (voice)] = true;
 }
 
-void Engine::render (float* left, float* right, int numSamples)
+void Engine::render (float* left, float* right, int numSamples, const VoiceOuts* outs)
 {
+    if (outs != nullptr)
+        for (auto* c : outs->channels)
+            std::fill (c, c + numSamples, 0.0f);
+
     std::array<bool, kNumVoices> awake {};
     bool anyAwake = false;
     for (int v = 0; v < kNumVoices; ++v)
@@ -293,8 +297,17 @@ void Engine::render (float* left, float* right, int numSamples)
                     }
                     g *= cg;
                 }
-                l += vl * g;
-                r += vr * g;
+                vl *= g;
+                vr *= g;
+                if (outs != nullptr)
+                {
+                    outs->channels[static_cast<size_t> (v * 2)][i] = vl * masterGain_;
+                    outs->channels[static_cast<size_t> (v * 2 + 1)][i] = vr * masterGain_;
+                    if (outs->own[static_cast<size_t> (v)])
+                        continue;
+                }
+                l += vl;
+                r += vr;
             }
 
         prevSource_ = sources;

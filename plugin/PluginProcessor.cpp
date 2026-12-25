@@ -26,8 +26,16 @@ juce::String globalId (int index)
 }
 } // namespace
 
+juce::AudioProcessor::BusesProperties DvdDrumProcessor::makeBuses()
+{
+    auto b = BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true);
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+        b = b.withOutput (juce::String (v + 1).paddedLeft ('0', 2) + " " + dvd::roleName (v), juce::AudioChannelSet::stereo(), false);
+    return b;
+}
+
 DvdDrumProcessor::DvdDrumProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : AudioProcessor (makeBuses()),
       state (*this, nullptr, "DVDMachine", createLayout())
 {
     for (int v = 0; v < dvd::kNumVoices; ++v)
@@ -65,6 +73,11 @@ DvdDrumProcessor::DvdDrumProcessor()
                                               state.getRawParameterValue ("pt_knob" + n), state.getRawParameterValue ("pt_every" + n),
                                               state.getRawParameterValue ("pt_chance" + n), state.getRawParameterValue ("pt_delay" + n),
                                               state.getRawParameterValue ("pt_len" + n), state.getRawParameterValue ("pt_curve" + n) };
+    }
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        ownOut[static_cast<size_t> (v)] = state.getRawParameterValue ("out_" + juce::String (v + 1));
+        lastVelocity[static_cast<size_t> (v)].store (1.0f);
     }
     oscPort = state.getRawParameterValue (kOscPortId);
     static_assert (gTwistVoice + dvd::kNumVoices == kNumGlobals && kNumGlobals <= Moves::kSlots);
@@ -207,6 +220,12 @@ juce::AudioProcessorValueTreeState::ParameterLayout DvdDrumProcessor::createLayo
         layout.add (std::move (rules));
     }
 
+    {
+        auto group = std::make_unique<juce::AudioProcessorParameterGroup> ("outs", "Outputs", "|");
+        for (int v = 1; v <= dvd::kNumVoices; ++v)
+            group->addChild (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "out_" + juce::String (v), 1 }, "V" + juce::String (v) + " Own Output", false));
+        layout.add (std::move (group));
+    }
     return layout;
 }
 
@@ -217,15 +236,23 @@ void DvdDrumProcessor::prepareToPlay (double sampleRate, int)
     pullParameters();
     engine.prepare (sampleRate);
     lifeVariation.prepare (sampleRate);
+    voiceBuffer.setSize (dvd::kNumVoices * 2, kChunk);
+    voiceBuffer.clear();
+    capture.prepare (sampleRate);
     wasPlaying = false;
 }
 
 bool DvdDrumProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
-    return layouts.getMainOutputChannelSet() == juce::AudioChannelSet::stereo();
+    if (layouts.getMainOutputChannelSet() != juce::AudioChannelSet::stereo())
+        return false;
+    for (int b = 1; b < layouts.outputBuses.size(); ++b)
+        if (const auto& set = layouts.outputBuses.getReference (b); ! set.isDisabled() && set != juce::AudioChannelSet::stereo())
+            return false;
+    return true;
 }
 
-void DvdDrumProcessor::applyVoice (int v)
+dvd::VoiceParams DvdDrumProcessor::paramsOf (int v, bool moving) const
 {
     const auto& p = pointers[static_cast<size_t> (v)];
     dvd::VoiceParams params;
@@ -233,13 +260,18 @@ void DvdDrumProcessor::applyVoice (int v)
         juce::jlimit (0, dvd::kNumMachines - 1, static_cast<int> (p.machine->load())));
     params.variant = juce::jlimit (0, dvd::numVariants (params.machine) - 1, static_cast<int> (p.type->load()));
     for (int i = 0; i < dvd::kNumSynParams; ++i)
-        params.syn[static_cast<size_t> (i)] = juce::jlimit (0.0f, 127.0f, p.syn[static_cast<size_t> (i)]->load() + modOffset[static_cast<size_t> (v)][static_cast<size_t> (i)] + moveOffset[static_cast<size_t> (v)][static_cast<size_t> (i)]);
+        params.syn[static_cast<size_t> (i)] = juce::jlimit (0.0f, 127.0f, p.syn[static_cast<size_t> (i)]->load() + (moving ? modOffset[static_cast<size_t> (v)][static_cast<size_t> (i)] + moveOffset[static_cast<size_t> (v)][static_cast<size_t> (i)] : 0.0f));
     for (int i = 0; i < dvd::kNumChainParams; ++i)
     {
-        const float off = moveOffset[static_cast<size_t> (v)][static_cast<size_t> (dvd::kNumSynParams + i)], x = p.chain[static_cast<size_t> (i)]->load();
+        const float off = ! moving ? 0.0f : moveOffset[static_cast<size_t> (v)][static_cast<size_t> (dvd::kNumSynParams + i)], x = p.chain[static_cast<size_t> (i)]->load();
         params.chain[static_cast<size_t> (i)] = juce::exactlyEqual (off, 0.0f) ? x : juce::jlimit (0.0f, 127.0f, x + off);
     }
-    engine.setVoiceParams (v, params);
+    return params;
+}
+
+void DvdDrumProcessor::applyVoice (int v)
+{
+    engine.setVoiceParams (v, paramsOf (v, true));
 }
 
 void DvdDrumProcessor::pullParameters()
@@ -314,6 +346,28 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     float* left = buffer.getWritePointer (0);
     float* right = buffer.getWritePointer (buffer.getNumChannels() > 1 ? 1 : 0);
 
+    dvd::Engine::VoiceOuts outs; // the separate outputs; a voice stays in the mix while the host does not listen to its output
+    std::array<float*, dvd::kNumVoices * 2> aux {};
+    int connected = 0;
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+    {
+        const auto vi = static_cast<size_t> (v);
+        outs.channels[vi * 2] = voiceBuffer.getWritePointer (v * 2);
+        outs.channels[vi * 2 + 1] = voiceBuffer.getWritePointer (v * 2 + 1);
+        if (v + 1 < getBusCount (false) && getChannelCountOfBus (false, v + 1) == 2)
+        {
+            const int first = getChannelIndexInProcessBlockBuffer (false, v + 1, 0);
+            if (first + 1 < buffer.getNumChannels())
+            {
+                aux[vi * 2] = buffer.getWritePointer (first);
+                aux[vi * 2 + 1] = buffer.getWritePointer (first + 1);
+                connected |= 1 << v;
+                outs.own[vi] = ownOut[vi]->load() > 0.5f;
+            }
+        }
+    }
+    outMask.store (connected, std::memory_order_relaxed);
+
     double bpm = 120.0;
     bool hostPlaying = true; // without a host transport (standalone) the sequencer runs on its own clock
     if (auto* ph = getPlayHead())
@@ -343,6 +397,18 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             u.count = 0;
     }
     wasPlaying = synced;
+    songBpm.store (bpm, std::memory_order_relaxed);
+    if (synced) // where the bars begin, for the export
+    {
+        double perBar = 4.0, line = 0.0;
+        if (auto pos = getPlayHead()->getPosition())
+        {
+            if (auto sig = pos->getTimeSignature(); sig && sig->numerator > 0 && sig->denominator > 0)
+                perBar = 4.0 * sig->numerator / sig->denominator;
+            line = pos->getPpqPositionOfLastBarStart().orFallback (0.0);
+        }
+        capture.barLines (barStart / 4.0, line, perBar, sixteenth * 4.0, numSamples);
+    }
     // MOVES and LFOS follow the song, or our own clock while the host stands still
     modStart = synced || ! hostHasPosition ? barStart : static_cast<double> (sampleClock) / sixteenth;
     advanceMoves (0);
@@ -441,10 +507,19 @@ void DvdDrumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
         while (from < to)
         {
             const bool on = modulating(); // knobs that move are set every 128 samples
-            const int n = on ? juce::jmin (to - from, 128 - from % 128) : to - from;
+            const int n = juce::jmin (to - from, on ? 128 - from % 128 : kChunk);
             if (on && from % 128 == 0)
                 advanceMoves (from);
-            engine.render (left + from, right + from, n);
+            engine.render (left + from, right + from, n, &outs);
+            for (size_t c = 0; c < aux.size(); ++c)
+                if (aux[c] != nullptr)
+                {
+                    if (outs.own[c / 2])
+                        std::copy_n (outs.channels[c], n, aux[c] + from);
+                    else
+                        std::fill_n (aux[c] + from, n, 0.0f);
+                }
+            capture.write (voiceBuffer.getArrayOfReadPointers(), n);
             from += n;
         }
     };
@@ -596,6 +671,7 @@ void DvdDrumProcessor::triggerHit (int voice, float vel, int offset, bool primar
 int DvdDrumProcessor::playVoice (int voice, float velocity, float semitones, int offset)
 {
     const double at = barStart + static_cast<double> (offset) / sixteenth;
+    lastVelocity[static_cast<size_t> (voice)].store (velocity, std::memory_order_relaxed);
     return engine.noteOn (36 + voice, velocity, semitones, lifeVariation.hit (voice, velocity, at, synced, sampleClock + offset));
 }
 
@@ -1026,6 +1102,61 @@ bool DvdDrumProcessor::loadSample (int voice, const void* data, size_t size, con
     sampleFiles[v].replaceAll (data, size);
     sampleNames[v] = name;
     return true;
+}
+
+juce::AudioBuffer<float> DvdDrumProcessor::renderHit (int voice) const
+{
+    voice = juce::jlimit (0, dvd::kNumVoices - 1, voice);
+    const auto v = static_cast<size_t> (voice);
+    auto one = std::make_unique<dvd::Engine>();
+    one->prepare (sampleRateHz);
+    one->setSample (voice, samples[v].get());
+    one->setVoiceParams (voice, paramsOf (voice, false));
+    juce::AudioBuffer<float> all (dvd::kNumVoices * 2, kChunk), out (2, static_cast<int> (sampleRateHz * 12.0));
+    out.clear();
+    dvd::Engine::VoiceOuts outs;
+    for (int c = 0; c < all.getNumChannels(); ++c)
+        outs.channels[static_cast<size_t> (c)] = all.getWritePointer (c);
+    std::array<float, kChunk> l {}, r {};
+    one->triggerVoice (voice, juce::jmax (0.05f, lastVelocity[v].load()));
+    int end = 0;
+    for (int at = 0; at + kChunk <= out.getNumSamples(); at += kChunk)
+    {
+        one->render (l.data(), r.data(), kChunk, &outs);
+        for (int c = 0; c < 2; ++c)
+            out.copyFrom (c, at, all, voice * 2 + c, 0, kChunk);
+        if (out.getMagnitude (at, kChunk) > 1.0e-4f) // -80 dB
+            end = at + kChunk;
+        else if (at - end > static_cast<int> (sampleRateHz)) // a second of silence: over, also for echoes
+            break;
+    }
+    out.setSize (2, end, true);
+    return out;
+}
+
+juce::File DvdDrumProcessor::exportVoice (int voice, int bars)
+{
+    auto audio = bars > 0 ? capture.read (voice, bars) : renderHit (voice);
+    if (audio.getNumSamples() == 0)
+        return {};
+    const int fade = juce::jmin (64, audio.getNumSamples()); // ends without a click
+    audio.applyGainRamp (audio.getNumSamples() - fade, fade, 1.0f, 0.0f);
+    if (audio.getMagnitude (0, 1) > 0.001f) // the bar line cuts into a tail
+        audio.applyGainRamp (0, juce::jmin (16, audio.getNumSamples()), 0.0f, 1.0f);
+
+    const auto folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("dvd.drum");
+    if (! folder.createDirectory())
+        return {};
+    juce::String name = juce::String (dvd::makeKit (currentKit).name) + " " + dvd::roleName (voice);
+    name << (bars > 0 ? " " + juce::String (bars) + (bars == 1 ? " bar " : " bars ") + juce::String (juce::roundToInt (songBpm.load())) + " bpm" : juce::String (" hit"));
+    const auto file = folder.getNonexistentChildFile (name, ".wav", false);
+    std::unique_ptr<juce::OutputStream> stream = file.createOutputStream();
+    if (stream == nullptr)
+        return {};
+    auto writer = juce::WavAudioFormat().createWriterFor (stream, juce::AudioFormatWriterOptions {}.withSampleRate (sampleRateHz).withNumChannels (2).withBitsPerSample (24));
+    if (writer == nullptr || ! writer->writeFromAudioSampleBuffer (audio, 0, audio.getNumSamples()))
+        return {};
+    return file;
 }
 
 void DvdDrumProcessor::useFactorySample (int voice)

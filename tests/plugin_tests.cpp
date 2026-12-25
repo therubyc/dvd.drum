@@ -87,8 +87,8 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 10 * dvd::kNumLinks + 3,
-           "parameter count matches 12 voices + master + twist + patch + OSC + sequencer");
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 10 * dvd::kNumLinks + 3 + dvd::kNumVoices,
+           "parameter count matches 12 voices + master + twist + patch + OSC + sequencer + outputs");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
     renderPeak (p, -1, 600); // let the long kick ring out (~6 s)
@@ -249,6 +249,96 @@ int main (int argc, char** argv)
         check (p2.sampleName (6) == "sine.wav" && renderPeak (p2, 42, 10) > 0.05f, "SAMPLE: the file is saved with the project");
         p2.releaseResources();
         p.loadMachine (6, static_cast<int> (dvd::MachineType::Skin));
+    }
+
+    {
+        // OUTPUTS: a voice leaves the mix for its own output, but only when the host listens to it
+        DvdDrumProcessor q;
+        auto layout = q.getBusesLayout();
+        check (q.getBusCount (false) == 1 + dvd::kNumVoices && q.getTotalNumOutputChannels() == 2, "OUTPUTS: one mix, and one bus per voice that starts switched off");
+        const auto run = [] (DvdDrumProcessor& d, int bus) {
+            juce::AudioBuffer<float> buf (d.getTotalNumOutputChannels(), 700); // odd size: crosses the inner chunks
+            juce::MidiBuffer midi;
+            midi.addEvent (juce::MidiMessage::noteOn (10, 38, static_cast<juce::uint8> (127)), 100);
+            for (int c = 0; c < buf.getNumChannels(); ++c)
+                juce::FloatVectorOperations::fill (buf.getWritePointer (c), 0.7f, 700); // what is left in a host's buffer
+            d.processBlock (buf, midi);
+            return bus < d.getBusCount (false) && d.getChannelCountOfBus (false, bus) > 0 ? d.getBusBuffer (buf, false, bus).getMagnitude (0, 700) : -1.0f;
+        };
+        auto* own = q.getState().getParameter ("out_3");
+        own->setValueNotifyingHost (1.0f);
+        q.prepareToPlay (48000.0, 700);
+        check (run (q, 0) > 0.05f && q.connectedOuts() == 0, "OUTPUTS: without a listening host the voice stays in the mix");
+        for (int b = 1; b < layout.outputBuses.size(); ++b)
+            layout.outputBuses.getReference (b) = juce::AudioChannelSet::stereo();
+        const bool allowed = q.setBusesLayout (layout);
+        q.prepareToPlay (48000.0, 700);
+        check (allowed && run (q, 3) > 0.05f && q.connectedOuts() == 0xfff, "OUTPUTS: the voice comes out of its own bus");
+        q.prepareToPlay (48000.0, 700);
+        check (run (q, 0) < 1.0e-5f, "OUTPUTS: and is gone from the mix");
+        own->setValueNotifyingHost (0.0f);
+        q.prepareToPlay (48000.0, 700);
+        check (run (q, 3) == 0.0f, "OUTPUTS: switched back, its bus is silent");
+        q.prepareToPlay (48000.0, 700);
+        check (run (q, 0) > 0.05f, "OUTPUTS: and the voice is back in the mix");
+    }
+
+    {
+        // EXPORT: the last whole bars of one voice, exactly on the bar lines, and a single hit
+        struct Head : juce::AudioPlayHead
+        {
+            double ppq = 0.0;
+            juce::Optional<PositionInfo> getPosition() const override
+            {
+                PositionInfo i;
+                i.setBpm (120.0);
+                i.setIsPlaying (true);
+                i.setPpqPosition (ppq);
+                i.setTimeSignature (TimeSignature { 4, 4 });
+                i.setPpqPositionOfLastBarStart (4.0 * std::floor (ppq / 4.0));
+                return i;
+            }
+        } head;
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.setPlayHead (&head);
+        q.prepareToPlay (48000.0, 512);
+        q.getState().getParameter ("life")->setValueNotifyingHost (0.0f);
+        const int bar = 96000;
+        juce::AudioBuffer<float> buf (2, 512);
+        const auto play = [&] (int64_t from, int64_t to) {
+            for (int64_t at = from; at < to; at += 512)
+            {
+                head.ppq = static_cast<double> (at) / 24000.0;
+                juce::MidiBuffer midi;
+                for (int k = 0; k < 512; ++k)
+                    if ((at + k) % bar == 0)
+                        midi.addEvent (juce::MidiMessage::noteOn (10, 38, static_cast<juce::uint8> (100)), k);
+                q.processBlock (buf, midi);
+            }
+        };
+        play (0, bar - 2048);
+        check (q.barsReady() == 0 && q.exportVoice (2, 1) == juce::File(), "EXPORT: nothing to export before the first bar is over");
+        q.prepareToPlay (48000.0, 512);
+        play (0, 2 * static_cast<int64_t> (bar) + 5120);
+        check (q.barsReady() == 2, "EXPORT: two whole bars are ready");
+        const auto file = q.exportVoice (2, 2), empty = q.exportVoice (0, 1), hit = q.exportVoice (2, 0);
+        const auto load = [] (const juce::File& f) {
+            juce::AudioFormatManager fm;
+            fm.registerBasicFormats();
+            std::unique_ptr<juce::AudioFormatReader> r (fm.createReaderFor (f));
+            juce::AudioBuffer<float> a (2, r != nullptr ? static_cast<int> (r->lengthInSamples) : 0);
+            if (r != nullptr)
+                r->read (&a, 0, a.getNumSamples(), 0, true, true);
+            return a;
+        };
+        const auto a = load (file), h = load (hit), e = load (empty);
+        check (a.getNumSamples() == 2 * bar, "EXPORT: two bars are exactly two bars long");
+        check (a.getNumSamples() == 2 * bar && a.getMagnitude (0, 480) > 0.02f && a.getMagnitude (bar, 480) > 0.02f && a.getMagnitude (bar - 480, 480) < 0.002f, "EXPORT: the hits sit on the bar lines");
+        check (e.getNumSamples() == bar && e.getMagnitude (0, bar) == 0.0f, "EXPORT: only the chosen voice is in the file");
+        check (h.getNumSamples() > 2000 && h.getNumSamples() < 12 * 48000 && h.getMagnitude (0, 480) > 0.02f, "EXPORT: one hit is written with its tail");
+        for (const auto& f : { file, empty, hit })
+            f.deleteFile();
     }
 
     // KIT: the family kits load their voices; FM is FM all the way
