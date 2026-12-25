@@ -3,6 +3,8 @@
 #include "dvd/Chain.h"
 #include "dvd/Circuit.h"
 #include "dvd/Common.h"
+#include "dvd/Families.h"
+#include "dvd/Hats.h"
 #include "dvd/Params.h"
 
 #include <atomic>
@@ -29,15 +31,20 @@ public:
     void trigger (float velocity, float semitones = 0.0f);
     float process();
     bool isActive() const { return active_; }
+    /** Pitch of the current hit in Hz, roughly (for AM RATIO in the chain). */
+    float pitchHz() const;
     /** PATCH FM: pitch multiplier applied on top of the per-hit pitch (1 = none). */
     void setFm (float mul) { fmMul_ = mul; }
     /** PATCH SYNC: restarts the oscillator phases without a new envelope. */
     /** SAMPLE: the audio to play (may be swapped at any time; a ringing hit keeps its buffer). */
     void setSample (const SampleData* s) { sample_.store (s, std::memory_order_release); }
-    void syncPhase() { phase_ = modPhase_ = car2Phase_ = ringPhase_ = 0.0; sqPhase_.fill (0.0); bellPhase_.fill (0.0); }
+    void syncPhase() { fam_.syncPhase(); hat_.syncPhase(); phase_ = modPhase_ = car2Phase_ = ringPhase_ = 0.0; sqPhase_.fill (0.0); bellPhase_.fill (0.0); }
 
 private:
     void updateDerived();
+    static bool isFamily (MachineType t) { return t >= MachineType::FmDrum && t < MachineType::HatRide; }
+    FamilyVoice fam_;
+    HatVoice hat_;
 
     double sampleRate_ = 48000.0;
     MachineType type_ = MachineType::Off;
@@ -68,6 +75,7 @@ private:
     int holdSamples_ = 0, holdRemaining_ = 0;
     float driveK_ = 1.0f, driveNorm_ = 1.0f;
     float clickAmount_ = 0.0f, clickEnv_ = 0.0f, clickCoef_ = 0.0f;
+    int preSamples_ = 0; // DIODE: the trigger pulse before the oscillator is reset
     // CIRCUIT: excitation -> mixer -> dvd.bass ladder (2x) -> VCA
     circuit::Ladder ladder_;
     float circRes_ = 0.0f, circPenv_ = 0.0f, circPdecCoef_ = 0.0f, circExc_ = 0.0f, circDrive_ = 1.0f, circColour_ = 0.39f;

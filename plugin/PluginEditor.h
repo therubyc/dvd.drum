@@ -34,6 +34,7 @@ private:
 
     DvdDrumProcessor& processor;
     juce::Array<juce::RangedAudioParameter*> params;
+    std::map<juce::String, juce::RangedAudioParameter*> byId;
     std::vector<float> lastSent;
     std::array<juce::String, dvd::kNumVoices> sampleIn, sampleInName; // a dropped file arriving in base64 pieces
     std::unique_ptr<juce::FileChooser> chooser;
@@ -41,6 +42,7 @@ private:
     void status (const juce::String& text);
     std::array<uint32_t, dvd::kNumVoices> lastHits {};
     std::array<uint32_t, 6> lastFired {};
+    uint32_t lastMoves = 0xffffffffu;
     bool pageReady = false;
     juce::WebBrowserComponent browser;
 

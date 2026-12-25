@@ -3,6 +3,7 @@
 
 #include "WavFile.h"
 #include "dvd/Engine.h"
+#include "dvd/Factory.h"
 
 #include <algorithm>
 #include <array>
@@ -10,6 +11,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
+#include <iterator>
+#include <memory>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -45,6 +49,10 @@ Usage: dvd-render --out FILE [options]
   --pattern V:STEPS     step pattern for voice V, e.g. 1:x...x...x...x... ('x' = 1.0,
                         'o' = 0.5, anything else = rest), repeated over the whole length
   --bpm BPM             tempo for --pattern, 16th-note steps (default 120)
+  --kit NAME|N          load a family kit first (ANLG, FM, PHYS, BIT, SMPL, DISC, MOD, VOLT)
+  --sample V:FILE       load a WAV file into voice V (SAMPLE machine; without it a built-in sound plays)
+  --life PERCENT        LIFE: accents, drift and small differences from hit to hit (default 0)
+  --dna PERCENT         DNA: tolerance and fatigue of the machine (default 0)
   --list                list machines and their parameters
   --help
 
@@ -170,11 +178,59 @@ bool loadPreset (std::array<dvd::VoiceParams, dvd::kNumVoices>& kit, int& voice,
 }
 } // namespace
 
+// Reads a 16/24 bit PCM or 32 bit float WAV and mixes it to mono.
+bool readWav (const std::string& path, dvd::SampleData& out)
+{
+    std::ifstream in (path, std::ios::binary);
+    if (! in)
+        return false;
+    std::vector<char> b ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+    if (b.size() < 44 || std::string (b.data(), 4) != "RIFF")
+        return false;
+    auto u16 = [&b] (size_t o) { return static_cast<uint32_t> (static_cast<uint8_t> (b[o])) | (static_cast<uint32_t> (static_cast<uint8_t> (b[o + 1])) << 8); };
+    auto u32 = [&] (size_t o) { return u16 (o) | (u16 (o + 2) << 16); };
+    size_t pos = 12;
+    int fmt = 1, ch = 1, bits = 16;
+    while (pos + 8 <= b.size())
+    {
+        const std::string id (b.data() + pos, 4);
+        const size_t len = u32 (pos + 4);
+        if (id == "fmt ")
+        {
+            fmt = static_cast<int> (u16 (pos + 8));
+            ch = static_cast<int> (u16 (pos + 10));
+            out.rate = static_cast<double> (u32 (pos + 12));
+            bits = static_cast<int> (u16 (pos + 22));
+        }
+        else if (id == "data")
+        {
+            const int bps = bits / 8;
+            const size_t frames = std::min (len, b.size() - pos - 8) / static_cast<size_t> (bps * ch);
+            out.data.assign (frames, 0.0f);
+            for (size_t f = 0; f < frames; ++f)
+                for (int c = 0; c < ch; ++c)
+                {
+                    const size_t o = pos + 8 + (f * static_cast<size_t> (ch) + static_cast<size_t> (c)) * static_cast<size_t> (bps);
+                    float v = 0.0f;
+                    if (fmt == 3 && bits == 32) { float x; std::memcpy (&x, b.data() + o, 4); v = x; }
+                    else if (bits == 16) v = static_cast<float> (static_cast<int16_t> (u16 (o))) / 32768.0f;
+                    else if (bits == 24) { int32_t x = static_cast<int32_t> (u16 (o) | (static_cast<uint32_t> (static_cast<uint8_t> (b[o + 2])) << 16)); if (x & 0x800000) x -= 0x1000000; v = static_cast<float> (x) / 8388608.0f; }
+                    out.data[f] += v / static_cast<float> (ch);
+                }
+            return true;
+        }
+        pos += 8 + len + (len & 1);
+    }
+    return false;
+}
+
 int main (int argc, char** argv)
 {
+    std::vector<std::pair<int, std::unique_ptr<dvd::SampleData>>> samples;
     std::string outPath;
     int sampleRate = 48000, bits = 24, voice = 0;
     double seconds = 1.5, bpm = 120.0;
+    float life = 0.0f, dna = 0.0f;
     auto kit = dvd::defaultKit();
     std::vector<Hit> hits;
     std::vector<std::pair<int, std::string>> patterns;
@@ -198,6 +254,35 @@ int main (int argc, char** argv)
         else if (arg == "--seconds") seconds = std::atof (next().c_str());
         else if (arg == "--bits") bits = std::atoi (next().c_str());
         else if (arg == "--bpm") bpm = std::atof (next().c_str());
+        else if (arg == "--life") life = std::strtof (next().c_str(), nullptr) / 100.0f;
+        else if (arg == "--dna") dna = std::strtof (next().c_str(), nullptr) / 100.0f;
+        else if (arg == "--kit")
+        {
+            const std::string k = next();
+            int found = -1;
+            for (int n = 0; n < dvd::kNumKits; ++n)
+                if (k == dvd::makeKit (n).name || k == std::to_string (n))
+                    found = n;
+            if (found < 0)
+            {
+                std::cerr << "unknown kit " << k << "\n";
+                return 2;
+            }
+            kit = dvd::makeKit (found).voices;
+        }
+        else if (arg == "--sample")
+        {
+            const std::string sv = next();
+            const auto colon = sv.find (':');
+            const int vi = std::atoi (sv.substr (0, colon).c_str()) - 1;
+            auto data = std::make_unique<dvd::SampleData>();
+            if (colon == std::string::npos || vi < 0 || vi >= dvd::kNumVoices || ! readWav (sv.substr (colon + 1), *data))
+            {
+                std::cerr << "could not load sample " << sv << "\n";
+                return 2;
+            }
+            samples.emplace_back (vi, std::move (data));
+        }
         else if (arg == "--voice")
         {
             if (! applySetting (kit, voice, "voice=" + next()))
@@ -280,9 +365,17 @@ int main (int argc, char** argv)
     for (int v = 0; v < dvd::kNumVoices; ++v)
         engine.setVoiceParams (v, kit[static_cast<size_t> (v)]);
     engine.prepare (sampleRate);
+    for (int v = 0; v < dvd::kNumVoices; ++v)
+        engine.setSample (v, &dvd::factorySample (v));
+    for (const auto& [vi, data] : samples)
+        engine.setSample (vi, data.get());
 
     const int total = static_cast<int> (std::ceil (seconds * sampleRate));
     std::vector<float> left (static_cast<size_t> (total)), right (static_cast<size_t> (total));
+
+    dvd::Life lifeVariation;
+    lifeVariation.prepare (sampleRate);
+    lifeVariation.set (life, dna);
 
     // Render in blocks, splitting at hit times like a DAW splits at MIDI events.
     constexpr int kBlock = 256;
@@ -292,7 +385,8 @@ int main (int argc, char** argv)
     {
         while (nextHit < hits.size() && static_cast<int> (std::lround (hits[nextHit].time * sampleRate)) <= pos)
         {
-            engine.triggerVoice (hits[nextHit].voice, hits[nextHit].velocity);
+            const auto& h = hits[nextHit];
+            engine.triggerVoice (h.voice, h.velocity, 0.0f, lifeVariation.hit (h.voice, h.velocity, h.time / stepSeconds, ! patterns.empty(), pos));
             ++nextHit;
         }
         int end = std::min (total, pos + kBlock);

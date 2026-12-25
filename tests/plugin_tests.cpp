@@ -87,11 +87,11 @@ int main (int argc, char** argv)
     p.setPlayConfigDetails (0, 2, 48000.0, 512);
     p.prepareToPlay (48000.0, 512);
 
-    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 13 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 4 * dvd::kNumLinks,
+    check (p.getParameters().size() == dvd::kNumVoices * (2 + dvd::kNumSynParams + dvd::kNumChainParams) + 11 + 14 + 6 + 6 + 2 * dvd::kNumVoices + 3 + 10 * dvd::kNumLinks + 3,
            "parameter count matches 12 voices + master + twist + patch + OSC + sequencer");
     check (renderPeak (p, -1, 10) == 0.0f, "silent without MIDI");
     check (renderPeak (p, 36, 10) > 0.1f, "C1 plays voice 1");
-    renderPeak (p, -1, 200); // let voice 1 ring out (~2 s)
+    renderPeak (p, -1, 600); // let the long kick ring out (~6 s)
     check (renderPeak (p, 60, 10) < 1.0e-4f, "unmapped note (C3) stays silent");
 
     // Change a parameter, save state, change it again, restore: the saved value must return.
@@ -127,29 +127,29 @@ int main (int argc, char** argv)
            "loadMachine sets machine, type 0 and the machine's default synth parameters");
 
     // TWIST: RATCHET at full depth repeats a hit; DROP takes bank D away.
-    auto setP = [&p] (const char* id, float v) { auto* q = p.getState().getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (v)); };
+    auto setP = [&p] (const char* id, float v) { auto* q = p.getState().getParameter (id); if (q == nullptr) { std::fprintf (stderr, "no param %s\n", id); std::abort(); } q->setValueNotifyingHost (q->convertTo0to1 (v)); };
     p.loadMachine (10, static_cast<int> (dvd::MachineType::Chip));
     renderPeak (p, -1, 200);
     const auto before = p.hitCount (10);
-    setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
+    setP ("tw_mode", 3.0f); setP ("tw_d3", 10.0f);
     for (int k = 0; k < 8; ++k) renderPeak (p, 46, 20);
     check (p.hitCount (10) > before + 8, "RATCHET adds repeats to played hits");
     check (p.twistFired (2) > 0, "RATCHET reports that it acted (for the editor)");
-    setP ("tw_on3", 0.0f);
+    setP ("tw_mode", 0.0f);
     // SHATTER: one hit breaks into several repeats
-    setP ("tw_on2", 1.0f); setP ("tw_d2", 10.0f);
+    setP ("tw_mode", 2.0f); setP ("tw_d2", 10.0f);
     const auto beforeSh = p.hitCount (10);
     for (int k = 0; k < 8; ++k) renderPeak (p, 46, 20);
     check (p.hitCount (10) > beforeSh + 8, "SHATTER adds stutter repeats");
-    setP ("tw_on2", 0.0f);
+    setP ("tw_mode", 0.0f);
     // FILL: over several bars, hits in the last quarter get extra hits, so more than one per played hit
-    setP ("tw_on1", 1.0f); setP ("tw_d1", 10.0f);
+    setP ("tw_mode", 1.0f); setP ("tw_d1", 10.0f);
     const auto beforeFill = p.hitCount (10);
     for (int k = 0; k < 160; ++k) renderPeak (p, 46, 20);
     check (p.hitCount (10) > beforeFill + 190, "FILL adds extra hits towards the bar end");
-    setP ("tw_on1", 0.0f);
+    setP ("tw_mode", 0.0f);
     // bar gate: RATCHET only in bar 1 of 4 -> far fewer repeats than in every bar
-    setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
+    setP ("tw_mode", 3.0f); setP ("tw_d3", 10.0f);
     auto ratchetHits = [&] { const auto b0 = p.hitCount (10); for (int k = 0; k < 64; ++k) renderPeak (p, 46, 8); return p.hitCount (10) - b0; };
     const auto everyBar = ratchetHits();
     setP ("tw_g3", 1.0f);
@@ -158,17 +158,24 @@ int main (int argc, char** argv)
     setP ("tw_g3", 15.0f);
     // per voice: TWIST off for voice 11 -> no repeats at all
     setP ("tw_v11_on", 0.0f);
+    renderPeak (p, -1, 50); // repeats of the last hit that are still on their way
     check (ratchetHits() == 64, "TWIST per voice: switched off, the voice plays only its own hits");
-    setP ("tw_v11_on", 1.0f); setP ("tw_on3", 0.0f);
-    // push (RIBBON / MORPH): a mode that is off still acts while it is pushed
+    setP ("tw_v11_on", 1.0f); setP ("tw_mode", 0.0f);
+    // one mode at a time: the old per-mode switches do nothing, only the selected mode acts
+    setP ("tw_on3", 1.0f); setP ("tw_d3", 10.0f);
+    check (ratchetHits() == 64, "TWIST: with no mode selected nothing acts, even if an old switch is on");
+    setP ("tw_on3", 0.0f);
+    // push (RIBBON / MORPH) drives the selected mode harder
+    setP ("tw_mode", 3.0f); setP ("tw_d3", 1.0f);
+    const auto gentle = ratchetHits();
     setP ("tw_x3", 10.0f);
-    check (ratchetHits() > 64 + 20, "TWIST push: RIBBON/MORPH drive a mode that is switched off");
-    setP ("tw_x3", 0.0f);
-    setP ("tw_on5", 1.0f); setP ("tw_d5", 10.0f);
+    check (ratchetHits() > gentle + 20, "TWIST push: RIBBON/MORPH drive the selected mode harder");
+    setP ("tw_x3", 0.0f); setP ("tw_mode", 0.0f); setP ("tw_d3", 10.0f);
+    setP ("tw_mode", 5.0f); setP ("tw_d5", 10.0f);
     renderPeak (p, -1, 300);
     const auto beforeDrop = p.hitCount (10);
     check (renderPeak (p, 46, 20) < 1.0e-4f && p.hitCount (10) == beforeDrop, "DROP silences bank D");
-    setP ("tw_on5", 0.0f);
+    setP ("tw_mode", 0.0f);
 
     // PATCH: TRIG (voice 1 plays voice 10), CHOKE (cuts it again), DUCK (voice 1 pulls voice 11 down)
     setP ("pt_src1", 1.0f); setP ("pt_dst1", 10.0f); setP ("pt_type1", 1.0f);
@@ -244,20 +251,201 @@ int main (int argc, char** argv)
         p.loadMachine (6, static_cast<int> (dvd::MachineType::Skin));
     }
 
-    // KIT: MODULAR SWAMP wires PATCH links and switches TWIST on; CLASSIC takes them off again
+    // KIT: the family kits load their voices; FM is FM all the way
     p.loadKit (1);
-    check (p.getState().getRawParameterValue ("pt_type1")->load() == 3.0f && p.getState().getRawParameterValue ("tw_on3")->load() > 0.5f
-               && p.getState().getRawParameterValue ("v1_machine")->load() == static_cast<float> (dvd::MachineType::Circuit),
-           "kit MODULAR SWAMP loads voices, PATCH links and TWIST");
+    check (p.getState().getRawParameterValue ("v1_machine")->load() == static_cast<float> (dvd::MachineType::FmDrum)
+               && dvd::familyOf (dvd::MachineType::FmDrum, 0) == dvd::Family::Fm,
+           "kit FM loads FM voices");
     {
         bool allOk = true;
         for (int k = 0; k < dvd::kNumKits; ++k) { p.loadKit (k); const float pk = renderPeak (p, 36, 20); allOk = allOk && std::isfinite (pk) && std::string (dvd::makeKit (k).name).size() > 0; }
-        check (allOk && dvd::kNumKits >= 20, "every kit loads and plays (at least 20 kits)");
+        check (allOk && dvd::kNumKits >= 8, "every family kit loads and plays");
+    }
+    {
+        // every pad of every kit is audible through the whole plugin, SMPL without any file included
+        juce::String silent;
+        DvdDrumProcessor q; q.setPlayConfigDetails (0, 2, 48000.0, 512); q.prepareToPlay (48000.0, 512);
+        for (int k = 0; k < dvd::kNumKits; ++k)
+        {
+            q.loadKit (k);
+            for (int v = 0; v < dvd::kNumVoices; ++v)
+                if (renderPeak (q, 36 + v, 30) < 0.02f)
+                    silent << " " << dvd::makeKit (k).name << "/" << dvd::roleName (v);
+            renderPeak (q, -1, 200);
+        }
+        check (silent.isEmpty(), ("KIT: every pad of every kit sounds" + silent).toRawUTF8());
+    }
+    {
+        // LIFE and DNA: on in a new instance, off in projects that were saved before they existed
+        DvdDrumProcessor q;
+        auto raw = [] (DvdDrumProcessor& d, const char* id) { return d.getState().getRawParameterValue (id)->load(); };
+        const bool fresh = raw (q, "life") > 0.3f && raw (q, "dna") > 0.1f;
+        auto tree = q.getState().copyState();
+        for (const char* id : { "life", "dna", "hat_cut" })
+            tree.removeChild (tree.getChildWithProperty ("id", id), nullptr);
+        juce::MemoryBlock blk;
+        juce::AudioProcessor::copyXmlToBinary (*tree.createXml(), blk);
+        q.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        check (fresh && raw (q, "life") == 0.0f && raw (q, "dna") == 0.0f && raw (q, "hat_cut") == 0.0f, "LIFE, DNA and the hat cut are off in older projects");
+    }
+    {
+        p.loadKit (3);
+        juce::MemoryBlock blk; p.getStateInformation (blk);
+        DvdDrumProcessor r; r.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        check (p.kitIndex() == 3 && r.kitIndex() == 3, "KIT: the chosen kit is saved with the project");
     }
     p.loadKit (0);
-    check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_on3")->load() < 0.5f,
-           "kit CLASSIC clears links and TWIST");
+    check (p.getState().getRawParameterValue ("pt_type1")->load() == 0.0f && p.getState().getRawParameterValue ("tw_mode")->load() < 0.5f,
+           "kit ANLG clears links and TWIST");
     p.releaseResources();
+    // MOVES: a recorded movement keeps playing over the knob, is saved with the project, and can be forgotten
+    {
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.prepareToPlay (48000.0, 512);
+        q.loadKit (0);
+        const auto lanes = [] (const DvdDrumProcessor& d) { return d.getMoves().size(); };
+        check (lanes (q) == 0, "MOVES: none at first");
+        const float knob = q.getState().getRawParameterValue ("v1_syn1")->load();
+        for (int i = 0; i < 100; ++i) // about one bar at 120 BPM
+        {
+            q.recordMove ("v1_syn1", static_cast<float> (i % 50) * 2.0f, 1);
+            renderPeak (q, -1, 2);
+        }
+        q.stopMove();
+        int lane = -1, moved = 0;
+        for (int l = 0; l < Moves::kLanes; ++l)
+            if (q.getMoves().target (l) >= 0)
+                lane = l;
+        if (lane >= 0)
+            for (int c = 0; c < 128; ++c)
+                moved += q.getMoves().cell (lane, c) != 0 ? 1 : 0;
+        check (lanes (q) == 1 && moved > 90 && q.getState().getRawParameterValue ("v1_syn1")->load() == knob, "MOVES: the movement is recorded and the knob stays where it was");
+        juce::MemoryBlock blk;
+        q.getStateInformation (blk);
+        DvdDrumProcessor r;
+        r.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        int lane2 = -1, same = 0;
+        for (int l = 0; l < Moves::kLanes; ++l)
+            if (r.getMoves().target (l) >= 0)
+                lane2 = l;
+        if (lane >= 0 && lane2 >= 0)
+            for (int c = 0; c < 128; ++c)
+                same += r.getMoves().cell (lane2, c) == q.getMoves().cell (lane, c) ? 1 : 0;
+        check (lanes (r) == 1 && same == 128, "MOVES: saved with the project");
+        q.clearMove ("v1_syn1");
+        check (lanes (q) == 0, "MOVES: X clears it");
+    }
+    // LFOS: turn a knob without moving it, repeat with the song, are saved, and go away with the machine
+    {
+        auto fresh = [] (DvdDrumProcessor& d) { d.setPlayConfigDetails (0, 2, 48000.0, 512); d.prepareToPlay (48000.0, 512); d.loadKit (0); };
+        DvdDrumProcessor q;
+        fresh (q);
+        const float knob = q.getState().getRawParameterValue ("v1_syn1")->load();
+        auto walk = [] (DvdDrumProcessor& d, int blocks) { std::vector<float> o; for (int i = 0; i < blocks; ++i) { renderPeak (d, -1, 1); o.push_back (d.getLfos().offset (0)); } return o; };
+        check (q.setLfo ("v1_syn1", Lfos::SampleHold, 100.0f, 6) && q.getLfos().size() == 1, "LFO: one more knob moves");
+        const auto a = walk (q, 200);
+        int steps = 0;
+        float peak = 0.0f;
+        for (size_t i = 1; i < a.size(); ++i) { steps += a[i] != a[i - 1] ? 1 : 0; peak = std::max (peak, std::abs (a[i])); }
+        check (steps >= 15 && steps <= 18 && peak > 20.0f && peak <= 50.0f, "LFO: S+H jumps once per sixteenth and stays inside its depth");
+        check (q.getState().getRawParameterValue ("v1_syn1")->load() == knob, "LFO: the knob itself stays");
+        DvdDrumProcessor r;
+        fresh (r);
+        juce::MemoryBlock blk;
+        q.getStateInformation (blk);
+        r.setStateInformation (blk.getData(), static_cast<int> (blk.getSize()));
+        check (r.getLfos().size() == 1 && walk (r, 200) == a, "LFO: saved with the project, and the same song sounds the same");
+        q.setLfo ("v1_syn1", Lfos::EnvFirst + 3, 127.0f, 6);
+        renderPeak (q, -1, 200);
+        const float still = q.getLfos().offset (0);
+        renderPeak (q, 39, 3);
+        check (std::abs (still) < 0.5f && q.getLfos().offset (0) > 2.0f, "LFO: ENV follows the loudness of another pad");
+        q.setLfo ("master_cut", Lfos::Sine, -127.0f, 4);
+        q.recordMove ("tw_alle", 1.5f, 1);
+        q.stopMove();
+        check (q.getLfos().size() == 2 && q.getMoves().size() == 1, "MOVES and LFO: also on the knobs of the whole kit");
+        q.recordMove ("v1_syn1", 80.0f, 1);
+        q.stopMove();
+        q.clearMoves (0);
+        check (q.getLfos().size() == 1 && q.getMoves().size() == 1, "MOTION: clearing a pad takes its moves and LFOs");
+        check (q.restoreMove() && q.getLfos().size() == 2 && q.getMoves().size() == 2 && ! q.restoreMove(), "MOTION: undo brings them back");
+        q.loadMachine (0, static_cast<int> (dvd::MachineType::Chip));
+        check (q.getLfos().size() == 1 && q.getMoves().size() == 1, "LFO: another machine starts without them");
+    }
+    // PATCH rules: EVERY, CHANCE, DELAY, LENGTH, and cables that turn a knob
+    {
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.prepareToPlay (48000.0, 512);
+        q.loadKit (0);
+        auto set = [&q] (const char* id, float v) { auto* x = q.getState().getParameter (id); x->setValueNotifyingHost (x->convertTo0to1 (v)); };
+        set ("life", 0.0f); set ("dna", 0.0f);
+        set ("pt_src1", 1.0f); set ("pt_dst1", 10.0f); set ("pt_type1", 1.0f); set ("pt_amt1", 1.0f);
+        auto twelve = [&q] { const auto n = q.hitCount (9); for (int i = 0; i < 12; ++i) renderPeak (q, 36, 12); return static_cast<int> (q.hitCount (9) - n); };
+        const int all = twelve();
+        set ("pt_every1", 3.0f);
+        const int third = twelve();
+        check (all == 12 && third == 4 && q.linkHits (0) == 24, "PATCH EVERY: only every third hit passes");
+        set ("pt_every1", 1.0f); set ("pt_chance1", 0.0f);
+        const int never = twelve();
+        set ("pt_chance1", 0.5f);
+        int some = 0;
+        for (int i = 0; i < 8; ++i) some += twelve();
+        check (never == 0 && some > 20 && some < 76, "PATCH CHANCE: some of the hits pass");
+        set ("pt_chance1", 1.0f); set ("pt_delay1", 4.0f); // two sixteenths = 12000 samples = 23.4 blocks
+        auto n0 = q.hitCount (9);
+        renderPeak (q, 36, 22);
+        const bool waits = q.hitCount (9) == n0;
+        renderPeak (q, -1, 3);
+        check (waits && q.hitCount (9) == n0 + 1, "PATCH DELAY: the target follows two sixteenths later");
+        set ("pt_delay1", 0.0f);
+        q.queueTrigger (0, 1.0f);
+        n0 = q.hitCount (9);
+        renderPeak (q, -1, 1);
+        check (q.hitCount (9) == n0 + 1, "PATCH: cables also work when a pad is clicked");
+        // LENGTH: a long cymbal is cut after a 16th
+        q.setMutes (0, 0);
+        set ("v1_vol", 0.0f);
+        renderPeak (q, -1, 500);
+        renderPeak (q, 36, 20);
+        const float rings = renderPeak (q, -1, 4);
+        renderPeak (q, -1, 500);
+        set ("pt_len1", 2.0f / 7.0f);
+        renderPeak (q, 36, 20);
+        const float cut = renderPeak (q, -1, 4);
+        check (rings > 0.002f && cut < rings * 0.05f, "PATCH LENGTH: the target ends after its length");
+        // RAND and ENV on a knob: the target sounds different although its own knob stays
+        auto body = [&q] (int note) { juce::AudioBuffer<float> b (2, 512); double e = 0.0; for (int i = 0; i < 40; ++i) { juce::MidiBuffer m; if (i == 0) { m.addEvent (juce::MidiMessage::noteOn (1, 36, static_cast<juce::uint8> (127)), 0); m.addEvent (juce::MidiMessage::noteOn (1, note, static_cast<juce::uint8> (127)), 0); } b.clear(); q.processBlock (b, m); e += b.getRMSLevel (0, 0, 512); } renderPeak (q, -1, 300); return e; };
+        set ("pt_dst1", 7.0f); set ("pt_len1", 0.0f); set ("pt_type1", 0.0f);
+        const double plain1 = body (42), plain2 = body (42);
+        set ("pt_type1", 10.0f); set ("pt_knob1", 0.0f);
+        double lo = 1.0e9, hi = 0.0;
+        for (int i = 0; i < 8; ++i) { const double e = body (42); lo = std::min (lo, e); hi = std::max (hi, e); }
+        check (std::abs (plain1 - plain2) < plain1 * 0.05 && hi > lo * 1.2, "PATCH RAND: every source hit throws the knob somewhere else");
+        set ("pt_type1", 9.0f); set ("pt_amt1", 0.0f); set ("pt_len1", 0.6f);
+        const double pulled = body (42);
+        set ("pt_amt1", 0.5f);
+        const double none = body (42);
+        check (pulled < plain1 * 0.7 && std::abs (none - plain1) < plain1 * 0.1, "PATCH ENV: pulls the knob down, and does nothing in the middle");
+        q.loadKit (0);
+        check (q.getState().getRawParameterValue ("pt_len1")->load() == 0.0f && q.getState().getRawParameterValue ("pt_curve1")->load() == 0.5f, "PATCH: a kit starts with plain cables");
+    }
+    // MUTE and SOLO silence the notes from the host
+    {
+        DvdDrumProcessor q;
+        q.setPlayConfigDetails (0, 2, 48000.0, 512);
+        q.prepareToPlay (48000.0, 512);
+        q.loadKit (0);
+        q.getState().getParameter ("master_mode")->setValueNotifyingHost (0.0f);
+        q.setMutes (1, 0);
+        const float muted = renderPeak (q, 36, 10);
+        q.setMutes (0, 2);
+        const float other = renderPeak (q, 36, 10);
+        q.setMutes (0, 0);
+        const float open = renderPeak (q, 36, 10);
+        check (muted < 0.001f && other < 0.001f && open > 0.05f, "MUTE and SOLO: only the pads that may play do");
+    }
     // SEQUENCER: plays the steps on its own clock (no host here), loops each voice over its length, saves with the project
     {
         DvdDrumProcessor q;
@@ -269,11 +457,9 @@ int main (int argc, char** argv)
         q.setPattern (pat);
         check (renderPeak (q, -1, 20) == 0.0f && q.seqPosition() == -1, "SEQ: silent while seq_on is off");
         q.getState().getParameter ("seq_on")->setValueNotifyingHost (1.0f);
-        const auto k0 = q.hitCount (0), s0 = q.hitCount (2);
-        renderPeak (q, -1, 188); // 188 * 512 = 96256 samples = 16 sixteenths at 120 bpm (+ a little)
-        check (q.hitCount (0) - k0 == 4 && q.hitCount (2) - s0 == 1, (std::string ("SEQ: steps play on the sixteenth grid, each voice loops over its length (")
-               + std::to_string (q.hitCount (0) - k0) + ", " + std::to_string (q.hitCount (2) - s0) + ")").c_str());
-        check (q.seqPosition() >= 0, "SEQ: the playhead position is reported while running");
+        const auto k0 = q.hitCount (0);
+        renderPeak (q, -1, 188);
+        check (q.hitCount (0) == k0, "SEQ: the internal sequencer is parked, the host sequences");
         q.setSeqStep (5, 9, 64);
         juce::MemoryBlock blk; q.getStateInformation (blk);
         DvdDrumProcessor r;
@@ -281,7 +467,7 @@ int main (int argc, char** argv)
         const auto back = r.getPattern();
         check (back.vel[5][9] == 64 && back.len[0] == 8 && back.vel[0][4] == 100, "SEQ: steps and lengths are saved with the project");
         r.loadStyle (6);
-        check (r.getState().getParameter ("seq_on")->getValue() > 0.5f && r.getPattern().len[0] == 3 && r.styleIndex() == 6, "SEQ: loading a style switches the sequencer on");
+        check (r.getPattern().len[0] == 3 && r.styleIndex() == 6, "SEQ: a style still loads into the parked pattern");
     }
 
     // SAMPLE folders: RND picks a file from the voice's role folder and turns the voice into a SAMPLE voice

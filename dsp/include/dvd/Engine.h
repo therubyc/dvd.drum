@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dvd/Chain.h"
+#include "dvd/Life.h"
 #include "dvd/Machine.h"
 #include "dvd/Master.h"
 
@@ -15,14 +16,19 @@ namespace dvd
     XMOD   ring-modulates the target's output with the source's machine signal (amount = depth)
     FM     frequency-modulates the target with the source's machine signal (amount = index, up to +-2 octaves)
     SYNC   hard sync: a source hit resets the target's oscillator phases, without a new envelope
-    STEAL  borrows the FX chain: the source additionally runs through the target's chain (audio link; amount = send) */
-enum class LinkType { Off = 0, Trig, Choke, Duck, XMod, FM, Sync, LFO, Steal, Count };
+    STEAL  borrows the FX chain: the source additionally runs through the target's chain (audio link; amount = send)
+    ENV    moves a knob of the target with the source's envelope (host processor; amount 0.5 = none)
+    RAND   every source hit throws a knob of the target to a new place (host processor; amount = how far) */
+enum class LinkType { Off = 0, Trig, Choke, Duck, XMod, FM, Sync, LFO, Steal, Env, Rand, Count };
 constexpr int kNumLinks = 8;
 struct PatchLink
 {
     int source = 0, target = 1;
     LinkType type = LinkType::Off;
     float amount = 1.0f;
+    bool open = true;    // the last source hit let this cable through (EVERY, CHANCE)
+    float env = -1.0f;   // 0..1 = an envelope of its own scales the amount, < 0 = none
+    float shape = 1.0f;  // exponent on the source's envelope (DUCK)
 };
 using PatchLinks = std::array<PatchLink, kNumLinks>;
 
@@ -34,7 +40,7 @@ public:
     void setParams (const VoiceParams& params);
     const VoiceParams& params() const { return params_; }
 
-    void trigger (float velocity, float semitones = 0.0f);
+    void trigger (float velocity, float semitones = 0.0f, const HitShape& shape = {});
 
     /** False once the machine has finished and the chain has rung out. */
     bool isAwake() const { return silentSamples_ < silentLimit_ || pendingDeclick_; }
@@ -62,6 +68,11 @@ private:
     bool pendingDeclick_ = false;
     float lastMachineOut_ = 0.0f, declick_ = 0.0f, declickCoef_ = 0.0f;
 
+    // LIFE / DNA: what this hit has of its own
+    void applySynth();
+    HitShape shape_;
+    float tiltState_ = 0.0f, tiltCoef_ = 0.3f;
+
     float follower_ = 0.0f, followerCoef_ = 0.0f;
     int silentSamples_ = 0, silentLimit_ = 0;
 };
@@ -79,12 +90,15 @@ public:
     const VoiceParams& voiceParams (int voice) const;
 
     /** Returns the triggered voice index, or -1 if the note is not mapped. */
-    int noteOn (int note, float velocity, float semitones = 0.0f);
-    void triggerVoice (int voice, float velocity, float semitones = 0.0f);
+    int noteOn (int note, float velocity, float semitones = 0.0f, const HitShape& shape = {});
+    void triggerVoice (int voice, float velocity, float semitones = 0.0f, const HitShape& shape = {});
     /** CHOKE: fades the voice out in a few milliseconds. */
     void chokeVoice (int voice);
     /** SAMPLE machine: the audio for one voice; the caller keeps it alive while it may still be playing. */
     void setSample (int voice, const SampleData* s) { if (voice >= 0 && voice < kNumVoices) voices_[static_cast<size_t> (voice)].setSample (s); }
+    /** The closed hat (voice 7) ends a ringing open hat (voice 8), as on a real pair. */
+    void setHatCut (bool on) { hatCut_ = on; }
+    static constexpr int kClosedHat = 6, kOpenHat = 7;
     void setLinks (const PatchLinks& links) { links_ = links; }
 
     /** Overwrites left/right with the mix of all voices. */
@@ -102,8 +116,11 @@ private:
     std::array<Voice, kNumVoices> voices_;
     float masterGain_ = 0.5f;
     PatchLinks links_ {};
+    bool hatCut_ = true;
     std::array<float, kNumVoices> duckEnv_ {}, chokeGain_ {}, prevSource_ {};
     std::array<double, kNumLinks> lfoPhase_ {}, lfoInc_ {};
+    std::array<float, kNumLinks> linkGain_ {}; // open and env of every link, smoothed
+    float linkSmooth_ = 0.02f;
     std::array<int64_t, kNumVoices> lastHit_ {};
     int64_t clock_ = 0;
     double sampleRate_ = 48000.0;

@@ -120,7 +120,10 @@ DvdEditor::DvdEditor (DvdDrumProcessor& p)
 {
     for (auto* param : processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+        {
             params.add (ranged);
+            byId[ranged->getParameterID()] = ranged;
+        }
     lastSent.assign (static_cast<size_t> (params.size()), std::numeric_limits<float>::quiet_NaN());
     for (int v = 0; v < dvd::kNumVoices; ++v)
         lastHits[static_cast<size_t> (v)] = processor.hitCount (v);
@@ -169,11 +172,8 @@ std::optional<juce::WebBrowserComponent::Resource> DvdEditor::getResource (const
 
 juce::RangedAudioParameter* DvdEditor::find (const juce::var& id) const
 {
-    const auto s = id.toString();
-    for (auto* p : params)
-        if (p->getParameterID() == s)
-            return p;
-    return nullptr;
+    const auto it = byId.find (id.toString());
+    return it == byId.end() ? nullptr : it->second;
 }
 
 void DvdEditor::handleUiEvent (const juce::var& payload)
@@ -304,6 +304,28 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         sendFull();
         return;
     }
+    if (op == "move") // a knob that is being recorded: the parameter itself stays where it is
+    {
+        if (! processor.recordMove (payload["id"].toString(), static_cast<float> (payload["v"]), static_cast<int> (payload["bars"])))
+            status ("ALL MOVES ARE USED. X ON A KNOB CLEARS ONE");
+        return;
+    }
+    if (op == "movestop") { processor.stopMove(); return; }
+    if (op == "moveclear") // move and LFO of one knob, or of a whole pad (12 = MASTER and TWIST)
+    {
+        if (payload.hasProperty ("id")) processor.clearMove (payload["id"].toString());
+        else processor.clearMoves (static_cast<int> (payload["voice"]));
+        return;
+    }
+    if (op == "moveback") { processor.restoreMove(); return; }
+    if (op == "lfo")
+    {
+        if (! processor.setLfo (payload["id"].toString(), static_cast<int> (payload["s"]), static_cast<float> (payload["d"]), static_cast<int> (payload["r"])))
+            status ("ALL LFOS ARE USED. DELETE ONE IN MOTION");
+        return;
+    }
+    if (op == "mutes") { processor.setMutes (static_cast<int> (payload["m"]), static_cast<int> (payload["s"])); return; }
+    if (op == "smpcopy") { processor.copySample (static_cast<int> (payload["from"]), static_cast<int> (payload["to"])); sendFull(); return; }
     if (op == "kit")
     {
         processor.loadKit (static_cast<int> (payload["k"]));
@@ -312,6 +334,16 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
     if (op == "machine")
     {
         processor.loadMachine (static_cast<int> (payload["voice"]), static_cast<int> (payload["m"]));
+        return;
+    }
+
+    if (op == "sets")
+    {
+        // everything that moved since the last picture, in one message
+        if (auto* all = payload["p"].getDynamicObject())
+            for (const auto& e : all->getProperties())
+                if (auto* q = find (e.name.toString()))
+                    q->setValueNotifyingHost (q->convertTo0to1 (static_cast<float> (e.value)));
         return;
     }
 
@@ -396,6 +428,7 @@ void DvdEditor::sendFull()
         for (int k = 0; k < dvd::kNumKits; ++k)
             kits.add (juce::String (dvd::makeKit (k).name));
         o->setProperty ("kits", kits);
+        o->setProperty ("kit", processor.kitIndex());
     }
     {
         // SEQUENCER: steps (velocity 0..127), lengths, swing, style and the 4-bar MORPH moves (null = still bar)
@@ -480,5 +513,55 @@ void DvdEditor::timerCallback()
     o->setProperty ("tw", tw);
     o->setProperty ("lv", levels);
     o->setProperty ("st", processor.seqPosition());
+    o->setProperty ("kit", processor.kitIndex());
+    o->setProperty ("mute", processor.muteMask());
+    o->setProperty ("solo", processor.soloMask());
+    {
+        // MOVES: where every lane is right now, and the curves whenever they changed
+        const auto& mv = processor.getMoves();
+        const bool fresh = mv.changes() != lastMoves;
+        juce::Array<juce::var> list;
+        for (int l = 0; l < Moves::kLanes; ++l)
+        {
+            const int target = mv.target (l);
+            if (target < 0)
+                continue;
+            auto* e = new juce::DynamicObject();
+            e->setProperty ("id", DvdDrumProcessor::moveId (target));
+            e->setProperty ("o", std::round (processor.moveOffsetInUnits (target, mv.offset (l)) * 1000.0f) / 1000.0f);
+            if (fresh || mv.recording (l))
+            {
+                juce::Array<juce::var> c;
+                for (int i = 0, n = mv.bars (l) * 16 * Moves::kPerStep; i < 64; ++i)
+                    c.add (mv.cell (l, i * n / 64) / 100);
+                e->setProperty ("c", c);
+            }
+            e->setProperty ("b", mv.bars (l));
+            list.add (juce::var (e));
+        }
+        lastMoves = mv.changes();
+        o->setProperty ("mv", list);
+    }
+    {
+        const auto& lf = processor.getLfos();
+        juce::Array<juce::var> list, links;
+        for (int l = 0; l < Lfos::kLanes; ++l)
+        {
+            const int target = lf.target (l);
+            if (target < 0)
+                continue;
+            auto* e = new juce::DynamicObject();
+            e->setProperty ("id", DvdDrumProcessor::moveId (target));
+            e->setProperty ("s", lf.source (l));
+            e->setProperty ("d", lf.depth (l));
+            e->setProperty ("r", lf.rate (l));
+            e->setProperty ("o", std::round (processor.moveOffsetInUnits (target, lf.offset (l)) * 1000.0f) / 1000.0f);
+            list.add (juce::var (e));
+        }
+        for (int k = 0; k < dvd::kNumLinks; ++k) // hits seen, and which of the last 16 went through
+            links.add (juce::Array<juce::var> { processor.linkHits (k), processor.linkMask (k) });
+        o->setProperty ("lf", list);
+        o->setProperty ("lk", links);
+    }
     browser.emitEventIfBrowserIsVisible ("tick", juce::var (o));
 }

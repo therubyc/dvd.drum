@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dvd/Circuit.h"
 #include "dvd/Common.h"
 #include "dvd/Fx.h"
 #include "dvd/Params.h"
@@ -49,17 +50,24 @@ struct Svf
     float highpass (float x) { float l, b, h; tick (x, l, b, h); return h; }
 };
 
-/** The per-voice chain: FX1 -> AMD -> EQ -> FILTER -> FX2 -> SRR -> DIST -> VOL/PAN. */
+/** The per-voice chain: FX1 -> AMD -> ANALOG (noise in, analog filter with envelope, VCA) -> EQ -> FILTER -> FX2
+    -> SRR -> DIST -> VOL/PAN. */
 class Chain
 {
 public:
     void prepare (double sampleRate);
     void setParams (const std::array<float, kNumChainParams>& chain);
 
-    /** Called on every trigger: restarts the AM oscillator so each hit sounds the same. */
-    void trigger()
+    /** Called on every trigger: restarts the AM oscillator and the ANALOG envelopes so each hit sounds the same.
+        pitchHz: the machine's pitch for this hit (AM RATIO). */
+    void trigger (float velocity = 1.0f, float pitchHz = 0.0f)
     {
         amPhase_ = 0.0f;
+        if (amRatio_ && pitchHz > 0.0f)
+            amInc_ = std::min (pitchHz * amRatioMul_ / static_cast<float> (sampleRate_), 0.45f);
+        noiseEnv_ = velocity;
+        fEnv_ = 1.0f;
+        vca_ = 1.0f;
         fx1_.trigger();
         fx2_.trigger();
     }
@@ -78,6 +86,9 @@ public:
                 amPhase_ -= 1.0f;
             x *= (1.0f - amDepth_) + amDepth_ * m;
         }
+
+        if (analogOn_)
+            x = analog (x);
 
         if (eqOn_)
             x = eq_.process (x);
@@ -109,6 +120,8 @@ public:
 
 private:
     void updateDerived();
+    float analog (float x);
+    float noiseSample();
 
     double sampleRate_ = 48000.0;
     std::array<float, kNumChainParams> p_ {};
@@ -125,6 +138,17 @@ private:
     float distDrive_ = 1, distMakeup_ = 1;
     float gainL_ = 1, gainR_ = 1;
     FxSlot fx1_, fx2_;
+
+    // ANALOG
+    bool analogOn_ = false, amRatio_ = false, noiseOn_ = false, filterOn_ = false, vcaOn_ = false, ladder_ = true;
+    float amRatioMul_ = 1.0f;
+    float noiseAmt_ = 0.0f, noiseEnv_ = 0.0f, noiseCoef_ = 0.0f, colour_ = 0.0f;
+    float pink_[3] {}, metalPh_[3] {}, metalInc_[3] {};
+    Rng rng_;
+    float cut_ = 18000.0f, res_ = 0.0f, envOct_ = 0.0f, fEnv_ = 0.0f, fCoef_ = 0.0f, morph_ = 0.0f;
+    float vca_ = 1.0f, vcaCoef_ = 1.0f;
+    circuit::Ladder lad_;
+    float aIc1_ = 0.0f, aIc2_ = 0.0f;
 };
 
 } // namespace dvd

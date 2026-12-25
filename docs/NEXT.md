@@ -1,3 +1,43 @@
+# Families rebuild (2026-12, branch claude/project-thread-to0dqt)
+
+- Families ANLG, FM, PHYS, BIT, SMPL, DISC, MOD, GND; voices are named FAMILY·ROLE (roles BD B2 SD | CP TM PC | CH OH RD | CY CB FX).
+- New machines (dsp/src/Families.cpp): FM DRUM, PLATE (modal), ROM12 (12-bit ROMs), DISC (EFM/C2/servo), MOD (VCO + LFO on pitch).
+- Jomox-style ANALOG stage per voice in the chain: AM ratio, noise mix with own envelope, ladder 24 dB / saturating SVF morph
+  with envelope, VCA decay. Neutral defaults keep old projects bit-identical.
+- 7 family kits replace the 32 genre kits (levels measured per voice).
+- TWIST: one mode at a time (tw_mode), the old per-mode switches are ignored.
+- Internal sequencer parked (kSequencerEnabled = false); the host sequences.
+- Demos: dvd-render --kit NAME [--sample V:FILE].
+- Panel (2026-12-23): 8 knobs under the display, one coloured bar above each; every field in the display carries the number and
+  colour of its knob. The window over the big knob names what it turns. Kit rail on top (click, arrows, wheel), kit loading picture.
+  Drags are relative; mouse test: `dvd-plugin-tests --preview full.json && node tests/ui/panel_test.js full.json [picture folder]`.
+- Highs: FM/MOD oscillators run 4x oversampled, FM hats never decay into bare sines, PLATE has 20 dense modes and NOIS no longer
+  raises its level, resonance eases above 1.5 kHz, kit levels are set by peak plus a cap on the 2-9 kHz band.
+
+- LIFE and DNA (2026-12-24, dsp/src/Life.cpp): LIFE = the player (two-bar accents, slow drift, small differences per hit), DNA = the
+  machine (tolerances, wander, tiring on fast hits). Both follow the song position, so a bounce equals playback. New instances start
+  at 40 % / 20 %, older projects load with 0 / 0. dvd-render: --life N --dna N.
+- SMPL has twelve built-in recordings (dsp/src/Factory.cpp), so the kit sounds without files; a file on a pad replaces them.
+- Panel (2026-12-24): sides 84 px, display 376 x 170. One large picture per master character (charArt), per machine (machScene), per
+  TWIST mode (twArt) and per pad role x family (roleArt). Two help lines: value, and what the knob does (EXPL in device.html; the
+  mouse test fails when a parameter has no sentence). Keys 1-6 = pages, 7 = MASTER, arrows = kits. Pads muted by DROP say MUTED.
+- VOLT (2026-12-24): eighth family and kit, two machines (VOLT, VOLT NOISE in dsp/src/Families.cpp): voltage-controlled oscillator with
+  FM, curved VCA, noise through a resonant filter, spring. DEEP BD has a DIODE type; decays of all kits are longer and re-levelled.
+- MOVES (plugin/Moves.h): knob movements per voice, recorded in the plugin and looped over 1, 2 or 4 bars, stored as the distance from
+  the knob (the knob still shifts the whole movement). 48 lanes, saved with the project. Panel: hold Shift (or click REC) and drag, X or the cross in MOTION clears, Backspace brings it back.
+- LFOS (plugin/Lfos.h): Cmd / Ctrl + drag puts one on a knob (SINE, S+H, SMOOTH or the envelope of a pad; depth; speed). They follow the song
+  position, 32 lanes, saved with the project. Moves and LFOs also reach MASTER, TWIST, LIFE and DNA (group 12, see globalId() in the processor).
+- PATCH rules per cable: pt_knob, pt_every, pt_chance, pt_delay, pt_len, pt_curve (at the end of the parameter list, defaults = the old plain cable),
+  new types ENV and RAND turn a knob of the target. Decided in linksBefore / linksAfter, only for played hits, so cables never loop.
+- Shift = record, Cmd / Ctrl = LFO, Alt = fine. Open: does every host pass these keys on with the mouse? REC and LFO keys are the way around it.
+- RND KIT (Shift + F) varies all 12 pads in one undo step; RND on PATCH lays 3 to 5 cables from a list of useful pairs (RECIPES).
+- MUTE / SOLO per pad (host notes and TRIG cables; a click on the pad still sounds). RND per voice, undo / redo in the panel.
+- Panel: big knob = TWIST only, DRIVE sits on MASTER / CHAR. FX and MASTER pages have new drawings (technical, few lines). H lists all keys.
+- Signal path in the display header (SYN > FX1 > AM > NOIS > FILT > VCA > EQ > FX2 > SRR > DIST > PAN): lit = does something, click = its page.
+  Page keys follow it (SYN AMP ANLG FX TWST SMPL); SMPL stays grey until the pad plays a file. Said twice and removed: kit display, HIT
+  lamp, voice name above MORPH, kit name in the display. Colours stay as they are (David, 2026-12-24).
+- Idea, not decided: one control surface per family on the SYN page. Machines inside one family have different knobs, so try PHYS and SMPL first.
+
 # Next steps (agreed plan)
 
 Layers: event layer in the processor (TWIST, PATCH event links TRIG/CHOKE) -> 12 voices (4 banks of 3) in the DSP

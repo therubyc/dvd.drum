@@ -28,12 +28,20 @@ namespace
         { "circuit", "CIRCUIT", { "PTCH", "DEC", "RES", "PENV", "PDEC", "EXC", "DRIV", "PROF" }, { 40, 60, 118, 70, 40, 30, 20, 64 }, 0, 1, 3 },
         { "tin", "TIN", { "PTCH", "DEC", "TONE", "BPF", "", "BITS", "CHOK", "DRIV" }, { 64, 40, 90, 80, 0, 90, 0, 0 }, 0, 1, 5 },
         { "sample", "SAMPLE", { "PTCH", "DEC", "STRT", "LEN", "TONE", "BITS", "", "DRIV" }, { 64, 127, 0, 127, 127, 127, 0, 0 }, 0, 1, 2 },
+        { "fm-drum", "FM DRUM", { "PTCH", "DEC", "RATI", "INDX", "IDEC", "NOIS", "FDBK", "SWEP" }, { 50, 60, 40, 60, 40, 0, 0, 60 }, 0, 1, 3 },
+        { "plate", "PLATE", { "PTCH", "DEC", "STRK", "MATR", "POS", "BEND", "INHR", "NOIS" }, { 50, 60, 90, 60, 40, 30, 20, 30 }, 0, 1, 3 },
+        { "rom12", "ROM12", { "PTCH", "DEC", "STRT", "BITS", "RATE", "TONE", "GRIT", "DRIV" }, { 64, 127, 0, 127, 0, 127, 0, 0 }, 0, 1, 3 },
+        { "disc", "DISC", { "PTCH", "DEC", "RATE", "ERR", "SERV", "BODY", "RTRY", "DRIV" }, { 50, 50, 64, 20, 30, 64, 0, 0 }, 0, 1, 3 },
+        { "mod", "MOD", { "PTCH", "DEC", "WAVE", "LFOR", "LFOD", "RND", "FM", "PENV" }, { 64, 40, 0, 60, 30, 40, 0, 64 }, 0, 1, 4 },
+        { "volt", "VOLT", { "PTCH", "DEC", "WAVE", "BEND", "BTIM", "FM", "FMF", "ATTK" }, { 45, 60, 20, 90, 50, 0, 50, 50 }, 0, 1, 3 },
+        { "volt-noise", "VOLT NOISE", { "PTCH", "DEC", "MIX", "CUT", "RES", "BEND", "ATTK", "SPRG" }, { 60, 50, 64, 90, 40, 64, 40, 0 }, 0, 1, 3 },
+        { "hat-ride", "HAT RIDE", { "PTCH", "DEC", "OPEN", "TONE", "CHAR", "STRK", "BITS", "DRIV" }, { 64, 64, 0, 64, 64, 64, 64, 0 }, 0, 1, 2 },
     } };
 
     // Variants per machine, in MachineType order. Empty strings end the list.
     const std::array<std::array<const char*, kMaxVariants>, kNumMachines> kVariants { {
         { "-" }, { "-" }, { "-" }, { "-" }, { "-" },
-        { "ANALOG", "SOFT", "RISE", "EURO", "SUB", "CL" },
+        { "ANALOG", "SOFT", "RISE", "EURO", "SUB", "CL", "DIODE" },
         { "FM", "COWBELL", "TONG", "TICK" },
         { "TOM", "SNARE", "CONGA", "BONGO", "TABLA", "TIMPANI", "FRAME", "SYNTH" },
         { "SUB", "LONG" },
@@ -44,6 +52,14 @@ namespace
         { "KICK", "TOM", "ZAP", "PING" },
         { "CLOSED", "OPEN" },
         { "FORWARD", "REVERSE" },
+        { "BD", "SD", "CP", "CH", "OH", "CY", "RS", "TOM" },
+        { "BD", "RS", "CH", "OH", "CY", "BAR", "CP", "PLUCK" },
+        { "BD", "SD", "CP", "CH", "OH", "CY", "RS", "TOM" },
+        { "BD", "SD", "CP", "CH", "OH", "CY", "RS", "NS" },
+        { "BLIP", "BLOP", "WOBBLE", "S&H", "CHAOS", "ZAP", "BUBBLE", "DRONE" },
+        { "KICK", "DRUM", "MULTI" },
+        { "SNARE", "CLAP", "CLOSED", "OPEN", "CYMBAL" },
+        { "SQUARES", "METAL", "GLASS", "VOICE", "ERROR", "WHIP", "RIDE" },
     } };
 
     const std::array<ChainParamInfo, kNumChainParams> kChain { {
@@ -64,6 +80,16 @@ namespace
         { "fx2t", "FX2 TYPE", 0.0f },
         { "fx2a", "FX2 A", 64.0f },
         { "fx2b", "FX2 B", 64.0f },
+        { "amr", "AM RATIO", 0.0f },
+        { "noise", "NOISE", 0.0f },
+        { "ncol", "N COLOR", 0.0f },
+        { "ndec", "N DEC", 40.0f },
+        { "acut", "CUTOFF", 127.0f },
+        { "ares", "RESO", 0.0f },
+        { "aenv", "F ENV", 64.0f },
+        { "adec", "F DEC", 50.0f },
+        { "amdl", "F MODEL", 0.0f },
+        { "vdec", "VCA DEC", 127.0f },
     } };
 
     const std::array<const char*, kNumFxTypes> kFxNames { "OFF", "DRIVE", "FUZZ", "FOLD", "CRUSH", "COMB", "RING", "ECHO", "XMOD" };
@@ -214,574 +240,222 @@ bool setParamByName (VoiceParams& params, std::string_view key, float value)
 
 namespace
 {
-// Kits are written in the older 16-voice layout and folded into 12 voices (see kKeep).
-constexpr int kBuild = 16;
-struct KitBuild
-{
-    const char* name = "";
-    std::array<VoiceParams, kBuild> voices;
-    std::vector<KitLink> links;
-    std::array<bool, 6> twistOn {};
-    std::array<int, 6> twistDepth { 4, 5, 3, 4, 3, 2 };
-    int masterMode = 0;
-    int badKeys = 0;
-};
-// which of the 16 build voices survive, in their new order: A kick, sub, snare | B clap, tom, tabla | C hat, open, ride | D crash, bell, chip
-constexpr std::array<int, kNumVoices> kKeep { 0, 2, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14 };
+// FAMILY KITS. Every kit is one family: all twelve voices are made the same way, tuned together.
+// Slots keep their roles in every kit: A BD B2 SD | B CP TM PC | C CH OH RD | D CY CB FX.
+constexpr std::array<const char*, kNumVoices> kRoles { "BD", "B2", "SD", "CP", "TM", "PC", "CH", "OH", "RD", "CY", "CB", "FX" };
+constexpr std::array<const char*, kNumFamilies> kFamilyNames { "ANLG", "FM", "PHYS", "BIT", "SMPL", "DISC", "MOD", "VOLT", "GND" };
 
-std::array<VoiceParams, kBuild> defaultKit16()
+Kit buildKit (int index)
 {
-    // The CLASSIC kit: a straight, classic drum machine kit, no links, nothing in the way.
-    std::array<VoiceParams, kBuild> kit;
-    auto set = [&kit] (int v, MachineType m, int variant, std::initializer_list<std::pair<const char*, float>> values) {
-        auto& p = kit[static_cast<size_t> (v)];
-        p.setMachine (m);
-        p.variant = variant;
-        for (const auto& kv : values)
-            setParamByName (p, kv.first, kv.second);
-    };
-
-    set (0, MachineType::DeepKick, 0, {});
-    set (1, MachineType::PulseKick, 0, { { "ptch", 46 }, { "dec", 45 }, { "vol", 90 } });
-    set (2, MachineType::Boom, 0, { { "vol", 85 } });
-    set (3, MachineType::Skin, 1, { { "ptch", 62 }, { "dec", 40 }, { "strk", 110 }, { "pos", 70 }, { "buzz", 80 }, { "vol", 90 } });
-    set (4, MachineType::Clap, 0, { { "vol", 85 } });
-    set (5, MachineType::Skin, 0, { { "ptch", 32 }, { "dec", 60 }, { "bend", 40 } });
-    set (6, MachineType::Skin, 2, { { "ptch", 60 }, { "dec", 35 }, { "strk", 100 }, { "vol", 85 } });
-    set (7, MachineType::Skin, 4, { { "ptch", 52 }, { "dec", 50 }, { "bend", 90 }, { "vol", 85 } });
-    set (8, MachineType::Six, 0, { { "vol", 75 } });
-    set (9, MachineType::Six, 2, { { "vol", 70 } });
-    set (10, MachineType::Cym, 0, { { "vol", 70 } });
-    set (11, MachineType::Cym, 1, { { "vol", 70 } });
-    set (12, MachineType::Cym, 2, { { "vol", 65 } });
-    set (13, MachineType::Metal, 1, { { "ptch", 75 }, { "dec", 45 }, { "indx", 14 }, { "vol", 80 } });
-    set (14, MachineType::Chip, 0, { { "vol", 70 } });
-    set (15, MachineType::GndImpulse, 0, { { "len", 2 }, { "fltf", 70 }, { "fltw", 12 }, { "fltq", 115 }, { "vol", 55 } });
-    return kit;
-}
-
-KitBuild makeKit16 (int index)
-{
-    // Banks keep their roles in every kit: A low end, B skins/claps, C hats/cymbals, D metal and bits.
-    KitBuild kit;
-    kit.voices = defaultKit16();
+    Kit kit;
     auto set = [&kit] (int v, MachineType m, int variant, std::initializer_list<std::pair<const char*, float>> values) {
         auto& p = kit.voices[static_cast<size_t> (v)];
+        p = VoiceParams();
         p.setMachine (m);
         p.variant = variant;
         for (const auto& kv : values)
             kit.badKeys += setParamByName (p, kv.first, kv.second) ? 0 : 1;
     };
-    auto tweak = [&kit] (int v, std::initializer_list<std::pair<const char*, float>> values) {
-        for (const auto& kv : values)
-            kit.badKeys += setParamByName (kit.voices[static_cast<size_t> (v)], kv.first, kv.second) ? 0 : 1;
-    };
-    // FX slot (1 or 2) with a type and its A/B values
-    auto fx = [&kit] (int v, int slot, FxType type, float a, float b) {
-        auto& p = kit.voices[static_cast<size_t> (v)];
-        const float t = (static_cast<float> (type) + 0.5f) * 128.0f / static_cast<float> (kNumFxTypes);
-        setParamByName (p, slot == 1 ? "fx1t" : "fx2t", t);
-        setParamByName (p, slot == 1 ? "fx1a" : "fx2a", a);
-        setParamByName (p, slot == 1 ? "fx1b" : "fx2b", b);
-    };
-    auto twist = [&kit] (std::array<bool, 6> on, std::array<int, 6> depth) { kit.twistOn = on; kit.twistDepth = depth; };
-    constexpr int TRIG = 1, CHOKE = 2, DUCK = 3, XMOD = 4, FM = 5, SYNC = 6, LFO = 7, STEAL = 8;
     using M = MachineType;
 
     switch (index)
     {
         default:
-        case 0: // straight, classic drum machine kit: no links, nothing in the way
-            kit.name = "CLASSIC";
+        case 0: // ANLG: modelled analog drum machine voices, hats and cymbals the classic way
+            kit.name = "ANLG";
+            set (0, M::DeepKick, 6, { { "ptch", 41 }, { "dec", 108 }, { "bend", 78 }, { "btim", 88 }, { "hold", 22 }, { "driv", 45 }, { "clik", 45 }, { "tone", 78 } });
+            set (1, M::Boom, 0, { { "ptch", 40 }, { "dec", 80 }, { "tone", 115 }, { "driv", 85 }, { "clik", 60 }, { "vol", 80 } });
+            set (2, M::Skin, 7, { { "ptch", 60 }, { "dec", 92 }, { "buzz", 70 }, { "noise", 40 }, { "ncol", 30 }, { "ndec", 30 } });
+            set (3, M::Clap, 0, { { "acut", 110 }, { "ares", 30 }, { "amdl", 0 }, { "dec", 83 } });
+            set (4, M::Circuit, 1, { { "ptch", 40 }, { "dec", 71 }, { "noise", 25 }, { "ndec", 30 } });
+            set (5, M::Circuit, 1, { { "ptch", 70 }, { "dec", 56 }, { "vol", 85 } });
+            set (6, M::HatRide, 0, {});
+            set (7, M::HatRide, 0, { { "open", 127 } });
+            set (8, M::HatRide, 6, { { "open", 100 } });
+            set (9, M::Cym, 4, { { "vol", 64 } });
+            set (10, M::Skin, 7, { { "ptch", 127 }, { "dec", 70 }, { "buzz", 0 }, { "dist", 60 } });
+            set (11, M::Circuit, 2, { { "ptch", 84 }, { "dec", 75 }, { "driv", 60 }, { "vol", 70 } });
             break;
 
-        case 1: // analog-ish voices wired together, TWIST on
-            kit.name = "MODULAR SWAMP";
-            set (0, M::Circuit, 0, {});
-            set (1, M::DeepKick, 0, { { "vol", 85 } });
-            set (2, M::Boom, 0, { { "vol", 80 } });
-            set (5, M::Circuit, 1, {});
-            set (6, M::Metal, 0, { { "vol", 70 } });
-            set (7, M::Chip, 0, { { "vol", 60 } });
-            kit.links = { { 0, 2, DUCK, 0.8f }, { 1, 2, DUCK, 0.7f }, { 0, 14, DUCK, 0.6f }, { 3, 15, TRIG, 0.8f },
-                          { 8, 9, CHOKE, 1.0f }, { 4, 13, TRIG, 0.5f }, { 13, 14, TRIG, 0.6f } };
-            twist ({ true, true, true, true, false, true }, { 4, 3, 3, 4, 3, 2 });
+        case 1: // FM: two-operator FM all the way, glassy hats, tonal snare
+            kit.name = "FM";
+            set (0, M::FmDrum, 0, { { "ptch", 46 }, { "dec", 72 }, { "rati", 40 }, { "indx", 85 }, { "idec", 66 }, { "swep", 104 } });
+            set (1, M::FmDrum, 0, { { "ptch", 34 }, { "dec", 90 }, { "rati", 40 }, { "indx", 70 }, { "idec", 85 }, { "swep", 30 }, { "vol", 85 } });
+            set (2, M::FmDrum, 1, { { "ptch", 50 }, { "dec", 77 }, { "rati", 60 }, { "indx", 70 }, { "idec", 30 }, { "nois", 70 }, { "swep", 50 } });
+            set (3, M::FmDrum, 2, { { "ptch", 55 }, { "dec", 89 }, { "indx", 90 }, { "fdbk", 100 }, { "vol", 90 } });
+            set (4, M::FmDrum, 7, { { "ptch", 45 }, { "dec", 77 }, { "indx", 40 }, { "swep", 60 } });
+            set (5, M::Metal, 2, { { "ptch", 70 }, { "dec", 40 }, { "vol", 75 } });
+            set (6, M::HatRide, 2, {});
+            set (7, M::HatRide, 2, { { "open", 127 } });
+            set (8, M::FmDrum, 5, { { "ptch", 80 }, { "dec", 20 }, { "rati", 70 }, { "indx", 40 }, { "idec", 40 }, { "vol", 60 } });
+            set (9, M::FmDrum, 5, { { "ptch", 55 }, { "dec", 70 }, { "rati", 100 }, { "indx", 90 }, { "idec", 90 }, { "fdbk", 60 }, { "nois", 40 }, { "vol", 58 } });
+            set (10, M::Metal, 1, { { "ptch", 75 }, { "dec", 59 }, { "indx", 14 }, { "vol", 75 } });
+            set (11, M::FmDrum, 6, { { "ptch", 60 }, { "dec", 60 }, { "rati", 110 }, { "indx", 60 }, { "vol", 75 } });
             break;
 
-        case 2: // everything pinged through the ladder
-            kit.name = "CIRCUIT LAB";
-            set (0, M::Circuit, 0, { { "ptch", 34 }, { "dec", 70 }, { "res", 120 } });
-            set (1, M::Circuit, 0, { { "ptch", 50 }, { "dec", 45 }, { "driv", 80 } });
-            set (2, M::Circuit, 3, { { "ptch", 30 }, { "dec", 90 } });
-            set (5, M::Circuit, 1, { { "ptch", 44 } });
-            set (6, M::Circuit, 1, { { "ptch", 62 }, { "dec", 40 } });
-            set (7, M::Circuit, 2, { { "ptch", 70 } });
-            set (15, M::Circuit, 3, { { "ptch", 96 }, { "dec", 30 }, { "vol", 70 } });
-            kit.links = { { 0, 2, DUCK, 0.7f }, { 7, 15, SYNC, 1.0f }, { 5, 6, FM, 0.3f } };
-            kit.masterMode = 7; // IRON
+        case 2: // PHYS: struck membranes, wood, metal plates, a string
+            kit.name = "PHYS";
+            set (0, M::Plate, 0, { { "ptch", 52 }, { "dec", 60 }, { "strk", 127 }, { "matr", 45 }, { "pos", 30 }, { "bend", 70 }, { "nois", 20 } });
+            set (1, M::Skin, 5, { { "ptch", 40 }, { "dec", 80 }, { "vol", 85 } });
+            set (2, M::Skin, 1, { { "ptch", 62 }, { "dec", 59 }, { "strk", 127 }, { "pos", 70 }, { "buzz", 120 } });
+            set (3, M::Plate, 6, { { "ptch", 50 }, { "dec", 101 }, { "matr", 30 }, { "nois", 110 } });
+            set (4, M::Skin, 0, { { "ptch", 36 }, { "dec", 60 }, { "bend", 40 } });
+            set (5, M::Plate, 5, { { "ptch", 60 }, { "dec", 50 }, { "strk", 110 }, { "matr", 50 }, { "nois", 0 }, { "vol", 85 } });
+            set (6, M::HatRide, 1, { { "ptch", 54 }, { "dec", 74 }, { "bits", 127 }, { "tone", 56 } });
+            set (7, M::HatRide, 1, { { "ptch", 54 }, { "dec", 76 }, { "open", 127 }, { "bits", 127 }, { "tone", 56 }, { "char", 90 } });
+            set (8, M::HatRide, 6, { { "ptch", 58 }, { "dec", 74 }, { "open", 110 }, { "bits", 127 } });
+            set (9, M::Plate, 4, { { "ptch", 60 }, { "dec", 60 }, { "strk", 100 }, { "matr", 125 }, { "inhr", 80 }, { "nois", 70 }, { "vol", 56 } });
+            set (10, M::Plate, 1, { { "ptch", 70 }, { "dec", 95 }, { "strk", 120 }, { "matr", 40 }, { "nois", 0 }, { "vol", 80 } });
+            set (11, M::Plate, 7, { { "ptch", 50 }, { "dec", 60 }, { "strk", 70 }, { "matr", 70 }, { "vol", 75 } });
             break;
 
-        case 3: // long kicks, rumble, tight hats
-            kit.name = "DEEP TECHNO";
-            set (0, M::DeepKick, 4, { { "ptch", 30 }, { "dec", 80 }, { "driv", 70 } });
-            set (1, M::DeepKick, 0, { { "ptch", 36 }, { "dec", 50 } });
-            set (2, M::Boom, 1, { { "ptch", 26 }, { "dec", 110 }, { "vol", 75 } });
-            fx (2, 2, FxType::Echo, 70, 90);
-            set (3, M::Skin, 7, { { "ptch", 60 }, { "dec", 30 }, { "buzz", 70 } });
-            tweak (8, { { "dec", 25 }, { "vol", 70 } });
-            kit.links = { { 0, 2, DUCK, 1.0f }, { 0, 9, DUCK, 0.5f }, { 8, 9, CHOKE, 1.0f } };
-            twist ({ false, false, true, true, false, false }, { 3, 3, 2, 5, 3, 2 });
-            kit.masterMode = 2; // CONSOLE
+        case 3: // BIT: our own 12-bit ROM, read raw, plus chip voices
+            kit.name = "BIT";
+            set (0, M::Rom12, 0, { { "ptch", 60 }, { "bits", 110 }, { "rate", 20 } });
+            set (1, M::Chip, 2, { { "ptch", 40 }, { "dec", 70 }, { "filt", 70 }, { "vol", 80 } });
+            set (2, M::Rom12, 1, { { "ptch", 66 }, { "bits", 100 }, { "rate", 30 } });
+            set (3, M::Rom12, 2, { { "ptch", 64 }, { "bits", 100 }, { "rate", 20 }, { "vol", 90 } });
+            set (4, M::Rom12, 7, { { "ptch", 60 }, { "bits", 110 }, { "rate", 25 } });
+            set (5, M::Rom12, 7, { { "ptch", 96 }, { "dec", 60 }, { "bits", 90 }, { "rate", 25 }, { "vol", 80 } });
+            set (6, M::HatRide, 1, { { "ptch", 72 }, { "dec", 54 }, { "bits", 34 } });
+            set (7, M::HatRide, 1, { { "ptch", 72 }, { "dec", 58 }, { "open", 127 }, { "bits", 34 } });
+            set (8, M::HatRide, 6, { { "ptch", 72 }, { "dec", 56 }, { "open", 90 }, { "bits", 34 } });
+            set (9, M::Rom12, 5, { { "ptch", 60 }, { "bits", 100 }, { "rate", 30 }, { "vol", 56 } });
+            set (10, M::Chip, 0, { { "ptch", 80 }, { "dec", 35 }, { "arp", 40 }, { "vol", 62 } });
+            set (11, M::Chip, 1, { { "ptch", 64 }, { "dec", 50 }, { "vol", 62 } });
             break;
 
-        case 4: // punchy synthetic kit with a zap and a cowbell
-            kit.name = "ELECTRO 82";
-            set (0, M::PulseKick, 0, { { "ptch", 42 }, { "dec", 70 }, { "clip", 50 } });
-            set (3, M::Skin, 7, { { "ptch", 70 }, { "buzz", 100 }, { "damp", 50 } });
-            set (4, M::Clap, 0, { { "room", 80 } });
-            set (7, M::Chip, 1, { { "vol", 70 } });
-            set (13, M::Metal, 1, { { "ptch", 80 }, { "vol", 75 } });
-            kit.links = { { 3, 4, TRIG, 0.6f }, { 8, 9, CHOKE, 1.0f } };
-            twist ({ true, false, false, false, false, false }, { 5, 3, 3, 3, 3, 2 });
-            kit.masterMode = 1; // TAPE
+        case 4: // SMPL: your samples (built-in recordings until you load some) through the Jomox chain
+            kit.name = "SMPL";
+            for (int v = 0; v < kNumVoices; ++v)
+            {
+                if (v >= 6 && v <= 8) // hats and ride stay as recorded: the filter would thin them out
+                {
+                    set (v, M::Sample, 0, {});
+                    continue;
+                }
+                const bool low = v < 2, metal = v == 9;
+                set (v, M::Sample, 0, { { "noise", v == 2 || v == 3 ? 50.0f : 0.0f }, { "ncol", metal ? 110.0f : 30.0f }, { "ndec", 35 },
+                                        { "acut", low ? 78.0f : metal ? 82.0f : 92.0f }, { "ares", metal ? 20.0f : 40.0f },
+                                        { "aenv", metal ? 64.0f : 90.0f }, { "adec", 40 }, { "amdl", metal ? 120.0f : 0.0f } });
+            }
             break;
 
-        case 5: // chip voices through crushers
-            kit.name = "BIT CRUSH";
-            set (0, M::Chip, 2, { { "ptch", 30 }, { "dec", 60 } });
-            set (3, M::Chip, 1, { { "ptch", 70 } });
-            set (6, M::Chip, 0, { { "arp", 90 } });
-            set (12, M::Chip, 0, { { "ptch", 90 }, { "wave", 100 } });
-            for (int v : { 3, 4, 8, 9 })
-                fx (v, 1, FxType::Crush, 90, 60);
-            kit.links = { { 0, 3, SYNC, 1.0f }, { 8, 9, CHOKE, 1.0f } };
-            twist ({ false, false, true, false, false, true }, { 3, 3, 5, 3, 3, 4 });
-            kit.masterMode = 3; // BIT
+        case 5: // DISC: the player itself - spindle, servos, the EFM bit stream and its read errors
+            kit.name = "DISC";
+            set (0, M::Disc, 0, { { "ptch", 45 }, { "dec", 55 }, { "rate", 50 }, { "serv", 40 }, { "body", 100 } });
+            set (1, M::Disc, 0, { { "ptch", 38 }, { "dec", 90 }, { "rate", 45 }, { "serv", 100 }, { "body", 127 }, { "vol", 80 } });
+            set (2, M::Disc, 1, { { "ptch", 55 }, { "dec", 83 }, { "rate", 60 }, { "err", 50 }, { "body", 70 } });
+            set (3, M::Disc, 2, { { "ptch", 50 }, { "dec", 89 }, { "rate", 60 }, { "rtry", 40 }, { "vol", 85 } });
+            set (4, M::Disc, 0, { { "ptch", 95 }, { "dec", 71 }, { "rate", 40 }, { "serv", 60 }, { "body", 110 } });
+            set (5, M::Disc, 6, { { "ptch", 50 }, { "dec", 60 }, { "rate", 70 }, { "body", 90 }, { "vol", 80 } });
+            set (6, M::HatRide, 4, {});
+            set (7, M::HatRide, 4, { { "open", 127 } });
+            set (8, M::Disc, 5, { { "ptch", 70 }, { "dec", 47 }, { "rate", 60 }, { "err", 20 }, { "vol", 56 } });
+            set (9, M::Disc, 5, { { "ptch", 60 }, { "dec", 60 }, { "rate", 70 }, { "err", 60 }, { "vol", 54 } });
+            set (10, M::Disc, 6, { { "ptch", 100 }, { "dec", 107 }, { "rate", 90 }, { "body", 127 }, { "vol", 70 } });
+            set (11, M::Disc, 7, { { "ptch", 50 }, { "dec", 70 }, { "rate", 40 }, { "serv", 80 }, { "vol", 66 } });
             break;
 
-        case 6: // FM metal and plates in a room
-            kit.name = "METAL WORKS";
-            set (6, M::Metal, 2, { { "ptch", 60 } });
-            set (7, M::Metal, 3, { { "ptch", 90 } });
-            set (12, M::Metal, 0, { { "ptch", 50 }, { "fdbk", 70 } });
-            set (13, M::Metal, 1, {});
-            set (14, M::Metal, 2, { { "ptch", 75 }, { "swep", 100 } });
-            fx (14, 2, FxType::Comb, 60, 90);
-            fx (12, 1, FxType::Ring, 50, 70);
-            kit.links = { { 13, 14, FM, 0.5f }, { 6, 7, XMOD, 0.4f }, { 8, 9, CHOKE, 1.0f } };
-            twist ({ false, true, false, false, false, false }, { 3, 4, 3, 3, 3, 2 });
-            kit.masterMode = 4; // SPACE
+        case 6: // MOD: modular bleeps - LFO on the VCO pitch, sample and hold, cross FM, the Jomox filter behind
+            kit.name = "MOD";
+            set (0, M::Mod, 5, { { "ptch", 20 }, { "dec", 60 }, { "wave", 0 }, { "lfod", 0 }, { "rnd", 0 }, { "penv", 110 } });
+            set (1, M::Mod, 1, { { "ptch", 15 }, { "dec", 70 }, { "wave", 85 }, { "lfod", 0 }, { "rnd", 0 }, { "penv", 64 }, { "vol", 80 } });
+            set (2, M::Mod, 2, { { "ptch", 70 }, { "dec", 35 }, { "wave", 40 }, { "lfor", 110 }, { "lfod", 20 }, { "rnd", 0 },
+                                 { "noise", 100 }, { "ncol", 20 }, { "ndec", 40 }, { "acut", 112 }, { "amdl", 45 } });
+            set (3, M::Mod, 3, { { "ptch", 80 }, { "dec", 47 }, { "wave", 127 }, { "lfor", 120 }, { "lfod", 60 }, { "rnd", 0 },
+                                 { "noise", 80 }, { "ndec", 45 }, { "acut", 95 }, { "ares", 40 }, { "amdl", 70 }, { "vol", 85 } });
+            set (4, M::Mod, 1, { { "ptch", 40 }, { "dec", 45 }, { "wave", 85 }, { "lfod", 0 }, { "rnd", 50 } });
+            set (5, M::Mod, 0, { { "ptch", 80 }, { "dec", 25 }, { "lfor", 100 }, { "lfod", 20 }, { "rnd", 70 }, { "vol", 80 } });
+            set (6, M::HatRide, 3, {});
+            set (7, M::HatRide, 3, { { "open", 127 } });
+            set (8, M::Mod, 6, { { "ptch", 70 }, { "dec", 40 }, { "lfor", 85 }, { "lfod", 40 }, { "rnd", 30 }, { "vol", 62 } });
+            set (9, M::Mod, 7, { { "ptch", 100 }, { "dec", 85 }, { "wave", 60 }, { "lfor", 40 }, { "lfod", 8 }, { "fm", 70 },
+                                 { "acut", 80 }, { "amdl", 120 }, { "vol", 50 } });
+            set (10, M::Mod, 0, { { "ptch", 95 }, { "dec", 53 }, { "wave", 20 }, { "lfor", 95 }, { "lfod", 30 }, { "rnd", 20 }, { "vol", 70 } });
+            set (11, M::Mod, 2, { { "ptch", 60 }, { "dec", 90 }, { "wave", 60 }, { "lfor", 50 }, { "lfod", 70 }, { "fm", 40 },
+                                  { "acut", 80 }, { "ares", 90 }, { "aenv", 100 }, { "adec", 70 }, { "vol", 62 } });
             break;
 
-        case 7: // hand drums that talk
-            kit.name = "TALKING SKINS";
-            set (4, M::Skin, 2, { { "ptch", 64 }, { "bend", 50 } });
-            set (5, M::Skin, 3, { { "ptch", 72 } });
-            set (6, M::Skin, 4, { { "ptch", 50 }, { "bend", 110 } });
-            set (7, M::Skin, 6, { { "ptch", 48 } });
-            set (2, M::Skin, 5, { { "ptch", 30 }, { "dec", 80 } });
-            kit.links = { { 6, 4, FM, 0.25f }, { 5, 7, TRIG, 0.4f } };
-            twist ({ false, false, false, true, false, false }, { 3, 3, 3, 6, 3, 2 });
-            kit.masterMode = 1;
-            break;
-
-        case 8: // broken beats, voices jump around
-            kit.name = "GLITCH HOP";
-            set (3, M::Skin, 1, { { "ptch", 66 }, { "buzz", 90 } });
-            fx (3, 2, FxType::Crush, 70, 40);
-            fx (4, 1, FxType::Ring, 70, 60);
-            set (15, M::GndImpulse, 0, { { "fltq", 120 } });
-            kit.links = { { 4, 15, TRIG, 0.7f }, { 0, 4, DUCK, 0.5f } };
-            twist ({ false, true, true, false, false, true }, { 3, 6, 4, 3, 3, 5 });
-            kit.masterMode = 2;
-            break;
-
-        case 9: // echoes and space, wobbling hats
-            kit.name = "DUB SPACE";
-            fx (3, 2, FxType::Echo, 90, 100);
-            fx (4, 2, FxType::Echo, 60, 80);
-            set (7, M::Skin, 0, { { "ptch", 40 }, { "dec", 70 } });
-            fx (7, 2, FxType::Echo, 100, 110);
-            kit.links = { { 0, 8, LFO, 0.6f }, { 0, 9, LFO, 0.5f }, { 3, 7, STEAL, 0.5f } };
-            twist ({ false, false, false, true, false, false }, { 3, 3, 3, 4, 3, 2 });
-            kit.masterMode = 4;
-            break;
-
-        case 10: // folded, distorted, sagging
-            kit.name = "IRON FACTORY";
-            for (int v : { 0, 3, 4, 13 })
-                fx (v, 1, FxType::Fold, 80, 70);
-            set (14, M::Metal, 2, { { "ptch", 40 }, { "fdbk", 90 } });
-            set (15, M::GndImpulse, 0, { { "fltf", 40 }, { "fltq", 125 }, { "dist", 90 } });
-            kit.links = { { 0, 14, XMOD, 0.6f }, { 3, 15, TRIG, 1.0f } };
-            twist ({ false, false, true, false, true, false }, { 3, 3, 4, 3, 2, 2 });
-            kit.masterMode = 8; // FAULT
-            break;
-
-        case 11: // clicks and ticks, short decays
-            kit.name = "MINIMAL CLICK";
-            set (0, M::DeepKick, 1, { { "dec", 35 } });
-            set (3, M::GndImpulse, 0, { { "len", 4 }, { "fltf", 80 }, { "fltq", 100 } });
-            set (4, M::Metal, 3, { { "dec", 20 } });
-            tweak (8, { { "dec", 15 } });
-            set (12, M::GndImpulse, 0, { { "len", 1 }, { "fltf", 100 }, { "fltq", 90 } });
-            kit.links = { { 8, 9, CHOKE, 1.0f } };
-            twist ({ false, false, false, true, false, false }, { 3, 3, 3, 3, 3, 2 });
-            kit.masterMode = 6; // PURE
-            break;
-
-        case 12: // subs and booms
-            kit.name = "BOOM ROOM";
-            set (0, M::DeepKick, 2, { { "ptch", 32 } });
-            set (1, M::Boom, 0, { { "ptch", 28 }, { "dec", 100 } });
-            set (2, M::Boom, 1, { { "ptch", 22 }, { "slid", 80 } });
-            set (3, M::Skin, 1, {});
-            kit.links = { { 0, 1, DUCK, 0.8f }, { 0, 2, DUCK, 0.8f }, { 1, 2, CHOKE, 1.0f } };
-            kit.masterMode = 2;
-            break;
-
-        case 13: // soft kit, lots of ghost notes and fills
-            kit.name = "GHOST GROOVE";
-            set (3, M::Skin, 1, { { "strk", 60 }, { "buzz", 60 } });
-            set (4, M::Clap, 1, {});
-            tweak (8, { { "vol", 60 } });
-            twist ({ true, false, false, true, false, false }, { 5, 3, 3, 7, 3, 2 });
-            kit.masterMode = 1;
-            break;
-
-        case 14: // everything too loud
-            kit.name = "RIOT";
-            for (int v : { 0, 1, 3, 4, 8 })
-                tweak (v, { { "dist", 80 } });
-            fx (3, 1, FxType::Fuzz, 90, 80);
-            kit.links = { { 0, 8, DUCK, 0.8f } };
-            twist ({ false, false, true, false, false, true }, { 3, 3, 5, 3, 3, 4 });
-            kit.masterMode = 5; // RIOT
-            break;
-
-        case 15: // a showcase for event links
-            kit.name = "CHOKE CHAIN";
-            kit.links = { { 8, 9, CHOKE, 1.0f }, { 9, 10, CHOKE, 1.0f }, { 10, 11, CHOKE, 1.0f }, { 11, 12, CHOKE, 1.0f },
-                          { 0, 13, TRIG, 0.5f }, { 3, 4, TRIG, 0.7f }, { 4, 15, TRIG, 0.5f } };
-            break;
-
-        case 16: // voices modulating each other
-            kit.name = "FM FOREST";
-            set (6, M::Metal, 0, { { "ptch", 55 } });
-            set (12, M::GndSine, 0, { { "ptch", 70 }, { "dec", 70 } });
-            set (13, M::GndSine, 0, { { "ptch", 82 }, { "dec", 60 } });
-            kit.links = { { 0, 12, FM, 0.6f }, { 12, 13, FM, 0.5f }, { 4, 6, FM, 0.4f }, { 13, 14, XMOD, 0.5f } };
-            twist ({ false, true, false, false, false, false }, { 3, 3, 3, 3, 3, 2 });
-            kit.masterMode = 4;
-            break;
-
-        case 17: // hard sync and ring mod everywhere
-            kit.name = "SYNC STORM";
-            set (12, M::Chip, 2, {});
-            set (13, M::Circuit, 2, {});
-            set (14, M::Chip, 1, {});
-            kit.links = { { 0, 12, SYNC, 1.0f }, { 3, 13, SYNC, 1.0f }, { 8, 14, XMOD, 0.7f }, { 0, 14, SYNC, 1.0f } };
-            twist ({ false, false, true, false, false, true }, { 3, 3, 4, 3, 3, 3 });
-            kit.masterMode = 2;
-            break;
-
-        case 18: // warm toms, crowd clap, tape
-            kit.name = "TAPE SOUL";
-            set (0, M::DeepKick, 1, { { "dec", 55 } });
-            set (3, M::Skin, 1, { { "ptch", 58 }, { "buzz", 60 }, { "strk", 80 } });
-            set (4, M::Clap, 2, { { "room", 90 } });
-            set (5, M::Skin, 0, { { "ptch", 28 }, { "dec", 70 } });
-            set (6, M::Skin, 0, { { "ptch", 40 }, { "dec", 60 } });
-            set (7, M::Skin, 0, { { "ptch", 52 }, { "dec", 55 } });
-            twist ({ true, false, false, true, false, false }, { 4, 3, 3, 4, 3, 2 });
-            kit.masterMode = 1;
-            break;
-
-        case 19: // arcade zaps and arps
-            kit.name = "ZAP ARCADE";
-            set (2, M::Chip, 1, { { "ptch", 50 } });
-            set (6, M::Circuit, 2, { { "ptch", 80 } });
-            set (7, M::Chip, 0, { { "arp", 110 } });
-            set (12, M::Chip, 1, { { "ptch", 100 } });
-            set (13, M::Chip, 0, { { "wave", 60 } });
-            set (15, M::Circuit, 3, { { "ptch", 110 } });
-            kit.links = { { 4, 7, TRIG, 0.5f }, { 12, 15, TRIG, 0.6f } };
-            twist ({ false, true, true, false, false, false }, { 3, 4, 3, 3, 3, 2 });
-            kit.masterMode = 3;
-            break;
-
-        case 21: // classic drum machine: CL kicks and cymbals, synthetic snare and toms, choked hats
-            kit.name = "OLD SCHOOL";
-            set (0, M::DeepKick, 5, { { "ptch", 40 }, { "dec", 55 }, { "bend", 70 }, { "btim", 30 }, { "clik", 70 }, { "driv", 40 } });
-            set (1, M::DeepKick, 5, { { "ptch", 46 }, { "dec", 35 }, { "bend", 60 }, { "btim", 22 }, { "clik", 90 } });
-            set (3, M::Skin, 7, { { "ptch", 64 }, { "dec", 35 }, { "strk", 90 }, { "buzz", 90 }, { "damp", 40 } });
-            set (4, M::Clap, 0, { { "room", 60 } });
-            set (5, M::Skin, 7, { { "ptch", 26 }, { "dec", 60 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
-            set (6, M::Skin, 7, { { "ptch", 38 }, { "dec", 55 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
-            set (7, M::Skin, 7, { { "ptch", 50 }, { "dec", 50 }, { "bend", 30 }, { "buzz", 10 }, { "damp", 10 } });
-            set (8, M::Tin, 0, {});
-            set (9, M::Tin, 1, {});
-            set (10, M::Cym, 3, {});
-            set (11, M::Cym, 4, {});
-            set (12, M::Metal, 1, {});
-            kit.links = { { 8, 9, CHOKE, 1.0f } };
-            kit.masterMode = 2;
-            break;
-
-        case 20: // ring mod, crushed, overloaded
-            kit.name = "BROKEN RADIO";
-            for (int v : { 3, 8, 13 })
-                tweak (v, { { "srr", 70 } });
-            fx (4, 1, FxType::Ring, 90, 80);
-            fx (9, 1, FxType::XMod, 20, 90);
-            kit.links = { { 0, 3, XMOD, 0.5f }, { 3, 8, STEAL, 0.6f }, { 8, 13, XMOD, 0.6f } };
-            twist ({ false, true, false, false, true, true }, { 3, 4, 3, 3, 2, 3 });
-            kit.masterMode = 8;
-            break;
-        // ---- ELECTRO ----------------------------------------------------------------------------------
-        case 22: // the classic electro box: long boomy kick, snappy snare, cowbell, choked hats
-            kit.name = "ELECTRO BOOGIE";
-            set (0, M::DeepKick, 5, { { "ptch", 34 }, { "dec", 95 }, { "bend", 60 }, { "btim", 40 }, { "clik", 60 } });
-            set (2, M::Boom, 1, { { "ptch", 28 }, { "dec", 115 }, { "vol", 70 } });
-            set (3, M::Skin, 7, { { "ptch", 70 }, { "dec", 30 }, { "buzz", 110 }, { "damp", 40 } });
-            set (4, M::Clap, 0, { { "room", 40 }, { "dec", 40 } });
-            set (5, M::Skin, 7, { { "ptch", 30 }, { "dec", 70 }, { "bend", 50 }, { "buzz", 0 } });
-            set (7, M::Metal, 1, { { "ptch", 66 }, { "dec", 40 } });
-            set (8, M::Six, 3, {});
-            set (9, M::Six, 4, {});
-            set (13, M::Metal, 3, { { "ptch", 90 }, { "dec", 20 } });
-            set (14, M::Chip, 1, { { "ptch", 80 }, { "dec", 30 } });
-            kit.links = { { 8, 9, CHOKE, 1.0f } };
-            kit.masterMode = 2;
-            break;
-        case 23: // Detroit: dry machine funk, a zap lead, FM bell
-            kit.name = "DETROIT WIRE";
-            set (0, M::PulseKick, 0, { { "ptch", 38 }, { "dec", 60 }, { "clip", 40 }, { "harm", 20 } });
-            set (2, M::Circuit, 0, { { "ptch", 30 }, { "dec", 80 }, { "res", 100 } });
-            set (3, M::Circuit, 2, { { "ptch", 70 }, { "dec", 25 } });
-            set (4, M::Clap, 1, { { "tone", 80 } });
-            set (5, M::Circuit, 1, { { "ptch", 46 } });
-            set (7, M::Chip, 0, { { "arp", 90 }, { "spd", 80 } });
-            set (13, M::Metal, 0, { { "ptch", 74 }, { "indx", 80 }, { "dec", 50 } });
-            set (14, M::Chip, 1, { { "ptch", 100 } });
-            kit.links = { { 0, 2, DUCK, 0.7f }, { 3, 14, TRIG, 0.4f } };
-            twist ({ false, false, true, false, false, false }, { 4, 3, 3, 3, 3, 2 });
-            kit.masterMode = 1;
-            break;
-        case 24: // Miami bass: a sub kick that rings, rattling hats
-            kit.name = "MIAMI BASS";
-            set (0, M::DeepKick, 4, { { "ptch", 26 }, { "dec", 120 }, { "hold", 70 } });
-            set (2, M::Boom, 1, { { "ptch", 22 }, { "dec", 127 }, { "slid", 80 } });
-            set (3, M::Skin, 7, { { "ptch", 76 }, { "dec", 25 }, { "buzz", 120 } });
-            set (4, M::Clap, 0, { { "room", 30 }, { "cnt", 90 } });
-            set (8, M::Tin, 0, {});
-            set (9, M::Tin, 1, {});
-            set (14, M::Chip, 1, { { "ptch", 60 }, { "dec", 70 } });
-            kit.links = { { 8, 9, CHOKE, 1.0f }, { 0, 2, CHOKE, 1.0f } };
-            kit.masterMode = 5;
-            break;
-        // ---- IDM ---------------------------------------------------------------------------------------
-        case 25: // shards: ticks, pings and crushed impulses, voices clocking each other
-            kit.name = "IDM SHARDS";
-            set (0, M::Circuit, 0, { { "ptch", 34 }, { "dec", 40 }, { "res", 120 }, { "penv", 110 } });
-            set (2, M::GndImpulse, 0, { { "len", 3 }, { "fltf", 90 }, { "fltq", 120 } });
-            set (3, M::Metal, 3, { { "ptch", 100 }, { "dec", 15 } });
-            set (4, M::GndNoise, 0, { { "tone", 110 }, { "dec", 15 }, { "srr", 60 } });
-            set (5, M::Circuit, 3, { { "ptch", 90 }, { "dec", 20 } });
-            set (7, M::Metal, 2, { { "ptch", 60 }, { "dec", 30 } });
-            set (8, M::Tin, 0, { { "bits", 30 } });
-            set (13, M::Chip, 0, { { "arp", 120 }, { "spd", 120 }, { "dec", 20 } });
-            set (14, M::Chip, 1, { { "ptch", 110 }, { "dec", 15 } });
-            fx (3, 1, FxType::Crush, 90, 70);
-            kit.links = { { 0, 5, SYNC, 1.0f }, { 3, 13, XMOD, 0.5f }, { 7, 14, TRIG, 0.5f } };
-            twist ({ false, true, false, false, false, true }, { 3, 6, 3, 3, 3, 4 });
-            kit.masterMode = 3;
-            break;
-        case 26: // glass: FM tongs, frame drum, bells in a room
-            kit.name = "IDM GLASS";
-            set (0, M::DeepKick, 1, { { "ptch", 40 }, { "dec", 50 }, { "clik", 30 } });
-            set (2, M::Skin, 6, { { "ptch", 50 }, { "dec", 70 }, { "inhr", 80 } });
-            set (3, M::Metal, 2, { { "ptch", 80 }, { "dec", 40 }, { "indx", 70 } });
-            set (4, M::Clap, 1, { { "tone", 100 } });
-            set (5, M::Skin, 5, { { "ptch", 60 }, { "dec", 60 } });
-            set (7, M::Metal, 0, { { "ptch", 96 }, { "dec", 70 }, { "ratI", 70 } });
-            set (13, M::Metal, 0, { { "ptch", 60 }, { "dec", 90 }, { "indx", 40 } });
-            set (14, M::Chip, 0, { { "arp", 60 }, { "filt", 70 } });
-            fx (7, 1, FxType::Echo, 60, 70);
-            kit.links = { { 3, 7, FM, 0.4f }, { 0, 13, LFO, 0.3f } };
-            twist ({ false, false, false, true, false, false }, { 3, 3, 3, 4, 3, 2 });
-            kit.masterMode = 4;
-            break;
-        case 27: // broken FM: everything modulates everything, a circuit bus that frays
-            kit.name = "BROKEN FM";
-            set (0, M::PulseKick, 0, { { "ptch", 44 }, { "dec", 45 }, { "harm", 60 } });
-            set (2, M::Metal, 0, { { "ptch", 30 }, { "dec", 60 }, { "fdbk", 90 } });
-            set (3, M::Skin, 7, { { "ptch", 64 }, { "buzz", 80 } });
-            set (5, M::Metal, 2, { { "ptch", 50 }, { "fdbk", 60 } });
-            set (7, M::Chip, 2, { { "ptch", 40 } });
-            set (13, M::Metal, 3, { { "ptch", 110 }, { "dec", 10 } });
-            kit.links = { { 0, 2, FM, 0.6f }, { 2, 5, FM, 0.5f }, { 5, 7, XMOD, 0.5f }, { 3, 13, SYNC, 1.0f } };
-            twist ({ false, true, true, false, false, true }, { 3, 4, 3, 3, 3, 3 });
-            kit.masterMode = 8;
-            break;
-        // ---- HOUSE -------------------------------------------------------------------------------------
-        case 28: // deep house: soft round kick, roomy clap, congas, shaker
-            kit.name = "DEEP HOUSE";
-            set (0, M::DeepKick, 1, { { "ptch", 36 }, { "dec", 70 }, { "clik", 40 } });
-            set (2, M::Boom, 0, { { "ptch", 30 }, { "dec", 80 }, { "vol", 65 } });
-            set (3, M::Skin, 1, { { "ptch", 58 }, { "dec", 40 }, { "buzz", 60 } });
-            set (4, M::Clap, 0, { { "room", 110 }, { "dec", 70 } });
-            set (5, M::Skin, 2, { { "ptch", 54 }, { "dec", 45 } });
-            set (7, M::GndNoise, 0, { { "tone", 100 }, { "dec", 12 }, { "vol", 60 } });
-            set (8, M::Six, 3, { { "dec", 30 } });
-            set (9, M::Six, 4, {});
-            set (13, M::Metal, 1, { { "ptch", 70 }, { "vol", 60 } });
-            kit.links = { { 8, 9, CHOKE, 1.0f }, { 0, 2, DUCK, 0.5f } };
-            kit.masterMode = 1;
-            break;
-        case 29: // Chicago: punchy drum machine kick, claps, ride, choked hats
-            kit.name = "CHICAGO JACK";
-            set (0, M::DeepKick, 5, { { "ptch", 44 }, { "dec", 55 }, { "clik", 80 }, { "driv", 50 } });
-            set (3, M::Skin, 7, { { "ptch", 66 }, { "dec", 35 }, { "buzz", 90 } });
-            set (4, M::Clap, 0, { { "room", 60 } });
-            set (5, M::Skin, 7, { { "ptch", 40 }, { "dec", 50 }, { "buzz", 0 } });
-            set (8, M::Tin, 0, {});
-            set (9, M::Tin, 1, {});
-            set (10, M::Cym, 3, {});
-            kit.links = { { 8, 9, CHOKE, 1.0f } };
-            twist ({ false, false, false, true, false, false }, { 3, 3, 3, 3, 3, 2 });
-            kit.masterMode = 2;
-            break;
-        case 30: // UK garage: shuffled rim and snap, short hats, sub
-            kit.name = "GARAGE SHUFFLE";
-            set (0, M::DeepKick, 0, { { "ptch", 38 }, { "dec", 50 }, { "driv", 30 } });
-            set (2, M::Boom, 0, { { "ptch", 26 }, { "dec", 90 } });
-            set (3, M::Skin, 1, { { "ptch", 72 }, { "dec", 28 }, { "strk", 120 } });
-            set (4, M::Clap, 1, { { "tone", 70 } });
-            set (5, M::Metal, 3, { { "ptch", 80 }, { "dec", 12 } });
-            set (7, M::Skin, 3, { { "ptch", 70 } });
-            set (8, M::Six, 0, { { "dec", 20 } });
-            set (9, M::Six, 2, { { "dec", 50 } });
-            kit.links = { { 8, 9, CHOKE, 1.0f } };
-            kit.masterMode = 2;
-            break;
-        case 31: // lo-fi perc: frame drums, bongos, noise shakers through tape
-            kit.name = "LO-FI PERC";
-            set (0, M::Skin, 6, { { "ptch", 26 }, { "dec", 60 } });
-            set (2, M::Skin, 5, { { "ptch", 36 }, { "dec", 80 } });
-            set (3, M::Skin, 1, { { "ptch", 60 }, { "srr", 40 } });
-            set (4, M::Clap, 2, { { "room", 70 } });
-            set (5, M::Skin, 3, { { "ptch", 66 } });
-            set (7, M::Skin, 2, { { "ptch", 50 } });
-            set (8, M::GndNoise, 0, { { "tone", 90 }, { "dec", 8 } });
-            set (9, M::GndNoise, 0, { { "tone", 70 }, { "dec", 30 } });
-            set (13, M::Metal, 2, { { "ptch", 70 } });
-            for (int v : { 0, 2, 3, 5, 7 })
-                tweak (v, { { "srr", 30 } });
-            kit.masterMode = 1;
+        case 7: // VOLT: one oscillator per drum, sine to square, needle attack; noise through a resonant low-pass and a spring
+            kit.name = "VOLT";
+            set (0, M::Volt, 0, { { "ptch", 40 }, { "dec", 72 }, { "wave", 14 }, { "bend", 122 }, { "btim", 50 }, { "attk", 60 } });
+            set (1, M::Volt, 1, { { "ptch", 32 }, { "dec", 90 }, { "wave", 70 }, { "bend", 76 }, { "btim", 60 }, { "attk", 20 } });
+            set (2, M::VoltNoise, 0, { { "ptch", 55 }, { "dec", 62 }, { "mix", 54 }, { "cut", 96 }, { "res", 45 }, { "bend", 84 }, { "attk", 70 }, { "sprg", 40 } });
+            set (3, M::VoltNoise, 1, { { "ptch", 55 }, { "dec", 62 }, { "mix", 100 }, { "cut", 84 }, { "res", 70 }, { "attk", 60 }, { "sprg", 34 } });
+            set (4, M::Volt, 1, { { "ptch", 36 }, { "dec", 78 }, { "wave", 18 }, { "bend", 92 }, { "btim", 82 }, { "attk", 40 } });
+            set (5, M::Volt, 1, { { "ptch", 88 }, { "dec", 52 }, { "wave", 24 }, { "bend", 72 }, { "btim", 50 }, { "fm", 44 }, { "fmf", 84 }, { "attk", 50 } });
+            set (6, M::HatRide, 5, {});
+            set (7, M::HatRide, 5, { { "open", 127 } });
+            set (8, M::VoltNoise, 4, { { "ptch", 64 }, { "dec", 44 }, { "mix", 58 }, { "cut", 110 }, { "res", 30 }, { "attk", 90 } });
+            set (9, M::VoltNoise, 4, { { "ptch", 62 }, { "dec", 76 }, { "mix", 84 }, { "cut", 106 }, { "res", 40 }, { "attk", 40 } });
+            set (10, M::Volt, 2, { { "ptch", 66 }, { "dec", 50 }, { "wave", 70 }, { "bend", 64 }, { "fm", 37 }, { "fmf", 0 }, { "attk", 50 } });
+            set (11, M::Volt, 2, { { "ptch", 62 }, { "dec", 74 }, { "wave", 40 }, { "bend", 118 }, { "btim", 74 }, { "fm", 40 }, { "fmf", 100 }, { "attk", 30 } });
             break;
     }
-    // cymbals: every kit gets its own ride / crash / third cymbal instead of the defaults
-    struct CymSet { const char* kit; int voice, variant; std::initializer_list<std::pair<const char*, float>> values; };
-    static const CymSet cymbals[] {
-        { "MODULAR SWAMP", 10, 0, { { "ptch", 54 }, { "dec", 80 }, { "bell", 70 }, { "shim", 20 } } },
-        { "MODULAR SWAMP", 11, 1, { { "ptch", 58 }, { "dec", 110 }, { "tone", 70 }, { "shim", 70 } } },
-        { "MODULAR SWAMP", 12, 1, { { "ptch", 50 }, { "dec", 60 }, { "sprd", 127 } } },
-        { "CIRCUIT LAB", 10, 2, { { "ptch", 80 }, { "dec", 60 }, { "bell", 110 } } },
-        { "CIRCUIT LAB", 11, 1, { { "ptch", 76 }, { "dec", 70 }, { "tone", 100 }, { "chok", 110 } } },
-        { "CIRCUIT LAB", 12, 1, { { "ptch", 40 }, { "dec", 40 }, { "tone", 60 }, { "sprd", 127 } } },
-        { "DEEP TECHNO", 10, 0, { { "ptch", 70 }, { "dec", 50 }, { "bell", 30 }, { "tone", 100 }, { "sprd", 20 } } },
-        { "DEEP TECHNO", 11, 1, { { "ptch", 60 }, { "dec", 127 }, { "shim", 90 }, { "tone", 60 } } },
-        { "DEEP TECHNO", 12, 1, { { "ptch", 72 }, { "dec", 50 }, { "chok", 110 } } },
-        { "ELECTRO 82", 10, 5, { { "dec", 60 } } },
-        { "ELECTRO 82", 11, 6, { { "dec", 90 } } },
-        { "ELECTRO 82", 12, 1, { { "ptch", 70 }, { "dec", 50 }, { "sprd", 127 } } },
-        { "BIT CRUSH", 10, 0, { { "ptch", 80 }, { "dec", 40 }, { "bell", 90 }, { "tone", 110 } } },
-        { "BIT CRUSH", 11, 1, { { "ptch", 90 }, { "dec", 90 }, { "chok", 110 } } },
-        { "METAL WORKS", 10, 2, { { "ptch", 58 }, { "dec", 90 }, { "bell", 127 } } },
-        { "METAL WORKS", 11, 1, { { "ptch", 44 }, { "dec", 120 }, { "sprd", 127 }, { "shim", 100 } } },
-        { "TALKING SKINS", 10, 0, { { "ptch", 60 }, { "dec", 70 }, { "bell", 50 }, { "tone", 70 } } },
-        { "TALKING SKINS", 11, 1, { { "ptch", 52 }, { "dec", 100 }, { "tone", 60 }, { "shim", 30 } } },
-        { "TALKING SKINS", 12, 1, { { "ptch", 46 }, { "dec", 80 }, { "tone", 55 }, { "sprd", 127 } } },
-        { "GLITCH HOP", 10, 0, { { "ptch", 84 }, { "dec", 35 }, { "bell", 60 }, { "tone", 110 } } },
-        { "GLITCH HOP", 11, 1, { { "ptch", 80 }, { "dec", 60 }, { "chok", 110 } } },
-        { "GLITCH HOP", 12, 1, { { "ptch", 66 }, { "dec", 35 }, { "sprd", 127 } } },
-        { "DUB SPACE", 10, 0, { { "ptch", 50 }, { "dec", 127 }, { "bell", 30 }, { "shim", 80 }, { "tone", 60 } } },
-        { "DUB SPACE", 11, 1, { { "ptch", 48 }, { "dec", 127 }, { "shim", 110 }, { "tone", 50 } } },
-        { "DUB SPACE", 12, 1, { { "ptch", 40 }, { "dec", 100 }, { "shim", 90 }, { "sprd", 127 } } },
-        { "IRON FACTORY", 10, 0, { { "ptch", 46 }, { "dec", 90 }, { "bell", 100 }, { "sprd", 110 } } },
-        { "IRON FACTORY", 11, 1, { { "ptch", 44 }, { "dec", 110 }, { "sprd", 127 } } },
-        { "IRON FACTORY", 12, 1, { { "ptch", 34 }, { "dec", 70 }, { "sprd", 127 } } },
-        { "MINIMAL CLICK", 10, 0, { { "ptch", 90 }, { "dec", 30 }, { "bell", 50 }, { "tone", 120 } } },
-        { "MINIMAL CLICK", 11, 1, { { "ptch", 100 }, { "dec", 40 }, { "tone", 120 }, { "chok", 110 } } },
-        { "BOOM ROOM", 10, 0, { { "ptch", 56 }, { "dec", 100 }, { "bell", 60 }, { "tone", 70 } } },
-        { "BOOM ROOM", 11, 1, { { "ptch", 50 }, { "dec", 127 }, { "tone", 60 }, { "shim", 60 } } },
-        { "BOOM ROOM", 12, 1, { { "ptch", 44 }, { "dec", 90 }, { "sprd", 127 } } },
-        { "GHOST GROOVE", 10, 0, { { "ptch", 66 }, { "dec", 75 }, { "bell", 45 }, { "shim", 30 }, { "tone", 75 } } },
-        { "GHOST GROOVE", 11, 1, { { "ptch", 62 }, { "dec", 90 }, { "tone", 70 } } },
-        { "GHOST GROOVE", 12, 1, { { "ptch", 74 }, { "dec", 60 }, { "tone", 70 }, { "chok", 110 } } },
-        { "RIOT", 10, 1, { { "ptch", 60 }, { "dec", 60 }, { "sprd", 127 } } },
-        { "RIOT", 11, 1, { { "ptch", 70 }, { "dec", 127 }, { "tone", 127 }, { "sprd", 120 } } },
-        { "RIOT", 12, 1, { { "ptch", 56 }, { "dec", 90 }, { "sprd", 127 } } },
-        { "CHOKE CHAIN", 10, 0, { { "dec", 90 }, { "chok", 60 } } },
-        { "CHOKE CHAIN", 11, 1, { { "ptch", 60 }, { "dec", 127 }, { "chok", 40 } } },
-        { "CHOKE CHAIN", 12, 1, { { "ptch", 52 }, { "dec", 80 }, { "chok", 80 }, { "sprd", 127 } } },
-        { "FM FOREST", 10, 2, { { "ptch", 72 }, { "dec", 100 }, { "bell", 120 }, { "shim", 40 } } },
-        { "FM FOREST", 11, 1, { { "ptch", 66 }, { "dec", 110 }, { "shim", 90 }, { "sprd", 90 } } },
-        { "SYNC STORM", 10, 0, { { "ptch", 76 }, { "dec", 50 }, { "bell", 80 } } },
-        { "SYNC STORM", 11, 1, { { "ptch", 84 }, { "dec", 70 }, { "chok", 110 } } },
-        { "TAPE SOUL", 10, 0, { { "ptch", 58 }, { "dec", 90 }, { "bell", 40 }, { "tone", 55 }, { "shim", 20 } } },
-        { "TAPE SOUL", 11, 1, { { "ptch", 54 }, { "dec", 110 }, { "tone", 50 } } },
-        { "TAPE SOUL", 12, 1, { { "ptch", 48 }, { "dec", 70 }, { "tone", 50 }, { "sprd", 127 } } },
-        { "ZAP ARCADE", 10, 0, { { "ptch", 96 }, { "dec", 45 }, { "bell", 80 }, { "tone", 110 } } },
-        { "ZAP ARCADE", 11, 1, { { "ptch", 110 }, { "dec", 60 }, { "chok", 110 } } },
-        { "BROKEN RADIO", 10, 0, { { "ptch", 70 }, { "dec", 60 }, { "bell", 20 }, { "sprd", 127 }, { "tone", 90 } } },
-        { "BROKEN RADIO", 11, 1, { { "ptch", 64 }, { "dec", 90 }, { "sprd", 127 } } },
-        { "BROKEN RADIO", 12, 1, { { "ptch", 58 }, { "dec", 70 }, { "shim", 120 }, { "sprd", 127 } } },
-    };
-    for (const auto& c : cymbals)
-    {
-        auto& p = kit.voices[static_cast<size_t> (c.voice)];
-        if (std::string (c.kit) != kit.name || p.machine != MachineType::Cym)
-            continue;
-        p.variant = c.variant;
-        for (const auto& kv : c.values)
-            kit.badKeys += setParamByName (p, kv.first, kv.second) ? 0 : 1;
-    }
+
+    // levels, measured voice by voice (peak per role: BD -6 dBFS ... hats -13, cymbals -15),
+    // and never louder in the 2 to 9 kHz band than an ear-weighted cap per role: that band is what hurts
+    static constexpr std::array<std::array<float, kNumVoices>, kNumKits> kVol { {
+        { 99, 89, 98, 122, 87, 84, 70, 61, 47, 47, 69, 75 },   // ANLG
+        { 101, 90, 83, 84, 90, 49, 47, 63, 49, 55, 72, 88 },    // FM
+        { 119, 61, 55, 74, 84, 97, 45, 95, 50, 38, 89, 58 },     // PHYS
+        { 105, 93, 90, 87, 95, 86, 43, 84, 48, 49, 80, 59 },    // BIT
+        { 123, 109, 104, 99, 109, 96, 43, 51, 47, 53, 87, 82 }, // SMPL (built-in recordings)
+        { 103, 88, 68, 54, 92, 94, 39, 82, 51, 54, 50, 89 },    // DISC
+        { 87, 83, 120, 119, 95, 73, 51, 83, 53, 82, 78, 55 },   // MOD
+        { 100, 89, 61, 43, 89, 79, 43, 61, 46, 45, 63, 40 },    // VOLT
+    } };
+    const auto& vols = kVol[static_cast<size_t> (std::clamp (index, 0, kNumKits - 1))];
+    for (int v = 0; v < kNumVoices; ++v)
+        kit.voices[static_cast<size_t> (v)][ChainParam::Vol] = vols[static_cast<size_t> (v)];
     return kit;
 }
 } // namespace
 
+Family familyOf (MachineType type, int variant)
+{
+    using M = MachineType;
+    switch (type)
+    {
+        case M::GndSine: case M::GndNoise: case M::GndImpulse: case M::Off: return Family::Gnd;
+        case M::Skin: return variant == 7 ? Family::Anlg : Family::Phys;
+        case M::Metal: case M::FmDrum: return Family::Fm;
+        case M::Plate: return Family::Phys;
+        case M::Tin: case M::Chip: case M::Rom12: return Family::Bit;
+        case M::Sample: return Family::Smpl;
+        case M::Disc: return Family::Disc;
+        case M::Mod: return Family::Mod;
+        case M::Volt: case M::VoltNoise: return Family::Volt;
+        case M::HatRide:
+        {
+            // SQUARES, METAL, GLASS, VOICE, ERROR, WHIP, RIDE. The recorded ones are at home in several kits
+            static constexpr std::array<Family, 7> f { Family::Anlg, Family::Smpl, Family::Fm, Family::Mod, Family::Disc, Family::Volt, Family::Smpl };
+            return f[static_cast<size_t> (std::clamp (variant, 0, 6))];
+        }
+        default: return Family::Anlg; // PULSE, DEEP, BOOM, CIRCUIT, SIX, CYM, CLAP
+    }
+}
+
+const char* familyName (Family f)
+{
+    const int i = std::clamp (static_cast<int> (f), 0, kNumFamilies - 1);
+    return kFamilyNames[static_cast<size_t> (i)];
+}
+
+const char* roleName (int voice)
+{
+    return kRoles[static_cast<size_t> (std::clamp (voice, 0, kNumVoices - 1))];
+}
+
 std::array<VoiceParams, kNumVoices> defaultKit()
 {
-    const auto k16 = defaultKit16();
-    std::array<VoiceParams, kNumVoices> kit;
-    for (int v = 0; v < kNumVoices; ++v)
-        kit[static_cast<size_t> (v)] = k16[static_cast<size_t> (kKeep[static_cast<size_t> (v)])];
-    return kit;
+    return buildKit (0).voices;
 }
 
 Kit makeKit (int index)
 {
-    const auto b = makeKit16 (index);
-    Kit kit;
-    kit.name = b.name;
-    std::array<int, kBuild> newIndex;
-    newIndex.fill (-1);
-    for (int v = 0; v < kNumVoices; ++v)
-    {
-        const int old = kKeep[static_cast<size_t> (v)];
-        kit.voices[static_cast<size_t> (v)] = b.voices[static_cast<size_t> (old)];
-        newIndex[static_cast<size_t> (old)] = v;
-    }
-    for (const auto& l : b.links) // a cable survives when both ends do
-        if (l.source >= 0 && l.source < kBuild && l.target >= 0 && l.target < kBuild && newIndex[static_cast<size_t> (l.source)] >= 0 && newIndex[static_cast<size_t> (l.target)] >= 0)
-            kit.links.push_back ({ newIndex[static_cast<size_t> (l.source)], newIndex[static_cast<size_t> (l.target)], l.type, l.amount });
-    kit.twistOn = b.twistOn;
-    kit.twistDepth = b.twistDepth;
-    kit.masterMode = b.masterMode;
-    kit.badKeys = b.badKeys;
-    return kit;
+    return buildKit (index);
 }
 
 } // namespace dvd

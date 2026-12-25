@@ -1,6 +1,7 @@
 // Minimal DSP tests, no framework needed. Run: ctest, or ./dvd-tests
 
 #include "dvd/Engine.h"
+#include "dvd/Factory.h"
 #include "dvd/Sequencer.h"
 
 #include <cmath>
@@ -579,6 +580,166 @@ int main()
         check (a.vel != b.vel || a.morphOn != b.morphOn, "SEQ: a variation changes details");
         const auto poly = dvd::makeStyle (6);
         check (dvd::stepAt (poly, 0, 7) == 1 && dvd::stepAt (poly, 0, -1) == 2, "SEQ: a voice loops over its own length");
+    }
+
+
+    {
+        // LIFE / DNA: off = every hit the same; on = hits differ, stay small, and the same place sounds the same again
+        auto run = [] (float life, float dna) {
+            dvd::Life l;
+            l.prepare (48000.0);
+            l.set (life, dna);
+            std::vector<dvd::HitShape> out;
+            for (int k = 0; k < 64; ++k)
+                out.push_back (l.hit (2, 1.0f, k, true, k * 5806));
+            return out;
+        };
+        auto spread = [] (const std::vector<dvd::HitShape>& h) {
+            float lo = 9.0f, hi = 0.0f, cents = 0.0f;
+            for (const auto& s : h) { lo = std::min (lo, s.gain); hi = std::max (hi, s.gain); cents = std::max (cents, std::abs (s.semitones) * 100.0f); }
+            return std::array<float, 2> { 20.0f * std::log10 (hi / lo), cents };
+        };
+        const auto off = run (0.0f, 0.0f), life = run (0.4f, 0.0f), again = run (0.4f, 0.0f), dna = run (0.0f, 0.2f), full = run (1.0f, 1.0f);
+        bool same = true, still = true, sane = true;
+        for (size_t k = 0; k < off.size(); ++k)
+        {
+            still = still && off[k].gain == 1.0f && off[k].semitones == 0.0f && off[k].decay == 1.0f && off[k].tilt == 0.0f;
+            same = same && life[k].gain == again[k].gain && life[k].semitones == again[k].semitones;
+            sane = sane && full[k].gain > 0.1f && full[k].gain < 3.0f && std::abs (full[k].semitones) <= 0.75f && full[k].decay >= 0.35f && full[k].decay <= 2.2f;
+        }
+        check (still, "LIFE and DNA at 0 leave every hit untouched");
+        check (same, "LIFE: the same song position gives the same hit");
+        check (spread (life)[0] > 1.0f && spread (life)[0] < 6.0f && spread (dna)[1] > 2.0f && spread (dna)[1] < 20.0f, "LIFE moves the level, DNA the tuning, both by a little");
+        check (sane, "LIFE and DNA at full stay in range");
+    }
+
+    {
+        // SAMPLE: every slot has a built-in recording, so the SMPL kit plays before a file is loaded
+        bool ok = true;
+        for (int v = 0; v < dvd::kNumVoices; ++v)
+        {
+            const auto& s = dvd::factorySample (v);
+            ok = ok && s.data.size() > 4800 && peakAbs (s.data) > 0.8f && peakAbs (s.data) <= 1.0f;
+        }
+        check (ok, "SAMPLE: twelve built-in recordings");
+    }
+
+    {
+        // FAMILIES: no hat, ride or cymbal of a kit whistles - the strongest single line between 2 and 12 kHz stays
+        // a small part of that band (a bare sine, as FM RIDE used to leave behind, is nearly all of it)
+        std::string bad;
+        for (int k = 0; k < dvd::kNumKits; ++k)
+            for (int v = 6; v < 10; ++v)
+            {
+                const auto kit = dvd::makeKit (k);
+                const auto& vp = kit.voices[static_cast<size_t> (v)];
+                if (vp.machine == dvd::MachineType::Sample)
+                    continue; // needs a file
+                const auto r = renderVoice ([&vp] (dvd::VoiceParams& p) { p = vp; }, 0.2);
+                constexpr int n = 4096, at = 480; // past the attack
+                double sum = 0.0, top = 0.0;
+                for (int bin = 171; bin < 1024; ++bin) // 11.7 Hz per bin
+                {
+                    const double w = 6.283185307179586 * bin / n, c = 2.0 * std::cos (w);
+                    double s1 = 0.0, s2 = 0.0;
+                    for (int i = 0; i < n; ++i)
+                    {
+                        const double hann = 0.5 - 0.5 * std::cos (6.283185307179586 * i / n);
+                        const double s0 = static_cast<double> (r.l[static_cast<size_t> (at + i)]) * hann + c * s1 - s2;
+                        s2 = s1; s1 = s0;
+                    }
+                    const double e = s1 * s1 + s2 * s2 - c * s1 * s2;
+                    sum += e; top = std::max (top, e);
+                }
+                if (sum > 1.0e-9 && top > 0.35 * sum)
+                    bad += std::string (" ") + kit.name + "/" + dvd::roleName (v);
+            }
+        check (bad.empty(), "FAMILIES: no hat or cymbal is a bare whistling tone" + bad);
+    }
+
+    {
+        // FAMILIES: every variant of the new machines plays, stays finite and in range, and ends
+        bool ok = true;
+        std::string bad;
+        for (auto m : { dvd::MachineType::FmDrum, dvd::MachineType::Plate, dvd::MachineType::Rom12, dvd::MachineType::Disc, dvd::MachineType::Mod, dvd::MachineType::HatRide })
+            for (int v = 0; v < dvd::numVariants (m); ++v)
+            {
+                const auto r = renderVoice ([m, v] (dvd::VoiceParams& p) { p.setMachine (m); p.variant = v; }, 2.0);
+                bool fin = true;
+                for (float x : r.l) fin = fin && std::isfinite (x) && std::abs (x) <= 4.0f;
+                const float pk = peakAbs (r.l);
+                if (! fin || pk < 0.01f)
+                {
+                    ok = false;
+                    bad += std::string (" ") + dvd::machineInfo (m).name + "/" + dvd::variantName (m, v);
+                }
+            }
+        check (ok, "FAMILIES: every FM DRUM, PLATE, ROM12, DISC, MOD and HAT RIDE variant plays and stays finite" + bad);
+        check (dvd::familyOf (dvd::MachineType::Six, 0) == dvd::Family::Anlg && dvd::familyOf (dvd::MachineType::Skin, 7) == dvd::Family::Anlg
+                   && dvd::familyOf (dvd::MachineType::Skin, 0) == dvd::Family::Phys && dvd::familyOf (dvd::MachineType::Tin, 0) == dvd::Family::Bit
+                   && std::string (dvd::roleName (6)) == "CH" && std::string (dvd::familyName (dvd::Family::Disc)) == "DISC",
+               "FAMILIES: machines map to families, slots to roles");
+        bool kitsOneFamily = true;
+        for (int k = 0; k < dvd::kNumKits; ++k)
+        {
+            const auto kit = dvd::makeKit (k);
+            const auto f = dvd::familyOf (kit.voices[0].machine, kit.voices[0].variant);
+            for (const auto& v : kit.voices)
+                kitsOneFamily = kitsOneFamily && (v.machine == dvd::MachineType::HatRide // the recorded metal is a guest in several kits
+                                                  || dvd::familyOf (v.machine, v.variant) == f);
+            kitsOneFamily = kitsOneFamily && std::string (kit.name) == dvd::familyName (f);
+        }
+        check (kitsOneFamily, "FAMILIES: every kit is one family and carries its name");
+    }
+
+    {
+        // ANALOG section: bypassed by default, the filter darkens, noise adds a tail of its own, the VCA cuts
+        auto pulse = [] (std::function<void (dvd::VoiceParams&)> extra) {
+            return renderVoice ([extra] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::GndNoise); p.syn[1] = 50; extra (p); }, 0.6);
+        };
+        const auto dry = pulse ([] (dvd::VoiceParams&) {});
+        const auto lp = pulse ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 50; });
+        const auto svf = pulse ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 50; p[dvd::ChainParam::Amdl] = 32; });
+        const double fDry = zeroCrossingHz (dry.l, 0, 4800), fLp = zeroCrossingHz (lp.l, 0, 4800), fSvf = zeroCrossingHz (svf.l, 0, 4800);
+        check (fLp < fDry * 0.5 && fSvf < fDry * 0.5, "ANALOG: the ladder and the state-variable filter both darken the voice");
+        const auto env = pulse ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 30; p[dvd::ChainParam::Aenv] = 127; p[dvd::ChainParam::Adec] = 60; });
+        check (zeroCrossingHz (env.l, 0, 960) > zeroCrossingHz (env.l, 9600, 14400) * 2.0, "ANALOG: the filter envelope opens the start of the hit");
+        const auto sine = [] (std::function<void (dvd::VoiceParams&)> extra) {
+            return renderVoice ([extra] (dvd::VoiceParams& p) { p.setMachine (dvd::MachineType::GndSine); p.syn[1] = 10; extra (p); }, 0.6);
+        };
+        const auto plain = sine ([] (dvd::VoiceParams&) {});
+        const auto noisy = sine ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Nois] = 100; p[dvd::ChainParam::Ndec] = 90; });
+        check (rms (noisy.l, 9600, 14400) > rms (plain.l, 9600, 14400) * 3.0 + 1.0e-4, "ANALOG: NOISE mixes noise in with its own envelope");
+        const auto cut = sine ([] (dvd::VoiceParams& p) { p.syn[1] = 90; p[dvd::ChainParam::Vdec] = 10; });
+        const auto full = sine ([] (dvd::VoiceParams& p) { p.syn[1] = 90; });
+        check (rms (cut.l, 9600, 14400) < rms (full.l, 9600, 14400) * 0.2, "ANALOG: the VCA decay shortens the hit");
+        const auto same = sine ([] (dvd::VoiceParams& p) { p[dvd::ChainParam::Acut] = 127; p[dvd::ChainParam::Ares] = 0; p[dvd::ChainParam::Aenv] = 64; });
+        check (same.l == plain.l, "ANALOG: with the defaults the section changes nothing");
+    }
+
+    {
+        // HATS: the closed one ends the open one, unless both start together or the switch is off
+        const auto ring = [] (bool cut, int gap) {
+            dvd::Engine engine;
+            engine.prepare (48000.0);
+            auto kit = dvd::makeKit (0);
+            kit.voices[dvd::Engine::kClosedHat][dvd::ChainParam::Vol] = 0.0f; // only the open hat is heard
+            for (int v = 0; v < dvd::kNumVoices; ++v)
+                engine.setVoiceParams (v, kit.voices[static_cast<size_t> (v)]);
+            engine.setHatCut (cut);
+            std::vector<float> l (9600), r (9600);
+            const auto run = [&] (int from, int to) {
+                for (int i = from; i < to; i += 480)
+                    engine.render (l.data() + i, r.data() + i, 480);
+            };
+            engine.triggerVoice (dvd::Engine::kOpenHat, 1.0f);
+            run (0, gap);
+            engine.triggerVoice (dvd::Engine::kClosedHat, 1.0f);
+            run (gap, 9600);
+            return rms (l, 6000, 9600);
+        };
+        check (ring (true, 4800) < ring (false, 4800) * 0.05, "HATS: the closed hat ends the open one");
+        check (ring (true, 0) > ring (false, 0) * 0.9, "HATS: struck together, the open one stays");
     }
 
     std::printf (failures == 0 ? "all tests passed\n" : "%d test(s) FAILED\n", failures);

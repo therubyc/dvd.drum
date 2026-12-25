@@ -13,9 +13,11 @@ void Voice::prepare (double sampleRate, uint32_t seed)
     chain_.prepare (sampleRate);
     machine_.setMachine (params_.machine);
     machine_.setVariant (params_.variant);
-    machine_.setParams (params_.syn);
+    applySynth();
     chain_.setParams (params_.chain);
 
+    tiltCoef_ = std::min (1.0f, static_cast<float> (18850.0 / sampleRate));
+    tiltState_ = 0.0f;
     declickCoef_ = decayCoef (0.004f, sampleRate);
     followerCoef_ = decayCoef (0.3f, sampleRate);
     silentLimit_ = static_cast<int> (sampleRate * 0.5);
@@ -31,21 +33,40 @@ void Voice::setParams (const VoiceParams& params)
     params_ = params;
     machine_.setMachine (params.machine);
     machine_.setVariant (params.variant);
-    machine_.setParams (params.syn);
+    applySynth();
     chain_.setParams (params.chain);
 }
 
-void Voice::trigger (float velocity, float semitones)
+/** The machine's knobs, with this hit's decay factor on the DECAY knob (its times are exponential: about e^3 over
+    the whole travel). At 127 the knob means "no decay" and stays there. */
+void Voice::applySynth()
 {
+    auto syn = params_.syn;
+    const int k = machineInfo (params_.machine).decayIndex;
+    if (k >= 0 && shape_.decay != 1.0f && syn[static_cast<size_t> (k)] < 127.0f)
+        syn[static_cast<size_t> (k)] = std::clamp (syn[static_cast<size_t> (k)] + 42.0f * std::log (shape_.decay), 0.0f, 126.0f);
+    machine_.setParams (syn);
+}
+
+void Voice::trigger (float velocity, float semitones, const HitShape& shape)
+{
+    shape_ = shape;
+    applySynth();
+    semitones += shape.semitones;
     machine_.trigger (velocity, semitones);
-    chain_.trigger();
+    chain_.trigger (velocity, machine_.pitchHz());
     pendingDeclick_ = true;
     silentSamples_ = 0;
 }
 
 float Voice::machineSample()
 {
-    float y = machine_.process();
+    float y = machine_.process() * shape_.gain;
+    if (shape_.tilt != 0.0f)
+    {
+        tiltState_ += tiltCoef_ * (y - tiltState_);
+        y += shape_.tilt * (y - tiltState_);
+    }
 
     if (pendingDeclick_)
     {
@@ -96,6 +117,8 @@ void Engine::prepare (double sampleRate)
     duckRelease_ = 1.0f - std::exp (-1.0f / static_cast<float> (0.15 * sampleRate));
     chokeStep_ = 1.0f / static_cast<float> (0.004 * sampleRate);
     sampleRate_ = sampleRate;
+    linkSmooth_ = 1.0f - std::exp (-1.0f / static_cast<float> (0.001 * sampleRate));
+    linkGain_.fill (1.0f);
     prevSource_.fill (0.0f);
     lfoPhase_.fill (0.0);
     lfoInc_.fill (2.0 / sampleRate);
@@ -118,20 +141,20 @@ const VoiceParams& Engine::voiceParams (int voice) const
     return voices_[static_cast<size_t> (std::clamp (voice, 0, kNumVoices - 1))].params();
 }
 
-int Engine::noteOn (int note, float velocity, float semitones)
+int Engine::noteOn (int note, float velocity, float semitones, const HitShape& shape)
 {
     const int voice = note - kBaseNote;
     if (voice < 0 || voice >= kNumVoices || velocity <= 0.0f)
         return -1;
-    triggerVoice (voice, velocity, semitones);
+    triggerVoice (voice, velocity, semitones, shape);
     return voice;
 }
 
-void Engine::triggerVoice (int voice, float velocity, float semitones)
+void Engine::triggerVoice (int voice, float velocity, float semitones, const HitShape& shape)
 {
     if (voice >= 0 && voice < kNumVoices)
     {
-        voices_[static_cast<size_t> (voice)].trigger (velocity, semitones);
+        voices_[static_cast<size_t> (voice)].trigger (velocity, semitones, shape);
         chokeGain_[static_cast<size_t> (voice)] = 1.0f;
         choking_[static_cast<size_t> (voice)] = false;
         // Hit-driven links of this source: SYNC resets the target's phases; LFO restarts its cycle and
@@ -140,7 +163,7 @@ void Engine::triggerVoice (int voice, float velocity, float semitones)
         for (int k = 0; k < kNumLinks; ++k)
         {
             const auto& l = links_[static_cast<size_t> (k)];
-            if (l.source != voice || l.target == voice || l.target < 0 || l.target >= kNumVoices)
+            if (l.source != voice || l.target == voice || l.target < 0 || l.target >= kNumVoices || ! l.open)
                 continue;
             if (l.type == LinkType::Sync)
                 voices_[static_cast<size_t> (l.target)].syncPhase();
@@ -153,6 +176,9 @@ void Engine::triggerVoice (int voice, float velocity, float semitones)
             }
         }
         lastHit_[vi] = clock_;
+        // both at the same moment: the open one stays
+        if (hatCut_ && voice == kClosedHat && lastHit_[kOpenHat] >= 0 && clock_ - lastHit_[kOpenHat] > static_cast<int64_t> (0.002 * sampleRate_))
+            chokeVoice (kOpenHat);
     }
 }
 
@@ -196,13 +222,15 @@ void Engine::render (float* left, float* right, int numSamples)
     std::array<float, kNumVoices> sources {};
     for (int i = 0; i < numSamples; ++i)
     {
+        for (size_t k = 0; k < links_.size(); ++k)
+            linkGain_[k] += linkSmooth_ * ((! links_[k].open ? 0.0f : links_[k].env >= 0.0f ? links_[k].env : 1.0f) - linkGain_[k]);
         if (hasFm) // FM: the source's previous sample bends the target's pitch
         {
             std::array<float, kNumVoices> fm;
             fm.fill (1.0f);
-            for (const auto& k : links_)
-                if (k.type == LinkType::FM && valid (k))
-                    fm[static_cast<size_t> (k.target)] *= std::exp2 (2.0f * std::clamp (k.amount, 0.0f, 1.0f) * std::clamp (prevSource_[static_cast<size_t> (k.source)], -1.0f, 1.0f));
+            for (size_t li = 0; li < links_.size(); ++li)
+                if (const auto& k = links_[li]; k.type == LinkType::FM && valid (k))
+                    fm[static_cast<size_t> (k.target)] *= std::exp2 (2.0f * linkGain_[li] * std::clamp (k.amount, 0.0f, 1.0f) * std::clamp (prevSource_[static_cast<size_t> (k.source)], -1.0f, 1.0f));
             for (int v = 0; v < kNumVoices; ++v)
                 voices_[static_cast<size_t> (v)].setFm (fm[static_cast<size_t> (v)]);
         }
@@ -212,13 +240,16 @@ void Engine::render (float* left, float* right, int numSamples)
         // DUCK: the source's machine envelope pulls the target down
         std::array<float, kNumVoices> gain;
         gain.fill (1.0f);
-        for (const auto& k : links_)
-            if (k.type == LinkType::Duck && k.source != k.target && k.source >= 0 && k.source < kNumVoices && k.target >= 0 && k.target < kNumVoices)
+        for (size_t li = 0; li < links_.size(); ++li)
+            if (const auto& k = links_[li]; k.type == LinkType::Duck && valid (k))
             {
                 auto& env = duckEnv_[static_cast<size_t> (k.source)];
                 const float x = std::min (1.0f, std::abs (sources[static_cast<size_t> (k.source)]));
                 env += (x > env ? duckAttack_ : duckRelease_) * (x - env);
-                gain[static_cast<size_t> (k.target)] *= 1.0f - std::clamp (k.amount, 0.0f, 1.0f) * std::min (1.0f, env * 2.0f);
+                float depth = k.env >= 0.0f ? 1.0f : std::min (1.0f, env * 2.0f); // with an envelope of its own the source's does not matter
+                if (k.env < 0.0f && k.shape != 1.0f)
+                    depth = std::pow (depth, k.shape);
+                gain[static_cast<size_t> (k.target)] *= 1.0f - std::clamp (k.amount, 0.0f, 1.0f) * linkGain_[li] * depth;
             }
         std::array<float, kNumVoices> steal {};
         for (int li = 0; li < kNumLinks; ++li)
@@ -227,7 +258,7 @@ void Engine::render (float* left, float* right, int numSamples)
             if (! valid (k))
                 continue;
             const auto s = static_cast<size_t> (k.source), t = static_cast<size_t> (k.target);
-            const float a = std::clamp (k.amount, 0.0f, 1.0f);
+            const float a = std::clamp (k.amount, 0.0f, 1.0f) * (k.type == LinkType::LFO ? 1.0f : linkGain_[static_cast<size_t> (li)]);
             if (k.type == LinkType::XMod)
                 gain[t] *= (1.0f - a) + a * std::clamp (3.0f * sources[s], -1.0f, 1.0f);
             else if (k.type == LinkType::Steal)
