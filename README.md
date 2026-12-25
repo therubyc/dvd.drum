@@ -41,6 +41,10 @@ modulare Verschaltung der Voices und eine direkte Verbindung zu TouchDesigner.
   Werte ziehen, Alt = fein, Shift = Bewegung aufnehmen, Cmd/Strg = LFO, Doppelklick = Standard. TWIST wirkt bei RATCHET, GHOST, DROP und MADNESS schon
   auf den Klang (automatisierbar); FILL, SHATTER, MOD und MORPH-PLAY folgen.
   Läuft im System-Webview (WebView2 unter Windows, WKWebView auf dem Mac); fehlt er, kommt der generische Editor.
+- **Einzelne Ausgänge:** ein Stereo-Mix und zwölf Stereo-Ausgänge, einer pro Stimme. AMP-Seite, `OUT: MIX` schaltet das
+  gewählte Pad auf seinen eigenen Ausgang (`ALL` = alle). Dort ohne MASTER; hört in der DAW niemand zu, bleibt es im Mix.
+- **DRAG ME:** Leiste unter dem Gerät. Zieht das gewählte Pad als 24-Bit-WAV in die DAW: ein Schlag oder die letzten 1, 2
+  oder 4 ganzen Takte, genau auf den Taktstrichen und ohne MASTER. Die Dateien liegen in `Musik/dvd.drum`.
 - **`dvd-render`:** rendert Sounds und Patterns als WAV, ohne DAW.
 
 ## Projektaufbau

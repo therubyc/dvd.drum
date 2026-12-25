@@ -101,8 +101,15 @@ public:
     static constexpr int kClosedHat = 6, kOpenHat = 7;
     void setLinks (const PatchLinks& links) { links_ = links; }
 
-    /** Overwrites left/right with the mix of all voices. */
-    void render (float* left, float* right, int numSamples);
+    /** Every voice on its own, before the master: L1 R1 L2 R2 ... A voice in `own` is left out of the mix. */
+    struct VoiceOuts
+    {
+        std::array<float*, kNumVoices * 2> channels {};
+        std::array<bool, kNumVoices> own {};
+    };
+
+    /** Overwrites left/right with the mix of all voices, and the voice outputs if there are any. */
+    void render (float* left, float* right, int numSamples, const VoiceOuts* outs = nullptr);
 
     float voiceLevel (int voice) const;
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "DragBar.h"
 #include "PluginProcessor.h"
 
 #include <juce_gui_extra/juce_gui_extra.h>
@@ -22,7 +23,7 @@ public:
     /** False when the system has no usable web view; the processor then falls back to the generic editor. */
     static bool isSupported();
 
-    static constexpr int kWidth = 1120, kHeight = 900; // the device is 640 x 514 logical pixels
+    static constexpr int kWidth = 1120, kPanel = 900, kHeight = kPanel + DragBar::kHeight; // the device is 640 x 514 logical pixels
 
 private:
     static juce::WebBrowserComponent::Options makeOptions (DvdEditor& self);
@@ -45,6 +46,7 @@ private:
     uint32_t lastMoves = 0xffffffffu;
     bool pageReady = false;
     juce::WebBrowserComponent browser;
+    DragBar dragBar;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DvdEditor)
 };

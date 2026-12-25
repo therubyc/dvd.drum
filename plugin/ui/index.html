@@ -512,7 +512,7 @@ let LF = {}; const LFSRC = i => i < 3 ? ['SINE', 'S + H', 'SMOOTH'][i] : 'ENV ' 
 const liveOff = id => (MV[id] ? MV[id].o : 0) + (LF[id] ? LF[id].o : 0);
 const MAC = /Mac/i.test(navigator.platform || navigator.userAgent), KEYR = 'SHIFT', KEYL = MAC ? 'CMD' : 'CTRL';
 function norm(id) { const r = RG[id]; return r ? clamp((val(id) + (drawing ? liveOff(id) : 0) - r.min) / ((r.max - r.min) || 1), 0, 1) : 0; }
-const stepped = id => /_machine$|_type$|master_mode|circuit_os|^tw_on|^tw_mode|amr$|amdl$|ncol$|^tw_d\d|^tw_g|^pt_src|^pt_dst|^pt_type|^pt_knob|^pt_every|^pt_delay|seq_on|osc_|_on$|^hat_cut$/.test(id) || (RG[id] && RG[id].max === 127);
+const stepped = id => /_machine$|_type$|master_mode|circuit_os|^tw_on|^tw_mode|amr$|amdl$|ncol$|^tw_d\d|^tw_g|^pt_src|^pt_dst|^pt_type|^pt_knob|^pt_every|^pt_delay|seq_on|osc_|_on$|^hat_cut$|^out_/.test(id) || (RG[id] && RG[id].max === 127);
 function setN(id, n) { const r = RG[id]; if (!r) return; let v = r.min + clamp(n, 0, 1) * (r.max - r.min); if (stepped(id)) v = Math.round(v); if (/^pt_type/.test(id)) v = Math.max(1, v); if (recNow() && isMove(id)) { moveTo(id, v); return; } if (PV[id] === v) return; PV[id] = v; send({ op:'set', id, v }); }
 // REC: while Shift is held, or its key is latched, a turned knob is not set but recorded, in time with the song, and loops
 // from then on. A recording goes on until the mouse is let go, whatever happens to the key
@@ -845,7 +845,7 @@ const EXPL = {
   GAP:'TIME BETWEEN THE HANDS', CNT:'HOW MANY HANDS', ROOM:'THE ROOM BEHIND THE CLAP', PWM:'WIDTH OF THE PULSE: FULL OR NASAL', WAVE:'SHAPE OF THE WAVE', ARP:'JUMPS THROUGH NOTES', SPD:'HOW FAST IT JUMPS', RING:'RING MODULATION: METALLIC', FILT:'OPENS THE FILTER', RES:'THE FILTER RINGS BY ITSELF NEAR THE TOP', PENV:'HOW FAR THE PITCH FALLS OR RISES', PDEC:'HOW LONG THAT TAKES', EXC:'WHAT KICKS THE FILTER: A CLICK OR NOISE', PROF:'CHARACTER OF THE CIRCUIT',
   MATR:'WOOD RINGS SHORT, METAL RINGS LONG', BITS:'FEWER BITS = GRITTIER', RATE:'SPEED OF THE BIT STREAM: SLOW = ROUGH', GRIT:'EXTRA DIRT FROM THE CONVERTER', ERR:'READ ERRORS TEAR HOLES INTO THE SOUND', SERV:'THE MOTOR WOBBLES', BODY:'TONE UNDER THE NOISE', RTRY:'THE LASER TRIES AGAIN: REPEATS', LFOR:'SPEED OF THE WOBBLE', LFOD:'HOW FAR IT WOBBLES', RND:'A DIFFERENT PITCH ON EVERY HIT', FM:'A SECOND OSCILLATOR BENDS THE FIRST', LEN:'HOW MUCH OF IT PLAYS',
   MIX:'TONE ON THE LEFT, NOISE ON THE RIGHT', CUT:'LOW PASS: DARKER OR BRIGHTER', ATTK:'A NEEDLE AT THE FRONT', SPRG:'A SMALL SPRING REVERB', FMF:'SPEED OF THE SECOND OSCILLATOR', 'volt.WAVE':'FROM A ROUND SINE TO A HARD SQUARE', 'volt.BEND':'LEFT = PITCH RISES, RIGHT = IT FALLS', 'volt-noise.BEND':'LEFT = PITCH RISES, RIGHT = IT FALLS', 'volt-noise.RES':'THE FILTER WHISTLES AT ITS EDGE', 'mod.PENV':'HOW FAR THE PITCH FALLS OR RISES',
-  OPEN:'HOW FAR THE HATS ARE APART: CLOSED, HALF, OPEN', 'hat-ride.BITS':'FEWER BITS = GRITTIER. FULL = CLEAN', 'hat-ride.STRK':'HOW HARD THE STICK LANDS', 'hat-ride.CHAR':'MORE OR LESS OF WHAT MAKES THIS TYPE SPECIAL', hat_cut:'THE CLOSED HAT ENDS THE OPEN ONE',
+  OPEN:'HOW FAR THE HATS ARE APART: CLOSED, HALF, OPEN', 'hat-ride.BITS':'FEWER BITS = GRITTIER. FULL = CLEAN', 'hat-ride.STRK':'HOW HARD THE STICK LANDS', 'hat-ride.CHAR':'MORE OR LESS OF WHAT MAKES THIS TYPE SPECIAL', out:'ITS OWN OUTPUT IN YOUR DAW, WITHOUT THE MASTER', outall:'EVERY PAD ON ITS OWN OUTPUT', hat_cut:'THE CLOSED HAT ENDS THE OPEN ONE',
   'rom12.RATE':'SAMPLE RATE: UP = COARSER', 'rom12.DEC':'FADES THE RECORDING. FULL = AS RECORDED', 'sample.DEC':'FADES THE SAMPLE. FULL = AS RECORDED', 'pulse-bd.STRT':'STARTS THE WAVE LATER: A CLICK', 'plate.NOIS':'HANDS OR STICK: MORE NOISE IN THE STRIKE', 'six.PTCH':'PITCH OF THE SIX METAL TONES', 'gnd-imp.LEN':'LENGTH OF THE CLICK', 'mod.DEC':'LENGTH OF THE BLEEP',
   fx1t:'FIRST EFFECT, RIGHT AFTER THE MACHINE', fx1a:'MAIN KNOB OF EFFECT 1', fx1b:'SECOND KNOB OF EFFECT 1', fx2t:'SECOND EFFECT, AFTER THE FILTER', fx2a:'MAIN KNOB OF EFFECT 2', fx2b:'SECOND KNOB OF EFFECT 2', dist:'DISTORTION AT THE END OF THE CHAIN', srr:'LOWERS THE SAMPLE RATE: CRUNCHY', amd:'HOW DEEP THE VOLUME TREMBLES', amf:'HOW FAST IT TREMBLES. VERY FAST = NEW TONES', amr:'FIXED SPEED, OR FOLLOWING THE PITCH', eqf:'WHERE THE EQ WORKS', eqg:'CUT OR BOOST THERE', vdec:'A SECOND FADE AT THE VERY END', pan:'LEFT OR RIGHT', vol:'VOLUME OF THIS VOICE',
   fltf:'LOW EDGE OF THE BAND THAT PASSES', fltw:'HOW WIDE THAT BAND IS', fltq:'EMPHASIS AT ITS EDGES', tw_alle:'SCALES EVERY TWIST MODE. MIDDLE = AS SET',
@@ -854,6 +854,7 @@ const EXPL = {
   life:'THE PLAYER: ACCENTS OVER TWO BARS, SLOW DRIFT, NO TWO HITS ALIKE', dna:'THE MACHINE: PARTS DRIFT, FAST HITS TIRE IT. 0 = PERFECT', pt_amt:'HOW STRONG THE CABLE ACTS', pt_type:'WHAT THE CABLE DOES. A CLICK ON A SOCKET PICKS IT TOO', pt_knob:'WHICH KNOB OF THE TARGET IT TURNS', pt_every:'ONLY EVERY SECOND, THIRD, FOURTH ... HIT GOES THROUGH', pt_chance:'HOW LIKELY A HIT GOES THROUGH', pt_delay:'WAITS THIS LONG BEFORE IT ACTS', pt_len:'HOW LONG IT ACTS. AUTO = AS LONG AS THE SOURCE SOUNDS', pt_curve:'LEFT = HOLDS, THEN FALLS. RIGHT = FALLS AT ONCE', tw_on:'DOES THIS PAD FOLLOW TWIST?', tw_amt:'HOW MUCH THIS PAD FOLLOWS TWIST',
 };
 function explain(id) {
+  if (/^out_/.test(id)) return EXPL.out;
   const tw = /^tw_d(\d)$/.exec(id); if (tw) return TWTEXT[TWK.indexOf(+tw[1])]; if (/^tw_v\d+_on$/.test(id)) return EXPL.tw_on; if (/^tw_v/.test(id)) return EXPL.tw_amt; if (/^pt_/.test(id)) return EXPL[id.replace(/\d+$/, '')] || '';
   const m = /^v(\d+)_(.+)$/.exec(id); if (!m) return EXPL[id] || ''; const k = /^syn(\d)$/.exec(m[2]); if (!k) return EXPL[m[2]] || '';
   const mi = mInfo(+m[1] - 1), n = mi.params[+k[1] - 1]; return EXPL[mi.id + '.' + n] || EXPL[n] || '';
@@ -962,6 +963,8 @@ PAGE[3] = (x0, y0, W0, H0, sel, pid) => {
     for (let i = 0; i < w; i++) { const yy = y + 2 + (h - 4) * (1 - Math.exp(-(i / w) / t * 3)); if (i) line(x + i - 1, pv, x + i, yy, K.white); pv = yy; }
     zone(pid, wx + 3, wy + 18, cw - 6, ch_ - 22, 5); });
   cell(3, 'PAN \u00b7 VOLUME', (x, y, W_, h, wx, wy) => { const w = 116, pan = v[6], f = S.flash[S.sel]; for (let k = 0; k < 11; k++) { const on = v[7] * 11 > k, q = 3 + k * 2.6; rect(x + 124 + k * 4, y + 32 - q, 3, q, on ? (f * 11 > k ? K.white : K.s7) : K.m5); } line(x + 10, y + h / 2, x + w - 10, y + h / 2, K.m4); const mx = x + 10 + pan * (w - 20); rect(mx - 1, y + 2, 3, h - 4, K.s6); TD('L', x + 4, y + h / 2 + 3, 8, 'm3', 'b'); TD('R', x + w - 4, y + h / 2 + 3, 8, 'm3', 'b', 'right'); zone(pid, wx + 3, wy + 18, 120, ch_ - 22, 6); zone(pid, wx + 123, wy + 18, cw - 126, ch_ - 22, 7); });
+  if (RG['out_' + (S.sel + 1)]) { const X = x0 + 186, Y = y0 + 66, own = val('out_' + (S.sel + 1)) > .5, all = [...Array(NV).keys()].every(i => val('out_' + (i + 1)) > .5);
+    btn(X + 78, Y + 2, 68, 11, own ? 'OWN OUT ' + String(S.sel + 1).padStart(2, '0') : 'OUT: MIX', own, 'out'); btn(X + 149, Y + 2, 26, 11, 'ALL', all, 'outall'); }
 };
 // VOICE \u00b7 ANLG: three quiet drawings over their knobs - the noise burst, the filter curve, its envelope
 PAGE[4] = (x0, y0, W0, H0, sel, pid) => {
@@ -1427,6 +1430,8 @@ function tap(h, x, y, ev) {
   else if (T === 'mdel') clearMotion(h.id);
   else if (T === 'mute') toggleMute(h.i, ev.shiftKey);
   else if (T === 'rndv') randomVoice(S.sel);
+  else if (T === 'out' || T === 'outall') { const ids = T === 'out' ? ['out_' + (S.sel + 1)] : [...Array(NV).keys()].map(i => 'out_' + (i + 1)), n = ids.every(id => val(id) > .5) ? 0 : 1, old = {}; ids.forEach(id => { old[id] = val(id); }); pushUndo(old); setMany(Object.fromEntries(ids.map(id => [id, n])));
+    say(n ? 'OWN OUTPUT' : 'BACK IN THE MIX', !n ? 'GOES THROUGH THE MASTER AGAIN' : ids.every(id => (S.outs >> (id.slice(4) - 1)) & 1) ? 'LEAVES THE MIX. NO MASTER ON IT' : 'STAYS IN THE MIX UNTIL A TRACK LISTENS TO IT'); }
   else if (T === 'hatcut') { const n = val('hat_cut') > .5 ? 0 : 1; pushUndo({ hat_cut:val('hat_cut') }); send({ op:'begin', id:'hat_cut' }); setV('hat_cut', n); send({ op:'end', id:'hat_cut' }); say('CH CUTS OH', n ? EXPL.hat_cut : 'BOTH HATS RING ON'); }
   else if (T === 'rndk') randomKit();
   else if (T === 'rndp') randomPatch();
@@ -1564,6 +1569,7 @@ function applyFull(f) {
   if (f.kits) KITS = f.kits; if (f.kit !== undefined) kitIx = f.kit;
 }
 function applyTick(t) {
+  if (t.outs !== undefined) S.outs = t.outs;
   const late = S.held && performance.now() - S.held.t < 200 ? S.held.id : null; // echoes of our own last move
   if (t.p) for (const id in t.p) if (!(drag && drag.id === id) && id !== late && outbox[id] === undefined) PV[id] = t.p[id];
   if (t.kit !== undefined && t.kit !== kitIx && performance.now() - (S.kitSent || 0) > 1000) { kitIx = t.kit; morphBase = null; }
@@ -1590,6 +1596,7 @@ let lastDraw = 0, lastT = 0, awake = 0;
 function wake() { awake = performance.now(); }
 function frame(now) {
   requestAnimationFrame(frame); flushOut(); if (!ready) return;
+  const who = String(S.sel + 1).padStart(2, '0') + ' ' + vlong(S.sel); if (who !== S.told) { S.told = who; send({ op:'sel', voice:S.sel, name:who }); } // the strip with the drag buttons under the page
   const busy = drag || S.kitFx || now - awake < 150; if (!busy && now - lastDraw < 32) return;
   S.t += Math.min(.2, (now - (lastT || now)) / 1000); lastT = now; lastDraw = now; drawDynamic();
 }

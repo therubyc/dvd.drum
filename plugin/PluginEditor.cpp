@@ -116,7 +116,7 @@ void DvdEditor::filesDropped (const juce::StringArray& files, int x, int)
 }
 
 DvdEditor::DvdEditor (DvdDrumProcessor& p)
-    : AudioProcessorEditor (p), processor (p), browser (makeOptions (*this))
+    : AudioProcessorEditor (p), processor (p), browser (makeOptions (*this)), dragBar (p)
 {
     for (auto* param : processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
@@ -129,6 +129,7 @@ DvdEditor::DvdEditor (DvdDrumProcessor& p)
         lastHits[static_cast<size_t> (v)] = processor.hitCount (v);
 
     addAndMakeVisible (browser);
+    addAndMakeVisible (dragBar);
     browser.goToURL (juce::WebBrowserComponent::getResourceProviderRoot());
 
     setResizable (true, true);
@@ -146,7 +147,9 @@ DvdEditor::~DvdEditor()
 
 void DvdEditor::resized()
 {
-    browser.setBounds (getLocalBounds());
+    auto area = getLocalBounds();
+    dragBar.setBounds (area.removeFromBottom (juce::roundToInt (getHeight() * static_cast<double> (DragBar::kHeight) / kHeight)));
+    browser.setBounds (area);
 }
 
 std::optional<juce::WebBrowserComponent::Resource> DvdEditor::getResource (const juce::String& url) const
@@ -186,6 +189,7 @@ void DvdEditor::handleUiEvent (const juce::var& payload)
         sendFull();
         return;
     }
+    if (op == "sel") { dragBar.setVoice (static_cast<int> (payload["voice"]), payload["name"].toString()); return; }
     if (op == "trig")
     {
         processor.queueTrigger (static_cast<int> (payload["voice"]), payload.hasProperty ("vel") ? static_cast<float> (payload["vel"]) : 0.85f);
@@ -473,6 +477,7 @@ void DvdEditor::sendFull()
 
 void DvdEditor::timerCallback()
 {
+    dragBar.refresh();
     if (! pageReady)
         return;
 
@@ -516,6 +521,7 @@ void DvdEditor::timerCallback()
     o->setProperty ("kit", processor.kitIndex());
     o->setProperty ("mute", processor.muteMask());
     o->setProperty ("solo", processor.soloMask());
+    o->setProperty ("outs", processor.connectedOuts());
     {
         // MOVES: where every lane is right now, and the curves whenever they changed
         const auto& mv = processor.getMoves();

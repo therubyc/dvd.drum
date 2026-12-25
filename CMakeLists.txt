@@ -91,6 +91,7 @@ if(DVD_BUILD_PLUGIN)
     target_sources(DVDMachine PRIVATE
         plugin/PluginProcessor.cpp
         plugin/PluginEditor.cpp
+        plugin/DragBar.cpp
         plugin/OscBridge.cpp)
 
     target_compile_definitions(DVDMachine PUBLIC
@@ -119,6 +120,7 @@ if(DVD_BUILD_PLUGIN)
             tests/plugin_tests.cpp
             plugin/PluginProcessor.cpp
             plugin/PluginEditor.cpp
+            plugin/DragBar.cpp
             plugin/OscBridge.cpp)
         target_compile_definitions(dvd-plugin-tests PRIVATE
             JUCE_WEB_BROWSER=1
